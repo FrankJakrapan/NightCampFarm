@@ -141,6 +141,8 @@ public sealed class AppSettings
     public int RepairBelowPercent { get; set; } = 50; // 0 = ไม่ซ่อม
     /// <summary>ใบชุบในตัวให้เหลือเท่านี้ ที่เกินขายตอนเข้าร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) · ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
     public int KeepReviveLeaves { get; set; } = 100;
+    /// <summary>ขนนกไออุ่นให้มีในตัวเท่านี้ (ซื้อที่ร้านลุงโกโก้ตอนเข้าร้าน 800 coins/อัน) · หมดแรงแล้วไม่เสีย EXP 1% · 0 = ไม่ซื้อ</summary>
+    public int KeepFeathers { get; set; } = 5;
 
     // ---------- ตัวกรองการขาย ----------
     public bool SellMonsterMaterials { get; set; } = true;

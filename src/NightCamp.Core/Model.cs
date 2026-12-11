@@ -276,6 +276,8 @@ public sealed class ShopPlan
     public bool DepositKeptGear { get; init; }
     /// <summary>ใบชุบให้มีในตัวเท่านี้: เกินขายที่ร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
     public int KeepReviveLeaves { get; init; }
+    /// <summary>ขนนกไออุ่นให้มีในตัวเท่านี้: ขาดซื้อเพิ่มที่ร้าน · 0 = ไม่ซื้อ</summary>
+    public int KeepFeathers { get; init; }
 }
 
 public sealed record MapCandidate(string Name, string Region, int? LvMin, int? LvMax, int ExpPercent, bool Usable, string? Note);

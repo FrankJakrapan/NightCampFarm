@@ -113,6 +113,7 @@ public sealed partial class CdpGame
         // ขายทั้งหมดเงินเข้าช้ากว่าตอนกด: รอเงินนิ่งก่อนค่อยอ่าน (เคยอ่านเร็วไป ยอดขายขาด แล้วยอดจ่ายติดลบ)
         long gold1 = await SettledGold(ct);
         var bought = await BuyPotions(plan, ct);
+        var feathers = plan.KeepFeathers > 0 ? await BuyFeathers(plan, ct) : null;
         long gold2 = await SettledGold(ct);
         long spent = Math.Max(0, gold1 - gold2);
         // ฝากคลังหลังปิดหน้าต่างร้าน และรอให้เซิร์ฟเวอร์ตอบการซื้อขายก่อน (ฝากทันทีหลังซื้อ = ไม่เคยเข้าคลังสักชิ้น)
@@ -123,7 +124,7 @@ public sealed partial class CdpGame
         await CloseWindows(ct);
         var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
         return CommandResult.Success(
-            (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (leaves != null ? " · " + leaves : "")
+            (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (leaves != null ? " · " + leaves : "")
             + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : ""));
     }
 
@@ -429,16 +430,7 @@ public sealed partial class CdpGame
                 long reserve = Math.Min(plan.GoldReserve, gold / 10);
                 int n = (int)Math.Min(Math.Min(100, target - total), (gold - reserve) / info.price);
                 if (n <= 0) break;
-                if (!await ClickScroll($"#sq [data-cart=\"{id}\"]", ct)) break;
-                await Task.Delay(400, ct);
-                var input = $"#sq [data-inp=\"cart:{id}\"]";
-                if (!await ClickScroll(input, ct)) break;
-                await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "rawKeyDown", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
-                await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyUp", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
-                await _cdp.SendAsync("Input.insertText", new { text = n.ToString(CultureInfo.InvariantCulture) }, ct);
-                await Task.Delay(300, ct);
-                if (!await ClickScroll("#sq [data-cgo=\"1\"]", ct)) break;
-                await Task.Delay(800, ct);
+                if (!await CartBuy(id, n, ct)) break;
                 int now = await PotionCount(id, ct);
                 if (now <= have) break; // purchase did not go through
                 total += now - have;
@@ -447,6 +439,52 @@ public sealed partial class CdpGame
             if (have > start) parts.Add($"{id} +{have - start}");
         }
         return parts.Count == 0 ? "ไม่ได้ซื้อ" : string.Join(", ", parts);
+    }
+
+    /// <summary>ใส่ของร้านลุงโกโก้ลงตะกร้า n ชิ้นแล้วกดซื้อ (แท็บ "ซื้อของ" ต้องเปิดอยู่) · false = กดไม่ได้</summary>
+    async Task<bool> CartBuy(string id, int n, CancellationToken ct)
+    {
+        if (!await ClickScroll($"#sq [data-cart=\"{id}\"]", ct)) return false;
+        await Task.Delay(400, ct);
+        if (!await ClickScroll($"#sq [data-inp=\"cart:{id}\"]", ct)) return false;
+        await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "rawKeyDown", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
+        await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyUp", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
+        await _cdp.SendAsync("Input.insertText", new { text = n.ToString(CultureInfo.InvariantCulture) }, ct);
+        await Task.Delay(300, ct);
+        if (!await ClickScroll("#sq [data-cgo=\"1\"]", ct)) return false;
+        await Task.Delay(800, ct);
+        return true;
+    }
+
+    async Task<int> FeatherCount(CancellationToken ct) =>
+        (int)(await EvalAsync<double?>("window.__nc?.game?.player?.feathers ?? null", ct) ?? 0);
+
+    /// <summary>
+    /// ขนนกไออุ่น (ร้านลุงโกโก้ 800 coins): หมดแรงตั้งแต่ Lv 20 เสีย EXP 1% ของหลอด · มีขนนก เกมใช้แทนอัตโนมัติ ไม่เสีย EXP
+    /// ซื้อให้มีในตัวครบ keep อัน · เหลือเงินสำรองแบบเดียวกับยา · null = มีครบแล้ว
+    /// </summary>
+    async Task<string?> BuyFeathers(ShopPlan plan, CancellationToken ct)
+    {
+        int have = await FeatherCount(ct), start = have;
+        if (have >= plan.KeepFeathers) return null;
+        int price = (int)(await EvalAsync<double?>("(window.NC?.Shop?.POTIONS || []).find(q => q.id === 'feather')?.price ?? null", ct) ?? 0);
+        if (price <= 0) return "ไม่ได้ซื้อขนนก (ร้านไม่มีขาย)";
+        await ClickSelector("#sq .win[data-sq=shop] [data-tab=buy]", ct);
+        await Task.Delay(600, ct);
+        for (int round = 0; round < 3 && have < plan.KeepFeathers; round++)
+        {
+            long gold = await Gold(ct);
+            long reserve = Math.Min(plan.GoldReserve, gold / 10);
+            int n = (int)Math.Min(plan.KeepFeathers - have, (gold - reserve) / price);
+            if (n <= 0) break;
+            if (!await CartBuy("feather", n, ct)) break;
+            int now = have;
+            // ออนไลน์เซิร์ฟเวอร์ตอบช้ากว่าการกด: รอจำนวนเพิ่ม
+            for (int i = 0; i < 6 && now <= have; i++) { now = await FeatherCount(ct); if (now <= have) await Task.Delay(500, ct); }
+            if (now <= have) break; // purchase did not go through
+            have = now;
+        }
+        return have > start ? $"ขนนก +{have - start} (มี {have})" : "ไม่ได้ซื้อขนนก";
     }
 
     /// <summary>

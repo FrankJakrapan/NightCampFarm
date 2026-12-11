@@ -841,6 +841,11 @@
                                                     <TextBlock DockPanel.Dock="Right" Text="ใบ" Style="{StaticResource Unit}"/>
                                                     <TextBox x:Name="TbKeepLeaves"/>
                                                 </DockPanel>
+                                                <TextBlock Text="ขนนกไออุ่นให้มีในตัว (ซื้อที่ลุงโกโก้ อันละ 800 · หมดแรงแล้วไม่เสีย EXP 1% ของหลอด · 0 = ไม่ซื้อ)" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <DockPanel Width="200" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                                    <TextBlock DockPanel.Dock="Right" Text="อัน" Style="{StaticResource Unit}"/>
+                                                    <TextBox x:Name="TbKeepFeathers"/>
+                                                </DockPanel>
                                             </StackPanel>
                                         </Border>
                                         <CheckBox x:Name="CbDeposit">

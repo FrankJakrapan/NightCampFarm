@@ -462,6 +462,7 @@ public partial class MainWindow : Window
         CbDeposit.IsChecked = s.DepositKeptGear;
         TbRepair.Text = s.RepairBelowPercent.ToString();
         TbKeepLeaves.Text = s.KeepReviveLeaves.ToString();
+        TbKeepFeathers.Text = s.KeepFeathers.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
         CbSellOffClass.IsChecked = s.SellOffClassWeapons;
         CbSellWrongElem.IsChecked = s.SellWrongElementWeapons;
@@ -748,6 +749,7 @@ public partial class MainWindow : Window
             s.DepositKeptGear = CbDeposit.IsChecked == true;
             s.RepairBelowPercent = I(TbRepair.Text, 0, 99);
             s.KeepReviveLeaves = I(TbKeepLeaves.Text, 0, 9999);
+            s.KeepFeathers = I(TbKeepFeathers.Text, 0, 999);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
             s.SellOffClassWeapons = CbSellOffClass.IsChecked == true;
             s.SellWrongElementWeapons = CbSellWrongElem.IsChecked == true;

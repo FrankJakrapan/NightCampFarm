@@ -1016,6 +1016,7 @@ public sealed class Engine
             DepositKeptGear = _s.DepositKeptGear,
             RepairBelowPercent = _s.RepairBelowPercent,
             KeepReviveLeaves = _s.KeepReviveLeaves,
+            KeepFeathers = _s.KeepFeathers,
         };
     }
 
