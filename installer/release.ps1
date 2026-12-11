@@ -22,6 +22,11 @@ $dest = Join-Path $Out $name
 New-Item -ItemType Directory -Force $Out | Out-Null
 $old = @(Get-ChildItem -LiteralPath $Out -Directory | Where-Object { $_.Name -like "v$ver *" -or $_.Name -eq "v$ver" })
 if ($old) { throw "มีเวอร์ชัน $ver แล้ว ($($old[0].Name)) · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
+# โฟลเดอร์ตัวแจกเก่าอาจย้ายออกไปแล้ว: เช็กแท็กใน git ด้วย (เวอร์ชันเก่าทั้งหมดอยู่บน GitHub Releases)
+if (-not $NoGit -and (Test-Path (Join-Path $root '.git'))) {
+  git -C $root rev-parse -q --verify "refs/tags/v$ver" | Out-Null
+  if (-not $LASTEXITCODE) { throw "มีแท็ก v$ver ใน git แล้ว · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
+}
 
 Push-Location $root
 try {
