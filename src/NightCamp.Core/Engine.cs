@@ -1,0 +1,2206 @@
+namespace NightCamp.Core;
+
+public sealed record TickReport(Observation Observation, string Seen, string Plan, GameCommand? Sent, bool ObserveOnly);
+
+/// <summary>
+/// One observe → decide → act cycle per tick. At most one command per tick; every command
+/// gets an on-screen expectation that later ticks confirm (or retry, up to MaxAttemptsPerStep).
+/// </summary>
+public sealed class Engine
+{
+    readonly IGame _game;
+    readonly IClock _clock;
+    readonly AppSettings _s;
+    readonly StateStore _store;
+    readonly EventLog _log;
+    string? _lastPlan;
+    GameScreen? _lastScreen;
+    string? _lastMap;
+    bool? _lastAuto;
+    /// <summary>บอสที่กำลังล่า (null = ฟาร์มแมปหลัก/สำรองตามปกติ) · รหัสแมปที่เห็นรอบนี้</summary>
+    BossInfo? _boss;
+    string? _obsMapId;
+    int? _obsLevel;
+    /// <summary>แมปสำรองใช้ไม่ได้ทั้งหมดตอนแมปหลักเลเวลเกินช่วง: อยู่แมปหลักไปก่อนถึงเวลานี้ (กันวนสลับไปมา)</summary>
+    DateTimeOffset? _mainLevelHoldUntil;
+    bool _bossRefresh;
+
+    public RunState State { get; private set; }
+    public bool ObserveOnly { get; set; }
+
+    public Engine(IGame game, IClock clock, AppSettings settings, StateStore store, EventLog log)
+    {
+        _game = game;
+        _clock = clock;
+        _s = settings;
+        _store = store;
+        _log = log;
+        var loaded = store.Load();
+        if (loaded != null)
+        {
+            State = loaded;
+            // Commands that were in flight when the app closed are not trusted: re-read the screen.
+            State.Pending = null;
+            State.Baseline = null;
+            // "แมปสำรองใช้ไม่ได้" เป็นผลของรายการแมปสำรองตอนนั้น: เปิดแอปใหม่ (รายการอาจแก้แล้ว) ไม่โชว์ค้างให้เข้าใจผิด
+            if (State.Goal == FarmGoal.Main && State.GoalReason is { } gr && (gr.Contains("แมปสำรองที่ผ่านเงื่อนไข") || gr.Contains("แมปสำรองใช้ไม่ได้")))
+                State.GoalReason = null;
+            log.SetSession(State.SessionId);
+            log.Write("resume", new
+            {
+                goal = State.Goal.ToString(),
+                deadline = State.BackupDeadlineUtc,
+                note = "เปิดแอปใหม่ อ่านสถานะจากจอจริงก่อนทำต่อ",
+            });
+            if (State.FarmingMap != null)
+                EndFarm("ปิดแอประหว่างฟาร์ม");
+        }
+        else
+        {
+            State = new RunState { StartedUtc = clock.UtcNow, BossSkip = store.TakeKeptBossSkip(clock.UtcNow) };
+            log.SetSession(State.SessionId);
+            log.Write("session_start", new { character = settings.CharacterName, main = settings.MainMap.Name });
+        }
+        Save();
+    }
+
+    public MapRef MainTarget => State.AutoMain ?? _s.MainMap;
+    public MapRef CurrentTarget => Target;
+
+    /// <summary>บอสที่กำลังล่าอยู่ (โชว์บนแอป)</summary>
+    public BossInfo? CurrentBoss => _boss;
+    /// <summary>ปุ่มรีเฟรชในแอป: อ่านตารางบอสจากเกมรอบถัดไป</summary>
+    public void RequestBossRefresh() => _bossRefresh = true;
+
+    MapRef Target => _boss is { } tb ? BossMap(tb) : FarmTarget;
+    MapRef? _bossMap;
+    /// <summary>แมปที่จะไปหาบอส: บอส "ย่าน" = แมปที่กำลังไล่ดูในย่าน · บอสจุดเกิดแน่นอน = แมปของบอส</summary>
+    MapRef BossMap(BossInfo b)
+    {
+        var spot = b.Area is { Count: > 0 } a ? a[Math.Min(State.BossAreaIndex, a.Count - 1)] : null;
+        var (id, name) = spot != null ? (spot.Id, spot.Name) : (b.MapId, b.MapName);
+        return _bossMap is { } m && m.Id == id ? m : _bossMap = new MapRef { Region = "", Name = name, Id = id };
+    }
+
+    MapRef FarmTarget => State.Goal == FarmGoal.Main || _s.BackupMaps.Count == 0
+        ? MainTarget
+        : BackupInRange() ?? _s.BackupMaps[State.BackupIndex % _s.BackupMaps.Count];
+
+    /// <summary>
+    /// เปิด "จำกัดช่วงเลเวลมอน" ไว้ แล้วเลเวลมอนของแมป (จากสมุดแมปของเกม) ไม่อยู่ในช่วง Lv ตัว − LevelBelow ถึง Lv ตัว + LevelAbove
+    /// → ข้อความบอกเหตุผล · null = ผ่าน / ไม่รู้เลเวล / ปิดการจำกัด
+    /// </summary>
+    string? LevelBlock(MapRef m)
+    {
+        if (!_s.LevelRangeOn || _obsLevel is not { } lv || State.MapBook is not { Count: > 0 } book) return null;
+        var info = m.Id != null ? book.FirstOrDefault(b => b.Id == m.Id) : book.FirstOrDefault(b => b.Name == m.Name);
+        if (info == null) return null;
+        int min = lv - _s.LevelBelow, max = lv + _s.LevelAbove;
+        return info.LvMin < min || info.LvMax > max ? $"{m.Name} เลเวลมอน {info.LvMin}–{info.LvMax} เกินช่วงที่รับได้ {min}–{max}" : null;
+    }
+
+    /// <summary>แมปสำรองตัวถัดไป (นับจาก BackupIndex) ที่เลเวลอยู่ในช่วง · null = ไม่มีเลย</summary>
+    MapRef? BackupInRange()
+    {
+        int n = _s.BackupMaps.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var m = _s.BackupMaps[(State.BackupIndex + i) % n];
+            if (LevelBlock(m) == null) return m;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// แมปหลักเลเวลมอนเกินช่วงที่ตั้ง → ไปฟาร์มแมปสำรองที่อยู่ในช่วงแทน · กลับแมปหลักเองเมื่อเข้าช่วงแล้ว (เลเวลขึ้น/เปลี่ยนแมปหลัก/ปิดการจำกัด)
+    /// </summary>
+    void CheckMainLevel(DateTimeOffset now)
+    {
+        var why = LevelBlock(MainTarget);
+        bool canBackup = _s.BackupEnabled && BackupInRange() != null;
+        if (State.Goal == FarmGoal.Main && why != null && canBackup && !(_mainLevelHoldUntil is { } h && now < h))
+        {
+            SetGoal(FarmGoal.Backup, "แมปหลัก " + why + " → ไปแมปสำรอง", now);
+            State.MainOffLevel = true;
+        }
+        else if (State.Goal == FarmGoal.Backup && State.MainOffLevel && (why == null || !canBackup))
+            SetGoal(FarmGoal.Main, why == null ? "แมปหลักอยู่ในช่วงเลเวลที่รับได้แล้ว" : "ไม่มีแมปสำรองที่อยู่ในช่วงเลเวล กลับแมปหลัก", now);
+    }
+
+    /// <summary>แผนกินยาล่าสุด (สำหรับแสดงบนหน้าจอแอป)</summary>
+    public PotionPlanner.Plan? PotionPlan { get; private set; }
+    /// <summary>เงิน/EXP/ยาที่ใช้ต่อชั่วโมง จากเกมจริง</summary>
+    public Economy Economy { get; } = new();
+
+    /// <summary>แผนยาฟ้าล่าสุด</summary>
+    public PotionPlanner.Plan? SpPlan { get; private set; }
+
+    bool IsCamp(string? map) => map != null && _s.CampNames.Contains(map);
+    bool IsKnownFarmMap(string? map) => map != null &&
+        (map == _s.MainMap.Name || map == State.AutoMain?.Name || _s.BackupMaps.Any(b => b.Name == map)
+         || State.MapStats.ContainsKey(map) || State.TestQueue?.Any(m => m.Name == map) == true
+         || (_s.BossHuntOn || SeasonWantsBoss) && State.BossList?.Any(b => b.MapName == map || b.Area?.Any(a => a.Name == map) == true) == true);
+
+    public async Task<TickReport> TickAsync(CancellationToken ct)
+    {
+        var now = _clock.UtcNow;
+        var obs = await _game.ObserveAsync(ct);
+        _obsMapId = obs.MapId;
+        if (obs.Level is { } olv) _obsLevel = olv;
+        if (obs.Screen == GameScreen.InGame && !obs.IsDead) { _lastAlive = obs; _lastAliveAt = now; }
+        bool walkArrived = State.WalkTo is { } wtn && (obs.MapName == wtn || State.WalkToId != null && obs.MapId == State.WalkToId);
+        if (State.WalkTo is { } wt0 && (walkArrived || State.WalkSinceUtc is not { } ws0 || now - ws0 > TimeSpan.FromMinutes(30)))
+        {
+            _log.Write("walk_end", new { map = wt0, arrived = walkArrived });
+            State.WalkTo = null; State.WalkToId = null; State.WalkSinceUtc = null;
+        }
+        NoteChanges(obs);
+        Economy.Add(now, obs);
+        AccumulateMapStats(obs, now);
+        TrackConnection(obs, now);
+        // เข้าเกมได้แล้ว: ปัญหาตอนอยู่นอกเกม (ล็อกอิน/เลือกเซิร์ฟ/เลือกตัว) หมดไปแล้ว ไม่ต้องโชว์ค้าง
+        if (obs.Screen == GameScreen.InGame && State.StuckStep is "login" or "server" or "open-server" or "select-char" or "enter-game")
+        {
+            State.StuckStep = null;
+            State.StuckReason = null;
+            State.CooldownUntilUtc = null;
+        }
+        CheckDeadline(now);
+        CheckMainLevel(now);
+        if (obs.Screen == GameScreen.InGame && obs.Level is { } plv && obs.ExpPercent is { } pexp
+            && (State.LastProgressLogUtc is not { } lp || now - lp >= TimeSpan.FromMinutes(_s.ProgressLogMinutes)))
+        {
+            State.LastProgressLogUtc = now;
+            _log.Write("progress", new { lv = plv, exp = pexp, gold = obs.Gold, weight = obs.Weight, weight_max = obs.WeightMax, red = obs.RedPotions, map = obs.MapName, auto = obs.AutoOn });
+        }
+
+        // ตารางบอส (อ่านอย่างเดียว) แล้วเลือกบอสที่จะล่าตอนนี้
+        if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadMonBookAsync(now, ct); }
+        UpdateBoss(now);
+
+        // พักแอป (ดูอย่างเดียว): ปล่อยตัวทำอาชีพเสริมในเกม ไม่ให้ทำต่อเองระหว่างผู้ใช้เล่นเอง
+        if (ObserveOnly && State.LifeJob != null && obs.Screen == GameScreen.InGame) await StopLifeAsync("พักแอป", ct);
+
+        // 0) Potion: independent of any pending step (also while walking to the map).
+        if (!ObserveOnly && await MaybeDrinkAsync(obs, now, ct) is { } drank)
+        {
+            // เลือดน้อยและโดนตีอยู่: กินยาแล้วเปิด AUTO สู้กลับในรอบเดียวกัน ไม่รออีกรอบ
+            if (State.Pending is { } dp0 && NeedsFightBack(dp0, obs)) await FightBackAsync(obs, now, ct);
+            return drank;
+        }
+
+        // 0b) หน้าสรุปคืนเด้งขึ้นระหว่างรอผลคำสั่ง (เช่นเดินทางแล้วเกมปิด AUTO): กด "เยี่ยม! ไปต่อ" ทันที ไม่รอคำสั่งเดิมหมดเวลา
+        //     คำสั่งเดิม (เช่นเดินทาง) ยังรอผลต่อ · ไม่มีคำสั่งค้าง = ใช้ขั้นหน้าสรุปด้านล่างตามเดิม
+        if (!ObserveOnly && obs.Screen == GameScreen.Summary && State.Pending is { Key: not "dismiss-summary" } sp)
+        {
+            var dsc = new DismissSummaryCmd();
+            var dr = await _game.ExecuteAsync(dsc, ct);
+            _log.Write("summary_closed", new { during = sp.Key, ok = dr.Ok, detail = dr.Detail });
+            return Report(obs, $"ปิดหน้าสรุปคืน (ระหว่าง{sp.Title})", dsc);
+        }
+
+        // 1) A command is waiting for confirmation.
+        if (State.Pending is { } dp && obs.IsDead && dp.Key != "return-camp")
+        {
+            // Death overrides whatever we were waiting for.
+            if (dp.Key == "auto-on" && dp.Attempt >= 2) State.AutoFailUtc = now;
+            _log.Write("result", new { step = dp.Key, result = "dead", title = dp.Title, attempt = dp.Attempt });
+            State.Attempts.Remove(dp.Key);
+            State.Pending = null;
+        }
+        if (State.Pending is { } p)
+        {
+            if (Satisfied(p, obs))
+            {
+                _log.Write("result", new { step = p.Key, result = "ok", title = p.Title, attempt = p.Attempt });
+                State.Attempts.Remove(p.Key);
+                State.Pending = null;
+                if (State.StuckStep == p.Key) { State.StuckStep = null; State.StuckReason = null; }
+            }
+            // สู้กลับเฉพาะตอนแอปกินยาช่วยไม่ไหวแล้ว (เลือดต่ำมาก/ยาหมด): ปกติแอปกินยาเองระหว่างทาง
+            // เปิด AUTO กลางทางจะทำให้ AUTO ฟาร์มแมปทางผ่าน แล้วต้องวาร์ปกลับแคมป์ วนไม่จบ
+            else if (p.Key == "travel" && LowRed(obs) && !IsCamp(obs.MapName))
+            {
+                // ยาแดงใกล้หมดระหว่างเดินไปแมป: เลิกเดิน ให้ขั้นตัดสินใจด้านล่างวาร์ปกลับแคมป์ไปซื้อยา
+                State.Pending = null;
+                _log.Write("travel_abort", new { map = obs.MapName, red = obs.RedPotions, reason = "ยาแดงใกล้หมด" });
+            }
+            else if (!ObserveOnly && NeedsFightBack(p, obs))
+            {
+                var fb = await FightBackAsync(obs, now, ct);
+                return Report(obs, $"โดนตีอยู่ HP {obs.HpPercent:0}% · เปิด AUTO สู้กลับ", fb);
+            }
+            else if (now < p.ExpectByUtc)
+            {
+                return Report(obs, $"รอผล: {p.Title}", null);
+            }
+            else
+            {
+                State.Pending = null;
+                Failed(p.Key, p.Title, $"ไม่เห็นผลบนจอภายในเวลา ({ExpectText(p)})", now);
+            }
+        }
+
+        if (!obs.ServerDown && obs.Screen is not (GameScreen.Loading or GameScreen.Unknown)) State.ServerDownSinceUtc = null;
+
+        // 2) Back-off after a step failed too many times.
+        // ขั้นของหน้าเข้าเกม (ล็อกอิน/เซิร์ฟเวอร์/เลือกตัว/เข้าเล่น) ค้างไว้ แต่ตอนนี้อยู่ในเกมแล้ว = ผ่านแล้ว ทำต่อทันที
+        // (เคยค้างรอ 5 นาทีหลังเกมต่อกลับเอง ทั้งที่ตัวละครยืนอยู่ในแมปฟาร์ม)
+        // หรือหน้าจอเปลี่ยนไปแล้ว (เช่นค้างหน้าเลือกเซิร์ฟเวอร์ตอนปิดปรับปรุง แล้วเกมพาไปหน้าเลือกตัวเอง) = ทำขั้นถัดไปเลย
+        if (State.CooldownUntilUtc != null && StuckScreenLeft(State.StuckStep, obs.Screen))
+        {
+            _log.Write("cooldown_cleared", new { step = State.StuckStep, screen = obs.Screen.ToString(), reason = "หน้าจอเปลี่ยนแล้ว" });
+            State.CooldownUntilUtc = null; State.StuckStep = null; State.StuckReason = null;
+        }
+        // ตายระหว่างรอ = จัดการการตายก่อน (นับ/กดกลับค่าย) ไม่รอจนหมดเวลาพัก
+        if (State.CooldownUntilUtc is { } cd && now < cd && !obs.IsDead)
+        {
+            // ระหว่างรอลองใหม่ ห้ามยืนในแมปที่มีมอนโดยไม่มี AUTO (เคยยืนให้มอนตีจนตาย): วาร์ปกลับแคมป์ก่อน
+            if (!ObserveOnly && obs.Screen == GameScreen.InGame && !obs.IsDead && !obs.AutoOn && obs.MapName != null && !IsCamp(obs.MapName)
+                && !AtLifeFarm(obs) && State.Pending == null && (_safeWarpAt is not { } sw || now - sw > TimeSpan.FromMinutes(2)))
+            {
+                _safeWarpAt = now;
+                var wc = new WarpToCampCmd(_s.CampMap);
+                var wr = await _game.ExecuteAsync(wc, ct);
+                _log.Write("safe_warp", new { map = obs.MapName, step = State.StuckStep, ok = wr.Ok });
+                return Report(obs, $"ค้างที่ขั้น \"{State.StuckStep}\" · ไม่ยืนในแมปมอนโดยไม่มี AUTO: วาร์ปกลับแคมป์ รอลองใหม่ {ToLocal(cd):HH:mm}", wc);
+            }
+            return Report(obs, $"ค้างที่ขั้น \"{State.StuckStep}\" ({State.StuckReason}) · ลองใหม่ {ToLocal(cd):HH:mm}", null);
+        }
+        State.CooldownUntilUtc = null;
+
+        // 2.5) Housekeeping that reads/sets game panels: potion threshold, map choice.
+        if (obs.Screen == GameScreen.InGame && obs.HpMax is { } mhp && obs.Vit is { } vit)
+            PotionPlan = PotionPlanner.Make(mhp, vit, _s.PotionPlan, 30, _s.MaxPotionWastePercent, AutoHpFraction);
+        if (obs.Screen == GameScreen.InGame && obs.SpMax is > 0 && obs.Int is { } intStat)
+            SpPlan = PotionPlanner.MakeSp(obs.SpMax.Value, intStat, _s.SpPotionPlan, _s.MaxPotionWastePercent, _s.AutoSpPercent > 0 ? _s.AutoSpPercent / 100.0 : null);
+        if (!ObserveOnly && obs.Screen == GameScreen.InGame && !obs.IsDead && !obs.WindowOpen && State.HaltReason == null)
+        {
+            if (await MaybeRestartBrowserAsync(obs, now, ct) is { } rb) return rb;
+            if (await MaybeClaimSeasonAsync(obs, now, ct) is { } sc) return sc;
+            if (await MaybeSeasonLifeAsync(obs, now, ct) is { } sl) return sl;
+            if (State.NeedAllMonsters && obs.AutoOn && obs.HpPercent is > 70 && State.Pending == null && OnTarget(obs.MapName, Target))
+            {
+                State.NeedAllMonsters = false;
+                var all = new SelectAllMonstersCmd();
+                var ar = await _game.ExecuteAsync(all, ct);
+                _log.Write("all_monsters", new { map = obs.MapName, ok = ar.Ok, detail = ar.Detail });
+                return Report(obs, "มาถึงแมปแล้ว · ตั้ง AUTO ให้ตีมอนทุกชนิด", all);
+            }
+            if (await MaybeRunExpTestAsync(obs, now) is { } et) return et;
+            if (State.TestQueue == null)
+            {
+                CheckPotionCost(obs, now);
+                MaybeTrialSwitch(obs, now);
+            }
+            // ยืนในแมปมอนโดย AUTO ปิด (เช่นเพิ่งเดินถึงแมปใหม่): เปิด AUTO ก่อน งานตั้งค่าไว้ทำรอบหลัง
+            // (เคยตั้งค่า AUTO ในเกมก่อน 1 รอบ ตัวละครยืนเฉยให้มอนรุมจนตายทันทีที่ถึง)
+            bool exposed = !obs.AutoOn && obs.MapName != null && !IsCamp(obs.MapName) && State.Pending == null;
+            if (!exposed)
+            {
+                if (await MaybeApplyAutoPotionAsync(obs, now, ct) is { } ap) return ap;
+                if (await MaybeApplyGameAutoAsync(obs, now, ct) is { } ga) return ga;
+                if (await MaybeUseBoostAsync(obs, now, ct) is { } bu) return bu;
+                if (await MaybeCheckMapAsync(obs, now, ct) is { } mc) return mc;
+            }
+            // ล่าบอส: AUTO ปิดระหว่างเดินหาบอส ตั้ง AUTO ให้ตีเฉพาะบอสไว้ก่อนเปิด (กดในเกมเสร็จทันที ไม่หยุดเดิน)
+            else if (State.BossKey != null && await MaybeApplyGameAutoAsync(obs, now, ct) is { } gb) return gb;
+        }
+
+        // 3) Decide.
+        var (plan, cmd, expect) = Decide(obs, now);
+        if (cmd is HuntBossCmd hunt)
+            return ObserveOnly ? Report(obs, "[ดูอย่างเดียว] จะทำ: " + cmd.Title, null, observeOnly: true) : await HuntBossAsync(obs, now, hunt, plan, ct);
+        if (cmd == null || expect == null)
+            return Report(obs, plan, null);
+
+        if (ObserveOnly)
+            return Report(obs, "[ดูอย่างเดียว] จะทำ: " + cmd.Title, null, observeOnly: true);
+
+        // นับเวลาลองซื้อใหม่จากตอนที่ไปร้านจริง (เคยนับตอนกดหยุดชั่วคราว แล้วยืนรอที่ฐาน 10 นาทีไม่ไปซื้อ)
+        if (cmd is ShopTripCmd or BuySuppliesCmd) { State.LastShopUtc = now; State.RedAtShop = obs.RedPotions; State.ShopAfterCheck = true; }
+        if (cmd is ChangeChannelCmd)
+        {
+            _log.Write("channel_crowd", new { map = obs.MapName, ch = obs.Channel, others = obs.OthersOnMap, seconds = State.CrowdSinceUtc is { } cs ? (int)(now - cs).TotalSeconds : 0 });
+            State.LastHopUtc = now; State.CrowdSinceUtc = null; State.CrowdLastUtc = null;
+        }
+        var key = expect.Value.key;
+        State.Attempts.TryGetValue(key, out var n);
+        n++;
+        State.Attempts[key] = n;
+        _log.Write("action", new { step = key, action = cmd.Title, attempt = n, map = obs.MapName, goal = State.Goal.ToString() });
+
+        CommandResult res;
+        try
+        {
+            res = await _game.ExecuteAsync(cmd, ct);
+            if (cmd is TravelCmd tc && res.LandedMap is { } landed && landed != tc.Map.Name)
+            {
+                State.WarpLanding[tc.Map.Name] = landed;
+                _log.Write("warp_landing", new { map = tc.Map.Name, landed });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Write("action_cancelled", new { step = key });
+            throw;
+        }
+
+        if (!res.Ok && cmd is ChangeChannelCmd)
+        {
+            // ย้ายไม่ได้ (ไม่มี CH ว่าง / เกมให้รอ) ไม่ใช่ขั้นค้าง: ฟาร์มต่อ แล้วดูใหม่หลังพักการย้าย
+            State.Attempts.Remove(key);
+            _log.Write("channel_hop", new { ok = false, detail = res.Detail });
+            return Report(obs, $"ไม่ได้ย้าย CH: {res.Detail} · ดูใหม่หลัง {ToLocal(now + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes))):HH:mm}", cmd);
+        }
+        if (!res.Ok)
+        {
+            // ทดสอบ EXP: แมปที่วาร์ปไปไม่ได้/เวลไม่ถึง ข้ามทันที ไม่ต้องรอ 8 นาที
+            if (cmd is TravelCmd && res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp
+                && State.TestQueue is { } tq && State.TestIndex >= 0 && State.TestIndex < tq.Count)
+            {
+                var m = tq[State.TestIndex];
+                var why = res.Detail switch { FailCodes.NoWarp => "ยังไม่เคยไป วาร์ปไม่ได้", FailCodes.LevelOutOfRange => "เลเวลไม่ถึง", _ => "หาแมปไม่เจอ" };
+                State.TestResults.Add(new TestResult(m.Name, m.Region, m.LvMin, m.LvMax, null, null, null, why));
+                _log.Write("exp_test_map", new { map = m.Name, note = why });
+                State.Attempts.Remove(key);
+                NextTestMap(now);
+                return Report(obs, $"ทดสอบ EXP: ข้าม {m.Name} ({why})", cmd);
+            }
+            if (cmd is TravelCmd && res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp && State.Goal == FarmGoal.Backup)
+            {
+                var why = res.Detail switch
+                {
+                    FailCodes.NoWarp => "ยังไม่เคยไป วาร์ปไม่ได้",
+                    FailCodes.LevelOutOfRange => obs.Level is { } blv ? $"เลเวลมอนเกินช่วงที่รับได้ {blv - _s.LevelBelow}–{blv + _s.LevelAbove}" : "เลเวลมอนเกินช่วงที่รับได้",
+                    _ => "หาแมปไม่เจอ",
+                };
+                _log.Problem("backup-rejected", $"แมปสำรอง {Target.Name} ใช้ไม่ได้: {why}", key);
+                _backupRejects[Target.Name] = why;
+                State.BackupIndex++;
+                State.Attempts.Remove(key);
+                if (State.BackupIndex >= _s.BackupMaps.Count * 2)
+                {
+                    // บอกให้ชัดว่าแมปไหนไม่ผ่านเพราะอะไร (หน้าแดชบอร์ดโชว์ข้อความนี้)
+                    SetGoal(FarmGoal.Main, $"{ToLocal(now):HH:mm} แมปสำรองใช้ไม่ได้: " + string.Join(" · ", _backupRejects.Select(kv => $"{kv.Key} ({kv.Value})")), now);
+                    _mainLevelHoldUntil = now + TimeSpan.FromMinutes(_s.BackupMinutes);
+                    _backupRejects.Clear();
+                    State.BackupIndex = 0;
+                }
+                return Report(obs, plan + " · แมปไม่ผ่าน เปลี่ยนแมปสำรอง", cmd);
+            }
+            Failed(key, cmd.Title, res.Detail == FailCodes.NoWarp ? "ยังไม่เคยไปแมปนี้ วาร์ปไม่ได้ (เดินไปเองครั้งแรกครั้งเดียว)" : res.Detail ?? "คำสั่งล้มเหลว", now);
+            return Report(obs, plan + " · ล้มเหลว: " + res.Detail, cmd);
+        }
+
+        if (cmd is TravelCmd) State.IdleSinceUtc = null;
+        if (cmd is TravelCmd wtc && res.Walking)
+        {
+            State.WalkTo = wtc.Map.Name;
+            State.WalkToId = wtc.Map.Id;
+            State.WalkSinceUtc = now;
+            _log.Write("walk_route", new { map = wtc.Map.Name, detail = res.Detail });
+        }
+        // The hunt robot ticks only one monster in AUTO: tick all once we are there.
+        if (cmd is TravelCmd) State.BotTravel = res.Ok && res.Detail?.Contains("บอท") == true;
+        if (State.BotTravel) State.NeedAllMonsters = true;
+        if (cmd is ChangeChannelCmd) _log.Write("channel_hop", new { ok = true, detail = res.Detail });
+        if (cmd is ShopTripCmd)
+        {
+            State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}";
+            _log.Write("shop_trip", new { detail = res.Detail });
+        }
+        State.Pending = new PendingStep
+        {
+            Key = key,
+            Title = cmd.Title,
+            Expect = expect.Value.kind,
+            Arg = expect.Value.arg,
+            IssuedUtc = now,
+            ExpectByUtc = _clock.UtcNow + (res.Walking ? TimeSpan.FromMinutes(8) : expect.Value.timeout), // เดินหลายแมปใช้เวลา
+            Attempt = n,
+        };
+        if (cmd is TravelCmd or WarpToCampCmd && State.Goal == FarmGoal.Main && State.BackupDeadlineUtc != null && State.MainReturnOrderedUtc == null)
+        {
+            State.MainReturnOrderedUtc = _clock.UtcNow;
+            _log.Write("main_return_ordered", new { map = Target.Name });
+        }
+        return Report(obs, plan, cmd);
+    }
+
+    string? _mapNow;
+    DateTimeOffset _mapSince;
+
+    /// <summary>ล่าบอส: ยังต้องรออีกกี่วิก่อนวาร์ปต่อ (ถึงแมปแล้วอ่านข้อมูลมอนก่อน · กันวาร์ปรัว ๆ)</summary>
+    int BossWarpWait(DateTimeOffset now) => Math.Max(0, (int)Math.Ceiling(Math.Max(0, _s.BossWarpGapSeconds) - (now - _mapSince).TotalSeconds));
+
+    (string plan, GameCommand? cmd, (string key, ExpectKind kind, string? arg, TimeSpan timeout)? expect) Decide(Observation o, DateTimeOffset now)
+    {
+        if (o.MapName != _mapNow) { _mapNow = o.MapName; _mapSince = now; }
+        switch (o.Screen)
+        {
+            case GameScreen.Blocked:
+                _log.Problem("blocked", o.BlockReason ?? "หน้าต่างไม่พร้อม");
+                return ("พักการกด: " + o.BlockReason, null, null);
+            case GameScreen.Unknown:
+                _log.Problem("unknown-screen", "หน้าจอไม่รู้จัก");
+                return ("หน้าจอไม่รู้จัก · พักการกดและรอ", null, null);
+            case GameScreen.Loading:
+                return ("กำลังโหลด · รอ", null, null);
+            case GameScreen.ServerSelect when !o.ServerDown:
+                return ("เจอหน้าเลือกเซิร์ฟเวอร์", new SelectServerCmd(_s.Server),
+                    ("server", ExpectKind.ScreenLeaves, nameof(GameScreen.ServerSelect), TimeSpan.FromSeconds(40)));
+            case GameScreen.CharacterSelect or GameScreen.ServerSelect when o.ServerDown:
+                // เซิร์ฟเวอร์รีสตาร์ท/ต่อไม่ได้: รอ (กดเข้าเล่นไปก็ไม่ผ่าน) · เกิน 3 นาทีรีโหลดหน้าเกมทีหนึ่ง แล้วรอต่อ
+                State.ServerDownSinceUtc ??= now;
+                if (now - State.ServerDownSinceUtc.Value >= TimeSpan.FromMinutes(3))
+                {
+                    State.ServerDownSinceUtc = now;
+                    _log.Write("server_down_reload", new { note = o.EnteringNote });
+                    return ("ต่อเซิร์ฟเวอร์ไม่ได้มา 3 นาที · รีโหลดหน้าเกม", new ReloadPageCmd(),
+                        ("reload", ExpectKind.PageLoaded, null, TimeSpan.FromSeconds(60)));
+                }
+                return ($"{(o.Screen == GameScreen.ServerSelect ? $"เซิร์ฟเวอร์ {_s.Server} ปิดปรับปรุง" : "ต่อเซิร์ฟเวอร์ไม่ได้ (เซิร์ฟเวอร์รีสตาร์ท?)")} · รอ ลองรีโหลด {ToLocal(State.ServerDownSinceUtc.Value + TimeSpan.FromMinutes(3)):HH:mm}", null, null);
+            case GameScreen.Login or GameScreen.CharacterSelect
+                when o.ServerName is { } sv && !SameServer(sv, _s.Server):
+                return ($"อยู่เซิร์ฟเวอร์ {sv} ไม่ใช่ {_s.Server} · เปิดหน้าเลือกเซิร์ฟเวอร์", new OpenServerListCmd(),
+                    ("open-server", ExpectKind.ScreenLeaves, o.Screen.ToString(), TimeSpan.FromSeconds(10)));
+            case GameScreen.Login:
+                if (!_s.AutoLogin)
+                {
+                    _log.Problem("login-needed", "เด้งออกมาหน้าเข้าสู่ระบบ และปิดล็อกอินอัตโนมัติไว้");
+                    return ("ต้องเข้าสู่ระบบเอง (ปิดล็อกอินอัตโนมัติ)", null, null);
+                }
+                return ("เจอหน้าเข้าสู่ระบบ", new SubmitLoginCmd(),
+                    ("login", ExpectKind.ScreenLeaves, nameof(GameScreen.Login), TimeSpan.FromSeconds(45)));
+            case GameScreen.CharacterSelect when o.EnteringGame:
+                // เกมกำลังเข้าเกม/ต่อกลับเองอยู่ (ปุ่มเข้าเล่นล็อก): รอ ไม่กดซ้ำ ไม่นับเป็นความล้มเหลว
+                return ($"เกมกำลังเข้าเกมเอง · รอ{(string.IsNullOrWhiteSpace(o.EnteringNote) ? "" : " (" + o.EnteringNote + ")")}", null, null);
+            case GameScreen.CharacterSelect:
+                var want = WantedCharacter(o);
+                if (!string.Equals(o.SelectedCharacter, want, StringComparison.Ordinal))
+                    return ($"ตัวที่เลือกอยู่คือ {o.SelectedCharacter ?? "?"} ยังไม่ใช่ {want} · กดเลื่อนไปตัวถัดไป", new NextCharacterCmd(),
+                        ("select-char", ExpectKind.SelectedChanges, o.SelectedCharacter ?? "", TimeSpan.FromSeconds(5)));
+                return ($"เลือก {want} แล้ว · กดเข้าเล่น", new EnterGameCmd(want),
+                    ("enter-game", ExpectKind.ScreenLeaves, nameof(GameScreen.CharacterSelect), TimeSpan.FromSeconds(60)));
+            case GameScreen.Summary:
+                // Free AUTO: the summary is just the game's report; dismiss it and carry on with the same goal.
+                if (_s.UsePremiumShop && State.Goal == FarmGoal.Main && _s.BackupEnabled && _s.BackupMaps.Count > 0)
+                    SetGoal(FarmGoal.Backup, "เจอหน้าสรุป = AUTO หยุดระหว่างรอบหลัก", now);
+                EndFarm("AUTO หยุด (หน้าสรุป)");
+                // A summary means AUTO really stopped (not a Premium sell trip): no need to wait at camp.
+                State.IdleSinceUtc = now - TimeSpan.FromHours(1);
+                return ("เจอหน้าสรุปคืนที่ผ่านมา", new DismissSummaryCmd(),
+                    ("dismiss-summary", ExpectKind.ScreenLeaves, nameof(GameScreen.Summary), TimeSpan.FromSeconds(8)));
+        }
+
+        if (o.IsDead)
+        {
+            if (!State.DeadNoted)
+            {
+                State.DeadNoted = true;
+                if (_boss is { } db)
+                {
+                    // ตายตอนล่าบอส: นับแยกของบอสตัวนั้น ไม่นับเป็นความผิดของแมปหลัก/สำรอง
+                    _log.Write("dead", new { map = o.MapName ?? _lastAlive?.MapName, goal = "Boss", boss = db.Name, cause = "ล่าบอส" });
+                    NoteBossDeath(db, now);
+                }
+                else
+                {
+                    var cause = SystemDeathCause(now);
+                    _log.Write("dead", new { map = o.MapName ?? _lastAlive?.MapName, goal = State.Goal.ToString(), cause = cause ?? "สู้แพ้ (AUTO ทำงาน)" });
+                    NoteDeath(now, cause);
+                }
+            }
+            EndFarm("ตาย");
+            if (o.Screen == GameScreen.Dead)
+                return ("หมดแรง · กดกลับค่าย (เป้าหมายและเส้นตายเดิม)", new ReturnToCampCmd(),
+                    ("return-camp", ExpectKind.ScreenLeaves, nameof(GameScreen.Dead), TimeSpan.FromSeconds(60)));
+            return ("ตัวละครตาย · รอเกิดใหม่", null, null);
+        }
+        State.DeadNoted = false;
+
+        if (State.HaltReason != null)
+        {
+            _log.Problem("halted", State.HaltReason);
+            return ($"หยุดกดแล้ว: {State.HaltReason} · กด ⏹ หยุด แล้ว ▶ เริ่มฟาร์ม เมื่อพร้อม", null, null);
+        }
+
+        if (o.WindowOpen)
+            return ("มีหน้าต่างเปิดค้าง", new CloseWindowsCmd(),
+                ("close-windows", ExpectKind.ScreenLeaves, "Window", TimeSpan.FromSeconds(5)));
+
+        // รอบที่แล้วซื้อยาได้ (ยาแดงเพิ่มจากตอนไปร้าน) = ไม่ต้องรอเวลาลองใหม่ ยาหมดรอบหน้าไปซื้อได้ทันที
+        // (เคยรอ 10 นาทีนับจากรอบก่อนทุกครั้ง ยืนที่ค่ายรอบละ ~4 นาที) · รอเฉพาะรอบที่ซื้อไม่ได้ เช่นเงินไม่พอ
+        // กลับจากร้านแล้ว เหตุที่ไปหายแล้ว (ยาครบ / กระเป๋าเบาลง) = ไม่ต้องรอเวลาลองใหม่: ของหนักหรือยาหมดรอบหน้าไปได้ทันที
+        // เหตุยังอยู่ (เช่น ขายแล้วยังหนักเกิน % เพราะยา/ของที่เก็บไว้หนัก หรือเงินไม่พอซื้อยา) = รอ ShopRetryMinutes กันวนไปร้านซ้ำ
+        if (State.ShopAfterCheck && State.LastShopUtc is { } lastShop)
+        {
+            State.ShopAfterCheck = false;
+            if (ShopReason(o) is { } still)
+            {
+                var retryAt = ToLocal(lastShop + TimeSpan.FromMinutes(_s.ShopRetryMinutes)).ToString("HH:mm");
+                _log.Problem("shop-still", $"กลับจากร้านแล้วแต่{still} (ของที่ขายไม่ได้/ยาในตัวหนัก) · ลองใหม่ {retryAt} · ถ้าเป็นบ่อยให้ตั้ง % ของหนักสูงขึ้น");
+            }
+            else { State.LastShopUtc = null; State.RedAtShop = null; }
+        }
+
+        if (ShopReason(o) is { } why
+            && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes)))
+        {
+            if (_s.UsePremiumShop)
+                return ($"{why} · ให้ Premium ไปร้าน", new BuySuppliesCmd(),
+                    ("shop", ExpectKind.RedAtLeast, Math.Max(1, _s.MinRedPotions).ToString(), TimeSpan.FromSeconds(120)));
+            return ($"{why} · กลับแคมป์ไปหาลุงโกโก้", new ShopTripCmd(BuildShopPlan()),
+                ("shop", ExpectKind.RedAtLeast, Math.Max(1, _s.MinRedPotions).ToString(), TimeSpan.FromSeconds(20)));
+        }
+
+        if (LowRed(o))
+        {
+            if (!IsCamp(o.MapName))
+                return ($"ยาแดงเหลือ {RedLeft(o)} (ต่ำกว่า {_s.MinRedPotions}) · วาร์ปกลับแคมป์ (AUTO ยังสู้อยู่)", new WarpToCampCmd(_s.CampMap),
+                    ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+            var retry = State.LastShopUtc is { } lsu ? ToLocal(lsu + TimeSpan.FromMinutes(_s.ShopRetryMinutes)).ToString("HH:mm") : "เร็ว ๆ นี้";
+            return ($"ยาแดงเหลือ {RedLeft(o)} · ไม่ออกไปฟาร์มจนกว่าจะซื้อยาได้ (ลองซื้อใหม่ {retry})", null, null);
+        }
+
+        // พักหลังตายซ้ำ: อยู่แคมป์จนถึงเวลา แล้วกลับไปฟาร์มเอง (ไม่หยุดถาวร)
+        if (State.RestUntilUtc is { } restUntil)
+        {
+            if (now < restUntil)
+            {
+                if (!IsCamp(o.MapName))
+                    return ($"พักหลังตายซ้ำ · วาร์ปกลับแคมป์", new WarpToCampCmd(_s.CampMap),
+                        ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+                return ($"พักที่แคมป์ ({State.RestReason}) · กลับไปฟาร์มเอง {ToLocal(restUntil):HH:mm}", null, null);
+            }
+            State.RestUntilUtc = null;
+            State.Deaths.Clear();
+            State.SystemDeaths.Clear();
+            if (State.RestToMain)
+            {
+                State.RestToMain = false;
+                State.MainUnsafeUntilUtc = null;
+                State.BackupIndex = 0;
+                if (State.Goal != FarmGoal.Main) SetGoal(FarmGoal.Main, "พักครบแล้ว ลองแมปหลักใหม่", now);
+            }
+            _log.Write("rest_end", new { reason = State.RestReason, goal = State.Goal.ToString() });
+            State.RestReason = null;
+        }
+
+        // กระเป๋าหนักถึงจุดที่ AUTO ของเกมหยุด (90%): ออกไปฟาร์มก็ยืนเฉยให้มอนตี (เคยตายติดกันจนแอปหยุด)
+        if (AutoStoppedByWeight(o) is { } heavyPct)
+        {
+            if (!IsCamp(o.MapName))
+                return ($"กระเป๋าหนัก {heavyPct}% (ตั้งแต่ 90% AUTO ของเกมหยุด) · วาร์ปกลับแคมป์", new WarpToCampCmd(_s.CampMap),
+                    ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+            var retry = State.LastShopUtc is { } lsh ? ToLocal(lsh + TimeSpan.FromMinutes(_s.ShopRetryMinutes)).ToString("HH:mm") : "เร็ว ๆ นี้";
+            _log.Problem("too-heavy", $"กระเป๋าหนัก {heavyPct}% · ตั้งแต่ 90% AUTO ของเกมหยุด ไม่ออกไปฟาร์ม · ลองไปขายใหม่ {retry} (ถ้ายังหนัก ขายหรือฝากคลังเอง)");
+            return ($"กระเป๋าหนัก {heavyPct}% · รอที่แคมป์ ลองไปขายใหม่ {retry}", null, null);
+        }
+
+        var target = Target;
+        var goalText = _boss is { } gb ? $"ล่าบอส {gb.Name}" + (gb.Area is { Count: > 0 } ga ? $" ย่าน{gb.MapName} แมป {Math.Min(State.BossAreaIndex + 1, ga.Count)}/{ga.Count}" : "") + (gb.End is { } ge ? $" (หมดรอบ {ToLocal(ge):HH:mm})" : "")
+            : State.Goal == FarmGoal.Main ? "รอบหลัก" : $"รอบสำรอง ถึง {(State.BackupDeadlineUtc is { } d ? ToLocal(d).ToString("HH:mm") : "(เริ่มนับเมื่อยืนยันฟาร์ม)")}";
+
+        if (o.AutoOn || OnTarget(o.MapName, target)) State.IdleSinceUtc = null;
+        // ล่าบอส: เพิ่งวาร์ปถึงแมปนี้ ยังไม่วาร์ปต่อทันที (ตั้งได้ในแท็บล่าบอส)
+        if (_boss != null && !OnTarget(o.MapName, target) && o.MapName is { Length: > 0 } wm && !IsCamp(wm) && BossWarpWait(now) is > 0 and var ww)
+            return ($"{goalText} · รอ {ww} วิ ก่อนวาร์ปต่อ", null, null);
+        if (OnTarget(o.MapName, target))
+        {
+            State.OffTargetSinceUtc = null;
+            State.CampAutoSinceUtc = null;
+            if (_boss is { } hb)
+            {
+                // แมปบอส: ไม่ย้าย CH (คนอื่นมาตีบอสเหมือนกัน) ไม่นับความคืบหน้า · เปิด AUTO/เดินไปหาบอส/เลือกบอสเป็นเป้า ทำในคำสั่งเดียว
+                State.BossArriveUtc ??= now;
+                if (BossSearch(o, now, hb, goalText) is { } bs) return bs;
+                if (_boss == null) return ($"ข้ามบอส {hb.Name} · กลับไปฟาร์มตามปกติ", null, null);
+                return ($"{goalText} · อยู่ {hb.MapName}" + (o.Channel is { } ch ? $" CH {ch}" : ""), new HuntBossCmd(hb.BossId, hb.Name, State.BossLookSinceUtc != null || State.BossEverSeen, _s.TravelFightBack, hb.Area is { Count: > 0 }), null);
+            }
+            if (!o.AutoOn)
+            {
+                EndFarm("AUTO ปิด");
+                bool? warpBack = _s.ManagePremiumWarpBack ? State.Goal == FarmGoal.Main : null;
+                return ($"{goalText} · อยู่ {target.Name} แต่ AUTO ปิด", new SetAutoCmd(true, warpBack),
+                    ("auto-on", ExpectKind.AutoIs, "true", TimeSpan.FromSeconds(10)));
+            }
+            if (HopCommand(o, now, target) is { } hop) return hop;
+            var progressText = TrackProgress(o, now, goalText);
+            var unstick = StuckCommand(o, now);
+            return unstick == null
+                ? (progressText, null, null)
+                : (progressText + " · ไม่มีความคืบหน้า วาร์ปกลับแคมป์แล้วเริ่มใหม่ (ไม่ปิด AUTO กลางการสู้)", unstick, ("unstick", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+        }
+
+        // Not on the target map.
+        State.BossArriveUtc = null;
+        State.BossLookSinceUtc = null;
+        if (State.FarmingMap != null) EndFarm($"ออกจาก {State.FarmingMap}");
+        State.Baseline = null;
+
+        if (IsCamp(o.MapName))
+        {
+            State.OffTargetSinceUtc = null;
+            if (o.AutoOn)
+            {
+                State.CampAutoSinceUtc ??= now;
+                var waited = now - State.CampAutoSinceUtc.Value;
+                if (waited < TimeSpan.FromMinutes(_s.CampAutoMaxMinutes))
+                    return ($"{goalText} · AUTO กลับแคมป์ (ขายของ/พัก) รอ {waited.TotalMinutes:0} นาที", null, null);
+                _log.Problem("camp-too-long", $"AUTO อยู่แคมป์เกิน {_s.CampAutoMaxMinutes} นาที");
+                return ("AUTO ค้างที่แคมป์", new SetAutoCmd(false), ("auto-off", ExpectKind.AutoIs, "false", TimeSpan.FromSeconds(10)));
+            }
+            State.CampAutoSinceUtc = null;
+            if (IdleWait(now, _s.UsePremiumShop ? _s.CampIdleGraceSeconds : 3) is { } left)
+                return ($"{goalText} · อยู่แคมป์ AUTO ปิด รอ {left:0} วิ", null, null);
+            return TravelOrRest(o, target, $"{goalText} · อยู่แคมป์และ AUTO ปิด");
+        }
+
+        State.CampAutoSinceUtc = null;
+        if (o.AutoOn && !IsCamp(o.MapName) && State.WalkTo == target.Name && !OnTarget(o.MapName, target))
+        {
+            // กำลังเดินไปแมปที่ยังไม่เคยไปแล้วโดนตีจนเปิด AUTO สู้: สู้ให้จบ HP กลับมาก่อน แล้วเดินต่อจากตรงนี้
+            // (ไม่วาร์ปกลับแคมป์ เพราะต้องเริ่มเดินใหม่ทั้งทาง)
+            if (_s.TravelFightBack && o.HpPercent is { } whp && whp < _s.MinTravelHpPercent)
+                return ($"{goalText} · สู้อยู่ระหว่างเดินไป {target.Name} HP {whp:0}% · รอถึง {_s.MinTravelHpPercent}% แล้วเดินต่อ", null, null);
+            if (State.FightBacks.Count > 0 && now - State.FightBacks[^1] < TimeSpan.FromSeconds(20))
+                return ($"{goalText} · สู้อยู่ระหว่างเดินไป {target.Name} · รอให้มอนหมดก่อน", null, null);
+            State.OffTargetSinceUtc = null;
+            return TravelOrRest(o, target, $"{goalText} · เดินต่อไป {target.Name}");
+        }
+        if (_boss != null && o.AutoOn)
+        {
+            // ล่าบอส: วาร์ป/เดินจากตรงนี้ไปแมปบอส (หรือแมปถัดไปในย่าน) เลย ไม่กลับแคมป์ก่อน · AUTO สู้อยู่จนวาร์ปลง
+            if (_s.TravelFightBack && o.HpPercent is { } bhp && bhp < _s.MinTravelHpPercent)
+                return ($"{goalText} · HP {bhp:0}% · สู้/กินยาให้ถึง {_s.MinTravelHpPercent}% ก่อนไป {target.Name}", null, null);
+            State.OffTargetSinceUtc = null;
+            return ($"{goalText} · ไป {target.Name}", Travel(o, target), ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+        }
+        if (o.AutoOn && IsKnownFarmMap(o.MapName))
+        {
+            // Our own farm map but not the goal (map switch / deadline). Walking needs AUTO off, which is how the
+            // character died once; warping to camp is instant and AUTO keeps fighting until the warp lands.
+            // AUTO chasing a monster across the border into the next map is not a map switch: give it a moment.
+            State.OffTargetSinceUtc ??= now;
+            if (now - State.OffTargetSinceUtc.Value < TimeSpan.FromSeconds(20))
+                return ($"{goalText} · AUTO อยู่ {o.MapName} (อาจไล่มอนข้ามเขต) รอดู", null, null);
+            State.OffTargetSinceUtc = null;
+            return ($"{goalText} · จะย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปกลับแคมป์ก่อน", new WarpToCampCmd(_s.CampMap),
+                ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+        }
+        if (o.AutoOn)
+        {
+            // On a farm map that is not the goal (e.g. deadline passed): stop now. Unknown map: Premium may be travelling.
+            if (!IsKnownFarmMap(o.MapName))
+            {
+                State.OffTargetSinceUtc ??= now;
+                var waited = now - State.OffTargetSinceUtc.Value;
+                // Free AUTO never travels by itself: AUTO on at a map that is not ours means we fought back on the way.
+                // Leave right away by warp (AUTO keeps fighting until it lands) instead of standing there taking hits.
+                if (!_s.UsePremiumShop && State.FightBacks.Count > 0 && now - State.FightBacks[^1] < TimeSpan.FromMinutes(2))
+                    return ($"{goalText} · AUTO สู้อยู่ที่ {o.MapName} (ทางผ่าน) · วาร์ปกลับแคมป์", new WarpToCampCmd(_s.CampMap),
+                        ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+                if (_s.TravelFightBack && o.HpPercent is { } fhp && fhp < _s.FightBackHpPercent)
+                    return ($"{goalText} · AUTO สู้อยู่ที่ {o.MapName} HP {fhp:0}% รอให้ปลอดภัยก่อน", null, null);
+                if (waited < TimeSpan.FromSeconds(_s.OffTargetGraceSeconds))
+                    return ($"{goalText} · AUTO อยู่ {o.MapName} (อาจกำลังเดินทาง) รอ", null, null);
+            }
+            // Never switch AUTO off out there (a fight with AUTO off costs EXP and gold): warp to camp instead.
+            return ($"{goalText} · AUTO เปิดอยู่ที่ {o.MapName} ซึ่งไม่ใช่เป้าหมาย · วาร์ปกลับแคมป์ก่อน", new WarpToCampCmd(_s.CampMap),
+                ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+        }
+        State.OffTargetSinceUtc = null;
+        if (!IsKnownFarmMap(o.MapName) && IdleWait(now, _s.UsePremiumShop ? _s.RouteIdleGraceSeconds : 3) is { } left2)
+            return ($"{goalText} · อยู่ {o.MapName} AUTO ปิด รอ {left2:0} วิ (เผื่อ Premium กำลังพากลับ)", null, null);
+        return TravelOrRest(o, target, $"{goalText} · อยู่ {o.MapName ?? "?"} ต้องไป {target.Name}");
+    }
+
+    double? IdleWait(DateTimeOffset now, int graceSeconds)
+    {
+        State.IdleSinceUtc ??= now;
+        var left = graceSeconds - (now - State.IdleSinceUtc.Value).TotalSeconds;
+        return left > 0 ? left : null;
+    }
+
+    /// <summary>Never leave for a farm map with low HP: arriving weak gets the character killed on arrival.</summary>
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?) TravelOrRest(Observation o, MapRef target, string text)
+    {
+        var now = _clock.UtcNow;
+        if (o.HpPercent is { } hp && hp < _s.MinTravelHpPercent)
+        {
+            bool havePotions = o.RedPotions is > 0;
+            State.Attempts.TryGetValue("camp-potion", out var potionTries);
+            if (havePotions && potionTries < 2)
+                return ($"{text} · HP {hp:0}% กินยาแดงก่อนออกเดินทาง", new DrinkPotionCmd(),
+                    ("camp-potion", ExpectKind.HpAbove, o.Hp!.Value.ToString(), TimeSpan.FromSeconds(8)));
+            State.Attempts.TryGetValue("rest", out var restTries);
+            if (havePotions && restTries >= 2)
+            {
+                // Neither potion nor rest raised HP here: leave anyway, potions are drunk on the way.
+                State.RestLastHp = null; State.RestLastRiseUtc = null;
+                return ($"{text} · HP {hp:0}% ฟื้นที่นี่ไม่ได้ ออกเดินทางแล้วกินยาระหว่างทาง", Travel(o, target),
+                    ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+            }
+            // Pressing rest again while already resting could toggle it off: only press when HP has stopped rising.
+            if (State.RestLastHp is { } last && o.Hp > last) { State.RestLastHp = o.Hp; State.RestLastRiseUtc = now; }
+            if (State.RestLastRiseUtc is { } rise && now - rise < TimeSpan.FromSeconds(75))
+                return ($"{text} · พักฟื้นอยู่ HP {hp:0}% (ออกเมื่อถึง {_s.MinTravelHpPercent}%)", null, null);
+            State.RestLastHp = o.Hp;
+            State.RestLastRiseUtc = now;
+            return ($"{text} · HP {hp:0}% ต่ำกว่า {_s.MinTravelHpPercent}% พักฟื้นก่อน", new RestCmd(),
+                ("rest", ExpectKind.HpAbove, o.Hp!.Value.ToString(), TimeSpan.FromSeconds(70)));
+        }
+        State.RestLastHp = null;
+        State.RestLastRiseUtc = null;
+        State.Attempts.Remove("camp-potion");
+        State.Attempts.Remove("rest");
+        return (text, Travel(o, target), ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+    }
+
+    /// <summary>อยู่ที่แมปเป้าหมาย หรือโซนที่วาร์ปไปแมปนั้นแล้วเกมพาไปลง</summary>
+    bool OnTarget(string? map, MapRef target) =>
+        target.Id != null && _obsMapId != null ? _obsMapId == target.Id
+        : map != null && (map == target.Name || State.WarpLanding.TryGetValue(target.Name, out var z) && z == map);
+
+    TravelCmd Travel(Observation o, MapRef target)
+    {
+        // แมปบอส: ไปตามรหัสแมป ไม่จำกัดเลเวล (ผู้ใช้เลือกบอสเอง)
+        if (target.Id != null) return new TravelCmd(target, _s.AllowWarp, null, null);
+        int? min = null, max = null;
+        if (_s.LevelRangeOn && State.Goal == FarmGoal.Backup && o.Level is { } lv)
+        {
+            min = lv - _s.LevelBelow;
+            max = lv + _s.LevelAbove;
+        }
+        // แมปสำรองต้องวาร์ปได้: เดินไปแมปที่ไม่เคยไปผ่านแมปมอนแรง ๆ ทำให้โดนตีแล้ววนกลับฐาน
+        return new TravelCmd(target, _s.AllowWarp, min, max, RequireWarp: State.Goal == FarmGoal.Backup && _s.AllowWarp);
+    }
+
+    string TrackProgress(Observation o, DateTimeOffset now, string goalText)
+    {
+        if (State.Baseline == null || State.Baseline.Map != o.MapName)
+        {
+            State.Baseline = ProgressSnapshot.From(o);
+            State.LastProgressUtc = now;
+            return $"{goalText} · AUTO เปิดที่ {o.MapName} · รอดูความคืบหน้า";
+        }
+        if (State.Baseline.ProgressedTo(o))
+        {
+            State.Baseline = ProgressSnapshot.From(o);
+            State.LastProgressUtc = now;
+            if (State.FarmingMap != o.MapName) StartFarm(o.MapName!, now);
+        }
+        if (State.FarmingMap == o.MapName)
+            return $"{goalText} · ฟาร์มอยู่ที่ {o.MapName} (ยืนยันแล้ว) · เฝ้าอย่างเดียว";
+        return $"{goalText} · AUTO เปิดที่ {o.MapName} · รอดู EXP/เงิน/ของเพิ่ม";
+    }
+
+    GameCommand? StuckCommand(Observation o, DateTimeOffset now)
+    {
+        if (State.LastProgressUtc is { } lp && now - lp >= TimeSpan.FromMinutes(_s.StuckMinutes))
+        {
+            _log.Problem("no-progress", $"AUTO เปิดแต่ไม่มีความคืบหน้า {_s.StuckMinutes} นาที", "unstick");
+            State.LastProgressUtc = now; // one unstick per window, never periodic while progressing
+            EndFarm("ไม่มีความคืบหน้า");
+            return new WarpToCampCmd(_s.CampMap);
+        }
+        return null;
+    }
+
+    void StartFarm(string map, DateTimeOffset now)
+    {
+        State.FarmingMap = map;
+        State.FarmingSinceUtc = now;
+        _log.Write("farm_confirmed", new { map, goal = State.Goal.ToString() });
+        if (State.Goal == FarmGoal.Backup && State.BackupStartedUtc == null)
+        {
+            State.BackupStartedUtc = now;
+            State.BackupDeadlineUtc = now + TimeSpan.FromMinutes(_s.BackupMinutes);
+            _log.Write("backup_timer", new { map, start = now, deadline = State.BackupDeadlineUtc });
+        }
+        if (State.Goal == FarmGoal.Main && State.MainReturnOrderedUtc != null)
+        {
+            _log.Write("main_confirmed", new { map, ordered = State.MainReturnOrderedUtc, confirmed = now });
+            State.MainReturnOrderedUtc = null;
+            State.BackupStartedUtc = null;
+            State.BackupDeadlineUtc = null;
+        }
+    }
+
+    void EndFarm(string reason)
+    {
+        if (State.FarmingMap == null) return;
+        _log.Write("farm_end", new { map = State.FarmingMap, reason, since = State.FarmingSinceUtc });
+        State.FarmingMap = null;
+        State.FarmingSinceUtc = null;
+    }
+
+    void SetGoal(FarmGoal goal, string reason, DateTimeOffset now)
+    {
+        if (State.Goal == goal) return;
+        State.MainOffLevel = false;
+        State.Goal = goal;
+        State.GoalReason = reason;
+        State.Pending = null;
+        State.Attempts.Clear();
+        if (goal == FarmGoal.Backup)
+        {
+            State.BackupStartedUtc = null;
+            State.BackupDeadlineUtc = null;
+        }
+        _log.Write("goal", new { goal = goal.ToString(), reason, deadline = State.BackupDeadlineUtc });
+    }
+
+    async Task<TickReport?> MaybeDrinkAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (_s.PotionHpPercent <= 0 || o.Screen != GameScreen.InGame || o.HpPercent is not { } hp || hp <= 0)
+            return null;
+        // The game's AUTO drinks only while it is farming: walking a route, a hunt trip, or an open panel (map,
+        // shop...) drinks nothing, which killed the character. Then the app drinks at the plan's point itself;
+        // while AUTO farms the app is only a backup a bit lower.
+        double planAt = (PotionPlan?.Best.DrinkAt ?? 0.7) * 100;
+        bool autoFarming = o.AutoOn && !o.WindowOpen && State.Pending?.Key is not ("travel" or "warp-camp" or "shop");
+        double limit = autoFarming ? Math.Min(_s.PotionHpPercent, planAt - 10) : Math.Max(_s.PotionHpPercent, planAt);
+        if (hp >= limit) return null;
+        if (IsCamp(o.MapName)) return null; // safe zone: handled before leaving (TravelOrRest)
+        // ทำอาชีพเสริมที่ฟาร์มหิ่งห้อย (ไม่มีมอน): ไม่กินยา · เลือดที่ลดเองตอนไม่ได้สู้ (เช่นนิสัย "กระหาย" 1%/วิ) เกมหยุดไว้ที่ 10%
+        // ก่อนออกไปแมปมอน TravelOrRest กินยา/พักให้ถึงเลือดที่ตั้งเหมือนเดิม
+        // (ดูแค่แมป ไม่ต้องมีงานค้าง: ตอนเพิ่งเปิดแอปใหม่ยังไม่ได้สั่งงาน ก็ไม่กินเหมือนกัน)
+        if ((o.MapId ?? _obsMapId) == LifeFarmId) return null;
+        if (o.RedPotions is 0)
+        {
+            if (!State.NoPotionWarned) { State.NoPotionWarned = true; _log.Write("no_potion", new { hp = o.Hp, map = o.MapName }); }
+            _log.Problem("no-potion", "ยาแดงหมด กินยาไม่ได้");
+            return null;
+        }
+        State.NoPotionWarned = false;
+        if (State.LastPotionUtc is { } last && now - last < TimeSpan.FromSeconds(_s.PotionCooldownSeconds))
+            return null;
+        State.LastPotionUtc = now;
+        var cmd = new DrinkPotionCmd();
+        var r = await _game.ExecuteAsync(cmd, ct);
+        _log.Write("potion", new { hp = o.Hp, max = o.HpMax, left = o.RedPotions, ok = r.Ok, map = o.MapName });
+        // Keep the pending step as it is; the next tick carries on. Hit on the way: still go on to the
+        // fight-back check in this same tick.
+        if (State.Pending?.Key == "travel" && !o.AutoOn) return null;
+        return Report(o, $"HP {hp:0}% · กินยาแดง (เหลือ {o.RedPotions?.ToString() ?? "?"})", cmd);
+    }
+
+    /// <summary>
+    /// ต้องเปิด AUTO สู้กลับทันทีไหม: เดินทางแล้วโดนตีหนัก หรือเพิ่งเข้าเกมมาโผล่ในแมปฟาร์ม (ไม่ใช่แคมป์) โดย AUTO ปิด
+    /// (เข้าเกมใหม่ = ตัวละครยืนเฉยกลางมอน ต้องสู้ก่อน แล้วค่อยตัดสินใจว่าจะอยู่หรือวาร์ปออก)
+    /// </summary>
+    bool NeedsFightBack(PendingStep p, Observation obs)
+    {
+        if (obs.Screen != GameScreen.InGame || obs.AutoOn || obs.IsDead || IsCamp(obs.MapName) || obs.HpPercent is not { } hp) return false;
+        if (p.Key == "enter-game") return true;
+        // ปิด "หยุดสู้ระหว่างเดินทาง" (ค่าเริ่มต้น): ไม่หยุด กินยาแล้วเดินต่อ
+        return p.Key == "travel" && _s.TravelFightBack && (hp < 50 || (obs.RedPotions is 0 && hp < _s.FightBackHpPercent));
+    }
+
+    async Task<GameCommand> FightBackAsync(Observation obs, DateTimeOffset now, CancellationToken ct)
+    {
+        State.Pending = null;
+        _log.Write("fight_back", new { map = obs.MapName, hp = obs.Hp });
+        NoteFightBack(now);
+        var fb = new SetAutoCmd(true, null);
+        var r = await _game.ExecuteAsync(fb, ct);
+        if (r.Ok)
+            State.Pending = new PendingStep { Key = "fight-back", Title = "เปิด AUTO สู้กลับ", Expect = ExpectKind.AutoIs,
+                Arg = "true", IssuedUtc = now, ExpectByUtc = _clock.UtcNow + TimeSpan.FromSeconds(10), Attempt = 1 };
+        return fb;
+    }
+
+    /// <summary>ชื่อของตัวในช่องที่ตั้งไว้ (ถ้ารู้ลำดับช่อง) ไม่งั้นใช้ชื่อที่ตั้งไว้</summary>
+    string WantedCharacter(Observation o) =>
+        _s.CharacterSlot > 0 && o.CharacterNames is { } names && names.Count >= _s.CharacterSlot
+            ? names[_s.CharacterSlot - 1] : _s.CharacterName;
+
+    /// <summary>ปิดการเลือกแมปเอง: กลับไปฟาร์มแมปที่ผู้ใช้ตั้งไว้</summary>
+    public void ClearAutoMap()
+    {
+        if (State.AutoMain == null) return;
+        _log.Write("map_pick", new { from = State.AutoMain.Name, to = _s.MainMap.Name, reason = "ผู้ใช้ปิดการเลือกแมปเอง" });
+        State.AutoMain = null;
+        State.AutoMainExp = null;
+    }
+
+    /// <summary>รายชื่อแมปฟาร์มล่าสุดที่อ่านจากแผนที่ของเกม (แอปเอาไปทำ dropdown)</summary>
+    public IReadOnlyList<MapInfo>? LatestCatalog { get; private set; }
+
+    /// <summary>
+    /// ย้าย CH: มีคนอื่นในแมปฟาร์มต่อเนื่อง HopAfterSeconds (คนเดินผ่านไม่นับ: หายไปเกิน 15 วิ เริ่มนับใหม่)
+    /// ไม่ย้ายตอนอยู่ปาร์ตี้ · ย้ายห่างกันอย่างน้อย HopCooldownMinutes (เกมเองให้ย้ายห่าง 5 นาที)
+    /// </summary>
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? HopCommand(Observation o, DateTimeOffset now, MapRef target)
+    {
+        if (!_s.ChannelHop || o.InParty || o.OthersOnMap is not { } others) { State.CrowdSinceUtc = null; return null; }
+        if (others >= Math.Max(1, _s.HopMinOthers))
+        {
+            if (State.CrowdLastUtc is { } last && now - last > TimeSpan.FromSeconds(15)) State.CrowdSinceUtc = null;
+            State.CrowdSinceUtc ??= now;
+            State.CrowdLastUtc = now;
+        }
+        else if (State.CrowdLastUtc is { } last2 && now - last2 > TimeSpan.FromSeconds(15)) State.CrowdSinceUtc = null;
+        if (State.CrowdSinceUtc is not { } since || now - since < TimeSpan.FromSeconds(Math.Max(10, _s.HopAfterSeconds))) return null;
+        if (State.LastHopUtc is { } lh && now - lh < TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes))) return null;
+        if (LowRed(o)) return null; // ยาใกล้หมด ให้ขั้นไปร้านทำก่อน
+        return ($"มีคนอื่น {others} คนใน {target.Name} (CH {o.Channel}) · กลับฐานแล้วย้าย CH", new ChangeChannelCmd(target, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300)),
+            ("channel", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(30)));
+    }
+
+    Observation? _lastAlive;
+    DateTimeOffset _lastAliveAt;
+    DateTimeOffset? _safeWarpAt;
+
+    /// <summary>% น้ำหนักเมื่อถึงจุดที่ AUTO ของเกมหยุดทำงาน (NC.Weight bands.auto = 90%) ไม่ถึง = null</summary>
+    static int? AutoStoppedByWeight(Observation o) =>
+        o.Weight is { } w && o.WeightMax is > 0 && w * 100L >= o.WeightMax.Value * 90L ? (int)(w * 100L / o.WeightMax.Value) : null;
+
+    /// <summary>ยาแดงใหญ่สำรองที่ต้องมี · 0 = ปิด, ใช้ Premium ซื้อ, หรือยาหลักเป็นยาใหญ่อยู่แล้ว</summary>
+    int RedReserve => _s.BuyPotions && !_s.UsePremiumShop && _s.RedReserveOn && (PotionPlan?.Best.Size.Id ?? "red_l") != "red_l"
+        ? Math.Clamp(_s.RedReserveLarge, 0, 500) : 0;
+
+    /// <summary>ยาแดงที่นับว่า "เหลือ" ตอนเช็กกลับร้าน: ไม่นับยาใหญ่สำรอง (เก็บไว้ตอนเลือดต่ำ)</summary>
+    int? RedLeft(Observation o)
+    {
+        if (o.RedPotions is not { } r) return null;
+        int res = RedReserve;
+        int large = o.RedBySize != null && o.RedBySize.TryGetValue("red_l", out var n) ? n : 0;
+        return res > 0 ? r - Math.Min(large, res) : r;
+    }
+
+    /// <summary>ยาแดงต่ำกว่าจุดกลับร้าน (ห้ามออกไป/อยู่ในแมปฟาร์มต่อ)</summary>
+    bool LowRed(Observation o) => _s.BuyPotions && _s.MinRedPotions > 0 && RedLeft(o) is { } r && r < _s.MinRedPotions;
+
+    string? ShopReason(Observation o)
+    {
+        if (_s.BuyPotions && _s.MinRedPotions > 0 && RedLeft(o) is { } red && red < _s.MinRedPotions)
+            return $"ยาแดงเหลือ {red}";
+        // นับยาทุกขนาดรวมกัน (ผู้ใช้ขอ): มียาใหญ่เหลือเยอะก็ไม่กลับไปเติมยากลาง · AUTO ของเกมเลือกขนาดที่พอดีเอง
+        // (ขวดใหญ่สุดที่ไม่เสียเกินราว 1/5 ไม่งั้นขวดเล็กสุดที่มี)
+        if (_s.BuyPotions && _s.MinBluePotions > 0 && _s.BuyBlueTo > 0 && o.BluePotions is { } blue && blue < _s.MinBluePotions)
+            return $"ยาฟ้าเหลือ {blue}";
+        if (!_s.UsePremiumShop && _s.ShopWeightPercent > 0 && o.Weight is { } w && o.WeightMax is > 0
+            && 100.0 * w / o.WeightMax.Value >= _s.ShopWeightPercent)
+            return $"กระเป๋าหนัก {100.0 * w / o.WeightMax!.Value:0}%";
+        return null;
+    }
+
+    ShopPlan BuildShopPlan()
+    {
+        var buy = new Dictionary<string, int>();
+        var size = PotionPlan?.Best.Size.Id ?? "red_l";
+        // ซื้อให้ครบตามจำนวนที่ตั้ง (แบบ AUTO Premium ของเกม) ไม่คำนวณเพิ่มเอง
+        // ยาใหญ่สำรองเป็นของแถม: ยาหลักยังให้ครบตามที่ตั้ง (ยอดรวมทุกขนาด = ที่ตั้ง + สำรอง)
+        int reserve = RedReserve;
+        if (_s.BuyPotions && _s.BuyRedTo > 0) buy[size] = _s.BuyRedTo + reserve;
+        if (_s.BuyPotions && _s.BuyBlueTo > 0) buy[SpPlan?.Best.Size.Id ?? "blue_m"] = _s.BuyBlueTo;
+        return new ShopPlan
+        {
+            Camp = _s.CampMap,
+            Buy = buy,
+            Reserve = reserve > 0 ? new() { ["red_l"] = reserve } : [],
+            BrewFirst = _s.BrewPotions,
+            GoldReserve = _s.GoldReserve,
+            SellMaterials = _s.SellMonsterMaterials,
+            KeepMaterialIds = [.. _s.KeepMaterialIds],
+            SellOffClassWeapons = _s.SellOffClassWeapons,
+            SellWrongElementWeapons = _s.SellWrongElementWeapons,
+            KeepWeaponElement = _s.KeepWeaponElement,
+            KeepArmorMinRows = _s.KeepArmorMinRows,
+            KeepLuckTop = _s.KeepLuckTop,
+            KeepGearKinds = _s.GearKeepKinds(),
+            DepositKeptGear = _s.DepositKeptGear,
+            RepairBelowPercent = _s.RepairBelowPercent,
+            KeepReviveLeaves = _s.KeepReviveLeaves,
+        };
+    }
+
+    async Task<TickReport?> MaybeApplyAutoPotionAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!_s.ManageGameAutoPotion || PotionPlan is not { } plan || State.Pending != null) return null;
+        var want = plan.Best.DrinkAt;
+        if (State.AppliedAutoHp is { } have && Math.Abs(have - want) < 0.001)
+            return await MaybeApplyAutoSpAsync(o, now, ct);
+        if (State.LastAutoPotionTryUtc is { } t && now - t < TimeSpan.FromMinutes(5)) return null;
+        // Only when calm: at camp, or AUTO running with HP comfortably high.
+        if (!IsCamp(o.MapName) && !(o.AutoOn && o.HpPercent is > 75)) return null;
+        State.LastAutoPotionTryUtc = now;
+        var cmd = new SetAutoPotionCmd(want);
+        var r = await _game.ExecuteAsync(cmd, ct);
+        if (r.Ok) State.AppliedAutoHp = want;
+        _log.Write("auto_potion", new { hp = want, ok = r.Ok, detail = r.Detail, plan = plan.Explain });
+        return Report(o, r.Ok ? $"ตั้ง AUTO ดื่มยาที่ {want * 100:0}% · {plan.Explain}" : "ตั้งจุดกินยาใน AUTO ไม่สำเร็จ: " + r.Detail, cmd);
+    }
+
+    /// <summary>
+    /// ค่า AUTO ในเกมที่ต้องการ: ฟาร์มปกติ = ตามหน้า "AUTO ในเกม" · ล่าบอสอยู่ = ตีเฉพาะบอส (มอนปกติไม่ตี แต่ตีสวนตัวที่รุมเรา กันตาย)
+    /// จบล่าบอสแล้ว รายการมอนในเกมกลับเป็นแบบเดิมก่อนล่า
+    /// </summary>
+    GameAutoConfig GameAutoWanted()
+    {
+        var c = GameAutoFromSettings();
+        return State.BossKey != null ? c with { BossOnly = true, Boss = true, Retaliate = true } : c;
+    }
+
+    GameAutoConfig GameAutoFromSettings() => new(
+        _s.AutoAllMonsters, _s.AutoSkillMode is "all" or "only" or "basic" ? _s.AutoSkillMode : "all", _s.AutoSkillOff,
+        _s.AutoRange == "near" ? "near" : "map", Math.Clamp(_s.AutoRadius / 100 * 100, 200, 2000),
+        _s.AutoNoSteal, _s.AutoGroup, _s.AutoFlee, _s.AutoRetaliate, _s.AutoQuest, _s.AutoRise, _s.AutoWarpOut,
+        _s.AutoStand, _s.AutoRest, _s.AutoLoot is "fight" or "near" or "off" ? _s.AutoLoot : "near", _s.AutoBoss);
+
+    /// <summary>
+    /// ตั้งหน้าต่าง AUTO ของเกมตามหน้า "AUTO ในเกม" ของแอป: เมื่อค่าในแอปเปลี่ยน และทุกครั้งที่ถึงแมปฟาร์มใหม่
+    /// (ปุ่ม "ทั้งหมด" ของมอนเลือกได้เฉพาะมอนในแมปที่ยืนอยู่)
+    /// </summary>
+    /// <summary>
+    /// เวลาที่ใบคูณชนิดนี้ยังได้ผล: เวลาจากเกม แต่ถ้าเพิ่งกดใช้ ถือว่ายังมีผล (กันกดซ้ำจนหมดกระเป๋าตอนเซิร์ฟเวอร์ตอบช้า)
+    /// · ใบออกจากกระเป๋าแล้ว = อย่างน้อย 30 นาทีนับจากตอนกด · ยังไม่ออกเกิน 60 วิ = กดไม่ติด ลองใหม่ได้
+    /// </summary>
+    public TimeSpan BoostLeft(string kind, BoostInfo b, DateTimeOffset now)
+    {
+        var srv = TimeSpan.FromSeconds(Math.Max(0, b.LeftSeconds));
+        if (!State.BoostHolds.TryGetValue(kind, out var h)) return srv;
+        if (h.Until == null && b.Have < h.HaveBefore) h.Until = h.At + TimeSpan.FromMinutes(BoostCards.Minutes);
+        if (h.Until == null)
+        {
+            if (now - h.At < TimeSpan.FromSeconds(60)) return srv > TimeSpan.Zero ? srv : TimeSpan.FromSeconds(1);
+            State.BoostHolds.Remove(kind);
+            return srv;
+        }
+        var floor = h.Until.Value - now;
+        if (floor <= TimeSpan.Zero && srv <= TimeSpan.Zero) State.BoostHolds.Remove(kind);
+        return floor > srv ? floor : srv;
+    }
+
+    /// <summary>ใช้ใบคูณที่เปิดไว้ทีละใบ: ใบใหม่เมื่อใบเดิมหมดเวลาเท่านั้น · ใช้ตอนฟาร์มอยู่ในแมปเป้าหมายและ AUTO เปิด (เวลาของใบเดินตลอดที่ออนไลน์)</summary>
+    DateTimeOffset? _browserRestartAt;
+
+    /// <summary>
+    /// หน้าเกมเปิดนานเกินที่ตั้ง = ปิด-เปิดเบราว์เซอร์ใหม่ (เปิดนาน ๆ หน่วยความจำบวม เกมกระตุก/GPU ของเบราว์เซอร์ล่มจนหน้าเกมโหลดใหม่)
+    /// ทำเฉพาะตอนยืนในแคมป์ ไม่มีขั้นที่รอผล (เช่นเพิ่งกลับจากร้าน): ระหว่างเบราว์เซอร์ปิด ตัวละครยังอยู่ในโลกเกม แคมป์ไม่มีมอน
+    /// (เคยหลุดกลางแมปฟาร์มตอนเบราว์เซอร์ล่ม กลับเข้าเกมมาเจอตัวละครตายแล้ว) · เปิดใหม่แล้วขั้นเข้าเกมปกติพาเข้าเกมต่อเอง
+    /// </summary>
+    async Task<TickReport?> MaybeRestartBrowserAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!_s.BrowserRestartOn || _s.BrowserRestartHours <= 0 || o.PageUpSeconds is not { } up) return null;
+        if (up < _s.BrowserRestartHours * 3600L || !IsCamp(o.MapName) || o.AutoOn) return null;
+        if (State.Pending != null || _boss != null || State.TestQueue != null) return null;
+        // ปิดไม่ลง/เปิดใหม่แล้วอ่านเวลาไม่ได้: ไม่ลองซ้ำถี่ ๆ
+        if (_browserRestartAt is { } last && now - last < TimeSpan.FromMinutes(30)) return null;
+        _browserRestartAt = now;
+        var cmd = new RestartBrowserCmd();
+        var r = await _game.ExecuteAsync(cmd, ct);
+        _log.Write("browser_restart", new { hours = Math.Round(up / 3600.0, 1), ok = r.Ok, detail = r.Detail });
+        if (!r.Ok) _log.Problem("browser-restart", "ปิด-เปิดเบราว์เซอร์ใหม่ไม่สำเร็จ: " + r.Detail);
+        return Report(o, $"เปิดหน้าเกมมา {up / 3600.0:0.#} ชม. · ปิด-เปิดเบราว์เซอร์ใหม่ตอนอยู่แคมป์" + (r.Ok ? "" : $" (ไม่สำเร็จ: {r.Detail})"), cmd);
+    }
+
+    async Task<TickReport?> MaybeUseBoostAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (o.Boosts is not { } boosts || State.Pending != null || !o.AutoOn || !OnTarget(o.MapName, Target)) return null;
+        foreach (var (kind, itemId, name, _) in BoostCards.All)
+        {
+            if (!_s.UseBoost(kind) || !boosts.TryGetValue(kind, out var b) || b.Have < 1) continue;
+            if (BoostLeft(kind, b, now) > TimeSpan.Zero) continue;
+            var cmd = new UseBoostCmd(kind, itemId);
+            State.BoostHolds[kind] = new BoostHold { At = now, HaveBefore = b.Have };
+            var r = await _game.ExecuteAsync(cmd, ct);
+            _log.Write("boost", new { kind, ok = r.Ok, have = b.Have, detail = r.Detail });
+            return Report(o, r.Ok ? $"ใช้{name} 1 ใบ (เหลือ {b.Have - 1} ใบ)" : $"ใช้{name}ไม่สำเร็จ: {r.Detail}", cmd);
+        }
+        return null;
+    }
+
+    async Task<TickReport?> MaybeApplyGameAutoAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!_s.ManageGameAuto || State.Pending != null || o.MapName is not { Length: > 0 } map) return null;
+        var want = GameAutoWanted();
+        var sig = System.Text.Json.JsonSerializer.Serialize(want);
+        bool newMap = want.AllMonsters && !want.BossOnly && !IsCamp(map) && State.AllMonstersMap != map;
+        // AUTO ของเกมข้ามมอนที่อยู่ในแมปนี้ ("เฉพาะชนิดที่เลือก") = ตัวละครเดินวนไม่ตี: สั่งตีทุกชนิดอีกรอบ
+        // (ตอนเพิ่งถึงแมปมอนอาจยังไม่โผล่ สั่งรอบแรกเลยไม่มีผล ต้องคอยเช็กตลอดการฟาร์ม)
+        bool skipping = want.AllMonsters && !want.BossOnly && !IsCamp(map) && o.AutoSkipsHere is > 0;
+        if (State.AppliedGameAuto == sig && !newMap && !skipping) return null;
+        // เริ่ม/จบล่าบอส: ตั้งทันที ไม่รอ 1 นาที
+        bool modeFlip = State.AppliedGameAuto is { } prev && prev.Contains("\"BossOnly\":true") != want.BossOnly;
+        if (!modeFlip && State.LastGameAutoTryUtc is { } t && now - t < TimeSpan.FromMinutes(1)) return null;
+        State.LastGameAutoTryUtc = now;
+        var cmd = new ApplyGameAutoCmd(want);
+        var r = await _game.ExecuteAsync(cmd, ct);
+        if (r.Ok)
+        {
+            State.AppliedGameAuto = sig;
+            if (!IsCamp(map)) State.AllMonstersMap = map;
+        }
+        _log.Write("game_auto", new { map, ok = r.Ok, detail = r.Detail });
+        if (r.Ok && string.IsNullOrEmpty(r.Detail)) return null; // ตรงอยู่แล้ว ไม่ต้องรายงาน
+        return Report(o, r.Ok ? "ตั้งค่า AUTO ในเกมตามแอป: " + r.Detail : "ตั้งค่า AUTO ในเกมไม่สำเร็จ: " + r.Detail, cmd);
+    }
+
+    /// <summary>จุดกินยาแดงที่ผู้ใช้เลือก (ตัวเลือกเดียวกับในเกม 30/50/70%)</summary>
+    double AutoHpFraction => _s.AutoHpPercent is 30 or 50 or 70 ? _s.AutoHpPercent / 100.0 : 0.7;
+
+    async Task<TickReport?> MaybeApplyAutoSpAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (SpPlan is not { } plan) return null;
+        var want = _s.AutoSpPercent > 0 ? plan.Best.DrinkAt : 0; // 0 = ปิดดื่มยาฟ้าใน AUTO
+        if (State.AppliedAutoSp is { } have && Math.Abs(have - want) < 0.001) return null;
+        if (State.LastAutoPotionTryUtc is { } t && now - t < TimeSpan.FromMinutes(2)) return null;
+        if (!IsCamp(o.MapName) && !(o.AutoOn && o.HpPercent is > 75)) return null;
+        State.LastAutoPotionTryUtc = now;
+        var cmd = new SetAutoSpPotionCmd(want);
+        var r = await _game.ExecuteAsync(cmd, ct);
+        if (r.Ok) State.AppliedAutoSp = want;
+        _log.Write("auto_sp_potion", new { sp = want, ok = r.Ok, detail = r.Detail, plan = plan.Explain });
+        return Report(o, r.Ok ? (want > 0 ? $"ตั้ง AUTO ดื่มยาฟ้าที่ {want * 100:0}% · {plan.Explain}" : "ปิดดื่มยาฟ้าใน AUTO") : "ตั้งจุดกินยาฟ้าใน AUTO ไม่สำเร็จ: " + r.Detail, cmd);
+    }
+
+    async Task<TickReport?> MaybeCheckMapAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!_s.AutoPickMap || State.Goal != FarmGoal.Main || State.Pending != null || o.Level is not { } lv || State.TestQueue != null) return null;
+        // Only in the safe camp: with the map panel open the game's AUTO stops drinking potions.
+        if (!(IsCamp(o.MapName) && !o.AutoOn)) return null;
+        bool due = State.LastMapCheckUtc is not { } last || State.LastMapCheckLevel != lv
+                   || now - last >= TimeSpan.FromMinutes(_s.MapCheckMinutes);
+        if (!due) return null;
+        State.LastMapCheckUtc = now;
+        State.LastMapCheckLevel = lv;
+        var before = MainTarget;
+        var advice = await _game.ReadMapAdviceAsync(before, ct);
+        if (advice?.Catalog is { Count: > 0 } cat) LatestCatalog = cat;
+        if (advice == null)
+        {
+            _log.Problem("map-advice", "อ่าน EXP% จากแผนที่ไม่ได้");
+            return Report(o, "อ่านข้อมูลแมปจากแผนที่ไม่ได้ · ฟาร์มแมปเดิมต่อ", null);
+        }
+        foreach (var k in State.RejectedMaps.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList())
+            State.RejectedMaps.Remove(k);
+        _lastAdvice = advice;
+        var pick = MapChooser.Choose(advice, before.Name, _s.MapMinExpPercent, _s.MapTargetExpPercent, State.RejectedMaps.Keys, ChooseCtx(lv));
+        _log.Write("map_check", new
+        {
+            lv, map = before.Name, exp = advice.TargetExpPercent,
+            cands = advice.Candidates.Select(c => $"{c.Name} {c.ExpPercent}%{(c.Usable ? "" : " (" + c.Note + ")")}").ToArray(),
+            pick = pick?.Name,
+        });
+        if (pick == null)
+        {
+            if (State.AutoMain?.Name == before.Name) State.AutoMainExp = advice.TargetExpPercent;
+            return Report(o, $"เช็กแมป: {before.Name} EXP {advice.TargetExpPercent?.ToString() ?? "?"}% · ฟาร์มต่อ", null);
+        }
+        State.AutoMain = new MapRef { Region = pick.Region, Name = pick.Name };
+        State.AutoMainExp = pick.ExpPercent;
+        State.AutoMainLvMin = pick.LvMin;
+        _log.Write("map_pick", new { from = before.Name, from_exp = advice.TargetExpPercent, to = pick.Name, to_exp = pick.ExpPercent, lv, why = pick.Note });
+        EndFarm($"เปลี่ยนแมปเป็น {pick.Name}");
+        return Report(o, $"{before.Name} ให้ EXP {advice.TargetExpPercent?.ToString() ?? "?"}% · ย้ายไป {pick.Name} (EXP {pick.ExpPercent}%)", null);
+    }
+
+    MapAdvice? _lastAdvice;
+
+    /// <summary>
+    /// สู้กลับระหว่างทาง = ทางไปแมปนี้อันตราย: ทดสอบ EXP → ข้ามแมปนี้ทันที · ฟาร์มปกติ → ครั้งที่ 2 ใน 30 นาที พักแมปนี้แล้วเลือกใหม่
+    /// (กันวน: โดนตี → เปิด AUTO → วาร์ปแคมป์ → ไปใหม่ → โดนตีซ้ำ)
+    /// </summary>
+    void NoteFightBack(DateTimeOffset now)
+    {
+        var target = Target.Name;
+        if (State.FightBackTarget != target) { State.FightBackTarget = target; State.FightBacks.Clear(); }
+        State.FightBacks.Add(now);
+        State.FightBacks.RemoveAll(t => now - t > TimeSpan.FromMinutes(30));
+        if (State.TestQueue is { } tq && State.TestIndex >= 0 && State.TestIndex < tq.Count)
+        {
+            var m = tq[State.TestIndex];
+            State.TestResults.Add(new TestResult(m.Name, m.Region, m.LvMin, m.LvMax, null, null, null, "ทางไปอันตราย"));
+            _log.Write("exp_test_map", new { map = m.Name, note = "ทางไปอันตราย" });
+            NextTestMap(now);
+            return;
+        }
+        if (State.FightBacks.Count < 2 || !_s.AutoPickMap || State.AutoMain?.Name != target) return;
+        State.RejectedMaps[target] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+        _log.Write("route_unsafe", new { map = target, fight_backs = State.FightBacks.Count });
+        State.FightBacks.Clear();
+        State.AutoMain = null; State.AutoMainExp = null;
+        State.LastMapCheckUtc = null;
+        EndFarm($"ทางไป {target} อันตราย เลือกแมปใหม่");
+    }
+
+    volatile IReadOnlyList<MapInfo>? _testRequest;
+    volatile bool _testCancel;
+
+    /// <summary>ปุ่ม "ทดสอบ EXP": เริ่มในรอบ tick ถัดไป (เรียกจาก UI ได้)</summary>
+    public void RequestExpTest(IReadOnlyList<MapInfo> catalog) { _testCancel = false; _testRequest = catalog; }
+    public void CancelExpTest() { _testRequest = null; _testCancel = true; }
+    public bool ExpTestRunning => State.TestQueue != null || _testRequest != null;
+
+    void NextTestMap(DateTimeOffset now)
+    {
+        State.TestIndex++;
+        State.TestMeasureSinceUtc = null;
+        State.TestLegStartUtc = now;
+        if (State.TestQueue is { } q && State.TestIndex < q.Count)
+        {
+            var m = q[State.TestIndex];
+            State.AutoMain = new MapRef { Region = m.Region, Name = m.Name };
+            State.AutoMainLvMin = m.LvMin;
+            EndFarm($"ทดสอบ EXP แมปถัดไป: {m.Name}");
+        }
+    }
+
+    /// <summary>
+    /// ทดสอบ EXP: ไปฟาร์มทีละแมป (บอทพาไป + ตั้ง AUTO ตีทุกตัว) แมปละ ExpTestMinutes วัด EXP/ยา/เงินต่อนาทีจริง
+    /// ครบแล้วเลือกแมปที่ EXP/นาทีสูงสุดที่ไม่เปลืองยาเกินเกณฑ์ · ไปไม่ถึงใน 8 นาที = ข้าม
+    /// </summary>
+    async Task<TickReport?> MaybeRunExpTestAsync(Observation o, DateTimeOffset now)
+    {
+        await Task.CompletedTask;
+        if (_testCancel)
+        {
+            _testCancel = false;
+            if (State.TestQueue != null)
+            {
+                State.TestQueue = null;
+                _log.Write("exp_test_cancel", new { done = State.TestResults.Count });
+            }
+        }
+        if (_testRequest is { } cat && o.Level is { } lv0)
+        {
+            _testRequest = null;
+            int n = Math.Clamp(_s.ExpTestMaps, 1, 30);
+            // หลายระดับความยาก: ช่วงมอนเวลละไม่เกิน 2 แมป เรียงจากใกล้เวลตัวละคร
+            // มอนเวลสูงสุดไม่เกินเวลตัวละคร +6 (อุปกรณ์ยังไม่ไหว) และไม่ต่ำกว่าเวลตัวละครเกินที่ตั้ง
+            var q = cat.Where(m => m.LvMax >= lv0 - _s.EasierMapMaxLevelBelow && m.LvMax <= lv0 + 4 && !IsCamp(m.Name))
+                .GroupBy(m => (m.LvMin, m.LvMax))
+                .OrderByDescending(g => g.Key.LvMax).ThenByDescending(g => g.Key.LvMin)
+                .SelectMany(g => g.Take(2))
+                .Take(n).ToList();
+            State.RejectedMaps.Clear();
+            State.TestQueue = q;
+            State.TestResults = [];
+            State.TestIndex = -1;
+            _log.Write("exp_test_start", new { lv = lv0, maps = q.Select(m => $"{m.Name} Lv{m.LvMin}-{m.LvMax}").ToArray() });
+            NextTestMap(now);
+            return Report(o, $"เริ่มทดสอบ EXP {q.Count} แมป แมปละ {_s.ExpTestMinutes:0.#} นาที", null);
+        }
+        if (State.TestQueue is not { } tq) return null;
+        if (State.TestIndex >= tq.Count) return FinishExpTest(o, now);
+        var cur = tq[State.TestIndex];
+        if (State.AutoMain?.Name != cur.Name) State.AutoMain = new MapRef { Region = cur.Region, Name = cur.Name };
+
+        if (State.TestMeasureSinceUtc != null && (IsCamp(o.MapName) || State.Pending?.Key is "warp-camp" or "travel"))
+            State.TestMeasureSinceUtc = null; // left the map: start the minute again on arrival
+        if (State.TestMeasureSinceUtc is not { } since)
+        {
+            if (OnTarget(o.MapName, new MapRef { Name = cur.Name }) && o.AutoOn && !State.NeedAllMonsters && State.Pending == null
+                && o.Level is { } lv && o.ExpPercent is { } xp)
+            {
+                State.TestMeasureSinceUtc = now;
+                State.TestStartLv = lv; State.TestStartExp = xp; State.TestStartRed = o.RedPotions; State.TestStartGold = o.Gold;
+                return Report(o, $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว เริ่มจับเวลา {_s.ExpTestMinutes:0.#} นาที", null);
+            }
+            if (State.TestLegStartUtc is { } ls && now - ls > TimeSpan.FromMinutes(8))
+            {
+                State.TestResults.Add(new TestResult(cur.Name, cur.Region, cur.LvMin, cur.LvMax, null, null, null, "ไปไม่ถึง"));
+                _log.Write("exp_test_map", new { map = cur.Name, note = "ไปไม่ถึง" });
+                NextTestMap(now);
+            }
+            return null;
+        }
+        var mins = (now - since).TotalMinutes;
+        if (o.HpPercent is < 40)
+        {
+            // เลือดตกหนักระหว่างทดสอบ = โหดเกิน: ออกทันที (วาร์ป AUTO ยังเปิด) ไม่ยืนรอตาย
+            State.TestResults.Add(new TestResult(cur.Name, cur.Region, cur.LvMin, cur.LvMax, null, null, null, "โหดเกิน (เลือดต่ำกว่า 40%)"));
+            _log.Write("exp_test_map", new { map = cur.Name, note = "โหดเกิน", hp = o.Hp });
+            NextTestMap(now);
+            return Report(o, $"ทดสอบ EXP: {cur.Name} โหดเกิน ออกไปแมปถัดไป", null);
+        }
+        if (mins < _s.ExpTestMinutes || o.Level is not { } lv2 || o.ExpPercent is not { } xp2) return null;
+        double exp = ((lv2 - State.TestStartLv) * 100 + xp2 - State.TestStartExp) / mins;
+        double? red = o.RedPotions is { } r && State.TestStartRed is { } r0 ? Math.Max(0, r0 - r) / mins : null;
+        long? gold = o.Gold is { } g && State.TestStartGold is { } g0 ? (long)((g - g0) / mins) : null;
+        State.TestResults.Add(new TestResult(cur.Name, cur.Region, cur.LvMin, cur.LvMax, exp, red, gold, null));
+        _log.Write("exp_test_map", new { map = cur.Name, exp_per_min = Math.Round(exp, 3), red_per_min = red, gold_per_min = gold });
+        NextTestMap(now);
+        return Report(o, $"ทดสอบ EXP: {cur.Name} ได้ {exp:0.00}% ต่อนาที · ยา {red:0.0} ขวด/นาที", null);
+    }
+
+    TickReport FinishExpTest(Observation o, DateTimeOffset now)
+    {
+        var ok = State.TestResults.Where(r => r.ExpPerMin is > 0).ToList();
+        var cheap = ok.Where(r => _s.MaxPotionsPerMinute <= 0 || (r.RedPerMin ?? 0) <= _s.MaxPotionsPerMinute).ToList();
+        var best = (cheap.Count > 0 ? cheap : ok).OrderByDescending(r => r.ExpPerMin).FirstOrDefault();
+        State.TestQueue = null;
+        _log.Write("exp_test_done", new { best = best?.Name, results = State.TestResults.Select(r => $"{r.Name}: {r.ExpPerMin:0.00}%/นาที ยา {r.RedPerMin:0.0}/นาที {r.Note}").ToArray() });
+        if (best == null)
+        {
+            State.AutoMain = null;
+            return Report(o, "ทดสอบ EXP จบ: วัดไม่ได้สักแมป · กลับไปใช้แมปหลัก", null);
+        }
+        State.AutoMain = new MapRef { Region = best.Region, Name = best.Name };
+        State.AutoMainLvMin = best.LvMin;
+        State.AutoMainExp = null;
+        State.LastMapCheckUtc = now; // ไม่ต้องให้รอบเช็ก EXP% ไปเปลี่ยนทับทันที
+        EndFarm($"ทดสอบ EXP จบ เลือก {best.Name}");
+        return Report(o, $"ทดสอบ EXP จบ: เลือก {best.Name} ({best.ExpPerMin:0.00}%/นาที · ยา {best.RedPerMin:0.0} ขวด/นาที)", null);
+    }
+
+    ChooseContext ChooseCtx(int lv)
+    {
+        if (State.EasierSetAtLevel is { } el && lv > el) { State.EasierThanLv = null; State.EasierSetAtLevel = null; }
+        return new ChooseContext(lv, State.EasierThanLv, _s.EasierMapMaxLevelBelow, State.MapStats, LatestCatalog);
+    }
+
+    Observation? _prevFarm;
+    DateTimeOffset _prevFarmT;
+
+    /// <summary>สะสมผลจริงของแมปที่กำลังฟาร์ม: EXP (ข้ามเลเวลได้), ยาแดงที่ลด, เงินที่เปลี่ยน</summary>
+    void AccumulateMapStats(Observation o, DateTimeOffset now)
+    {
+        bool farming = o.Screen == GameScreen.InGame && o.AutoOn && !o.IsDead && o.MapName is { } m && !IsCamp(m)
+                       && o.Level is not null && o.ExpPercent is not null;
+        var prev = _prevFarm; var pt = _prevFarmT;
+        _prevFarm = farming ? o : null; _prevFarmT = now;
+        if (!farming || prev == null || prev.MapName != o.MapName) return;
+        var dt = (now - pt).TotalMinutes;
+        if (dt <= 0 || dt > 2) return;
+        if (!State.MapStats.TryGetValue(o.MapName!, out var st) || st.Level < o.Level!.Value - 3)
+            State.MapStats[o.MapName!] = st = new MapStat { Level = o.Level!.Value };
+        double dexp = (o.Level!.Value - prev.Level!.Value) * 100 + o.ExpPercent!.Value - prev.ExpPercent!.Value;
+        st.Minutes += dt;
+        if (dexp > 0) st.Exp += dexp;
+        if (o.RedPotions is { } r && prev.RedPotions is { } pr && r < pr) st.Red += pr - r;
+        if (o.Gold is { } g && prev.Gold is { } pg) st.Gold += g - pg;
+        st.Level = Math.Max(st.Level, o.Level.Value);
+    }
+
+    /// <summary>
+    /// ฟาร์มแมปนี้ครบ MapTrialMinutes แล้ว: เทียบ EXP/ชม. ที่ได้จริงกับแมปอื่น · มีแมปน่าลอง/ดีกว่า → ตั้งเป้าใหม่ (ออกด้วยวาร์ป AUTO ยังเปิด)
+    /// </summary>
+    void MaybeTrialSwitch(Observation o, DateTimeOffset now)
+    {
+        if (!_s.AutoPickMap || State.Goal != FarmGoal.Main || !o.AutoOn || o.MapName is not { } map || map != Target.Name
+            || State.Pending != null || _lastAdvice == null || o.Level is not { } lv || State.CostSinceUtc is not { } since) return;
+        if (now - since < TimeSpan.FromMinutes(_s.MapTrialMinutes)) return;
+        if (State.LastTrialCheckUtc is { } lt && now - lt < TimeSpan.FromMinutes(_s.MapTrialMinutes)) return;
+        State.LastTrialCheckUtc = now;
+        var pick = MapChooser.Choose(_lastAdvice, map, _s.MapMinExpPercent, _s.MapTargetExpPercent, State.RejectedMaps.Keys, ChooseCtx(lv));
+        _log.Write("map_trial", new { map, exp_per_h = MapChooser.Rate(ChooseCtx(lv), map), pick = pick?.Name, why = pick?.Note });
+        if (pick == null) return;
+        State.AutoMain = new MapRef { Region = pick.Region, Name = pick.Name };
+        State.AutoMainExp = pick.ExpPercent;
+        State.AutoMainLvMin = pick.LvMin;
+        _log.Write("map_pick", new { from = map, to = pick.Name, lv, why = pick.Note });
+        EndFarm($"{pick.Note}: {pick.Name}");
+    }
+
+    /// <summary>
+    /// ฟาร์มอยู่แล้วใช้ยาแดงเกิน MaxPotionsPerMinute (วัด 10 นาทีขึ้นไป) = มอนเก่งเกินอุปกรณ์ เปลืองเงิน:
+    /// พักแมปนี้ ให้รอบเช็กแมปถัดไป (ที่แคมป์) เลือกแมปมอนเวลต่ำลง · ออกจากแมปด้วยวาร์ป AUTO ยังเปิด
+    /// </summary>
+    void CheckPotionCost(Observation o, DateTimeOffset now)
+    {
+        if (!_s.AutoPickMap || _s.MaxPotionsPerMinute <= 0 || State.Goal != FarmGoal.Main || !o.AutoOn || o.MapName is not { } map
+            || map != Target.Name || IsCamp(map) || State.Pending != null)
+        {
+            // เดินเข้าโซนย่อย (เช่น เต็นท์ในแมป) ชั่วคราวไม่นับว่าออกจากแมป: ล้างเมื่อ AUTO ปิดหรือเป้าหมายเปลี่ยนเท่านั้น
+            if (!o.AutoOn || State.CostMap != Target.Name) { State.CostMap = null; State.CostSinceUtc = null; }
+            return;
+        }
+        if (State.CostMap != map) { State.CostMap = map; State.CostSinceUtc = now; return; }
+        if (Economy.UsedPerMinuteSince(State.CostSinceUtc!.Value, false, 10) is not { } perMin || perMin < _s.MaxPotionsPerMinute) return;
+        int? lvMin = State.AutoMain?.Name == map ? State.AutoMainLvMin : null;
+        lvMin ??= LatestCatalog?.FirstOrDefault(c => c.Name == map)?.LvMin;
+        State.RejectedMaps[map] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+        int cap = lvMin ?? o.Level ?? 0;
+        State.EasierThanLv = State.EasierThanLv is { } old ? Math.Min(old, cap) : cap;
+        State.EasierSetAtLevel = o.Level;
+        _log.Write("too_costly", new { map, potions_per_min = Math.Round(perMin, 2), limit = _s.MaxPotionsPerMinute, easier_than_lv = State.EasierThanLv });
+        State.CostMap = null; State.CostSinceUtc = null;
+        State.AutoMain = null; State.AutoMainExp = null;
+        State.LastMapCheckUtc = null;
+        EndFarm($"เปลืองยา {perMin:0.0} ขวด/นาที หาแมปง่ายลง");
+    }
+
+    DateTimeOffset? _wikiTriedAt;
+
+    /// <summary>ค่าพลังบอสจากวิกิของเกม: วันละครั้ง · อ่านไม่ได้ลองใหม่ทุก 10 นาที · ไม่ทำให้รอบตรวจล้ม</summary>
+    async Task MaybeReadBossWikiAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        if (State.BossWikiUtc is { } t && now - t < TimeSpan.FromHours(12) && State.BossWiki is { Count: > 0 }) return;
+        if (_wikiTriedAt is { } tried && now - tried < TimeSpan.FromMinutes(10)) return;
+        _wikiTriedAt = now;
+        (DateTimeOffset? At, IReadOnlyList<BossWiki> Bosses)? w;
+        try { w = await _game.ReadBossWikiAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { w = null; _log.Write("boss_wiki", new { ok = false, why = ex.GetType().Name }); }
+        if (w is not { Bosses.Count: > 0 } got) return;
+        State.BossWiki = got.Bosses.GroupBy(b => b.BossId).ToDictionary(g => g.Key, g => g.First());
+        State.WikiAt = got.At;
+        State.BossWikiUtc = now;
+        _log.Write("boss_wiki", new { ok = true, bosses = got.Bosses.Count, at = got.At });
+    }
+
+    DateTimeOffset? _bookTriedAt;
+    bool _bookRefresh;
+    /// <summary>ปุ่มในแอป: อ่านข้อมูลแมปจากเกมรอบถัดไป</summary>
+    public void RequestMapBookRefresh() { _bookRefresh = true; _monRefresh = true; }
+
+    /// <summary>แมปสำรองที่ลองแล้วใช้ไม่ได้รอบนี้ → เหตุผล (รวมบอกตอนกลับแมปหลัก)</summary>
+    readonly Dictionary<string, string> _backupRejects = [];
+
+    /// <summary>มอนและของดรอปทุกแมป (ช่องค้นหาแมปจากชื่อมอน/ไอเทม) · อ่านใหม่ทุก 12 ชม. · เก็บใน monbook.json ข้าง state.json</summary>
+    public MonBook? MonBook { get; private set; }
+    bool _monLoaded, _monRefresh;
+    DateTimeOffset? _monTriedAt;
+
+    async Task MaybeReadMonBookAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var path = MonBookStore.PathNextTo(_store.Path);
+        if (!_monLoaded) { _monLoaded = true; MonBook = MonBookStore.Load(path); }
+        if (!_monRefresh && MonBook is { } mb && now - mb.At < TimeSpan.FromHours(12)) return;
+        if (!_monRefresh && _monTriedAt is { } t && now - t < TimeSpan.FromMinutes(10)) return;
+        _monRefresh = false;
+        _monTriedAt = now;
+        IReadOnlyList<MonEntry>? list;
+        try { list = await _game.ReadMonBookAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { list = null; _log.Write("mon_book", new { ok = false, why = ex.GetType().Name }); }
+        if (list is not { Count: > 0 }) return;
+        MonBook = new MonBook { At = now, Mons = [.. list] };
+        MonBookStore.Save(path, MonBook);
+        _log.Write("mon_book", new { ok = true, mons = list.Count, drops = list.Sum(m => m.Drops.Count) });
+    }
+
+    /// <summary>ข้อมูลแมปทั้งหมดจากเกม: ทุก 30 นาที หรือเลเวลขึ้น (EXP% เปลี่ยนตามเลเวล) · อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม</summary>
+    async Task MaybeReadMapBookAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        bool lvChanged = o.Level is { } lv && State.MapBookLv != lv;
+        var last = _bookTriedAt ?? State.MapBookUtc;
+        if (!_bookRefresh && !lvChanged && last is { } t && now - t < TimeSpan.FromMinutes(30)) return;
+        if (!_bookRefresh && _bookTriedAt is { } tried && now - tried < TimeSpan.FromSeconds(60)) return;
+        _bookRefresh = false;
+        _bookTriedAt = now;
+        IReadOnlyList<MapInfo>? book;
+        try { book = await _game.ReadMapBookAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { book = null; _log.Write("map_book", new { ok = false, why = ex.GetType().Name }); }
+        if (book is not { Count: > 0 }) return;
+        State.MapBook = [.. book];
+        State.MapBookUtc = now;
+        State.MapBookLv = o.Level;
+        _log.Write("map_book", new { ok = true, maps = book.Count, dungeons = book.Count(m => m.Dungeon), blocked = book.Count(m => m.Blocked != null), lv = o.Level });
+    }
+
+    /// <summary>ผลอ่านตารางบอสครั้งล่าสุด (โชว์ในแท็บล่าบอส) · null = อ่านได้</summary>
+    public string? BossReadError { get; private set; }
+    DateTimeOffset? _bossTriedAt;
+
+    async Task MaybeReadBossesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        // ล่าบอสอยู่: อ่านทุกนาที (เท่าที่เกมถามเอง) · ไม่ได้ล่า: ทุก 10 นาที ไว้โชว์ในแอปให้เลือก · อ่านไม่ได้: ลองใหม่ทุกนาที
+        var every = _s.BossHuntOn && _s.BossPicks.Count > 0 || SeasonWantsBoss || BossReadError != null ? TimeSpan.FromSeconds(60) : TimeSpan.FromMinutes(10);
+        var last = _bossTriedAt ?? State.BossListUtc;
+        if (!_bossRefresh && last is { } t && now - t < every) return;
+        _bossRefresh = false;
+        _bossTriedAt = now;
+        IReadOnlyList<BossInfo>? list;
+        try { list = await _game.ReadBossesAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { list = null; BossReadError = ex.GetType().Name; }
+        // อ่านตารางไม่ได้ต้องไม่ทำให้รอบตรวจเกมทั้งรอบล้ม (ยา/AUTO ต้องทำต่อ)
+        if (list is { Count: > 0 })
+        {
+            State.BossList = [.. list];
+            State.BossListUtc = now;
+            BossReadError = null;
+        }
+        else
+        {
+            BossReadError ??= "เกมไม่ตอบตารางบอส";
+            _log.Write("boss_table", new { ok = false, why = BossReadError });
+        }
+    }
+
+    /// <summary>บอสตัวแรกตามลำดับที่ผู้ใช้เลือก ที่เกิดอยู่และไม่ได้ข้าม · ไม่มี = กลับไปฟาร์มแมปหลัก/สำรองตามปกติ</summary>
+    void UpdateBoss(DateTimeOffset now)
+    {
+        foreach (var k in State.BossSkip.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList()) State.BossSkip.Remove(k);
+        // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว (ตารางบอสยังขึ้นว่าเกิดอยู่ เพราะแชนแนลอื่นยังแข่ง): ข้ามถึงจบรอบ ไม่ไปหา
+        if (State.BossList is { } bl)
+            foreach (var d in bl.Where(x => x.DownHere && x.LiveAt(now) && !State.BossSkip.ContainsKey(x.Key)))
+            {
+                var until = d.End ?? now + TimeSpan.FromMinutes(30);
+                State.BossSkip[d.Key] = until;
+                _log.Write("boss_hunt", new { action = "skip", key = d.Key, name = d.Name, reason = "เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว", until });
+            }
+        BossInfo? want = null;
+        if (_s.BossHuntOn && State.BossList is { } list && State.TestQueue == null)
+            foreach (var p in _s.BossPicks.ToArray())
+            {
+                var b = list.FirstOrDefault(x => x.Key == p.Key);
+                if (b == null || !b.LiveAt(now) || State.BossSkip.ContainsKey(b.Key)) continue;
+                want = b;
+                break;
+            }
+        // Auto Season ข้อล้มบอส: ไม่มีบอสที่ผู้ใช้เลือกเกิดอยู่ = บอสเลเวลต่ำสุดที่เกิดอยู่
+        bool fromSeason = false;
+        if (want == null && SeasonBossNow(now) is { } sb) { want = sb; fromSeason = true; }
+        if (want?.Key != State.BossKey || want != null && want.Start != State.BossRound)
+        {
+            if (State.BossKey is { } old && want?.Key != old)
+            {
+                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
+                // หมดรอบเกิดทั้งที่เห็นบอสยังไม่ล้ม (ข้อเดิม ความคืบหน้าเท่าเดิม) = ตีไม่ลง 1 ครั้ง
+                if (old == State.SeasonBossKey && !State.BossSkip.ContainsKey(old) && State.BossEverSeen
+                    && State.Season?.Current is { Kind: "boss" } sc && State.SeasonBossHave == new SeasonMark(sc.No, sc.Have)
+                    && State.BossList?.FirstOrDefault(x => x.Key == old) is { } ob)
+                    SeasonBossTry(ob, "หมดรอบเกิดแล้วบอสยังไม่ล้ม");
+                if (old == State.SeasonBossKey) _seasonRefresh = true;
+            }
+            if (want != null)
+            {
+                _log.Write("boss_hunt", new { action = "start", key = want.Key, name = want.Name, lv = want.Lv, map = want.MapName, until = want.End, season = fromSeason });
+                if (fromSeason && State.Season?.Current is { } cs) State.SeasonBossHave = new SeasonMark(cs.No, cs.Have);
+                State.BossQuickDeaths[want.Key] = 0;
+                State.BossDeaths[want.Key] = 0;
+                State.OffTargetSinceUtc = null;
+            }
+            State.BossKey = want?.Key;
+            State.BossRound = want?.Start;
+            State.BossArriveUtc = null;
+            State.BossSeenUtc = null;
+            State.BossEverSeen = false;
+            State.BossLastHp = null;
+            _bossLook = null;
+            State.BossLookSinceUtc = null;
+            State.BossSpotUtc = null;
+            State.BossAreaIndex = 0;
+        }
+        State.SeasonBossKey = fromSeason ? want?.Key : null;
+        _boss = want;
+    }
+
+    // ---------- Auto Season ----------
+
+    int CharLv => _lastAlive?.Level ?? State.MapBookLv ?? 0;
+
+    /// <summary>Auto Season อยู่ที่ข้อล้มบอส (เปิดแล้ว ยังไม่ครบ)</summary>
+    bool SeasonWantsBoss => _s.SeasonOn && State.Season?.Current is { Kind: "boss", Open: true } && State.TestQueue == null;
+
+    /// <summary>บอสที่ Auto Season เลือกได้: เลเวลไม่เกินเรา + SeasonBossLvAbove · ไม่ใช่ตัวที่ตีไม่ไหว (เลเวลขึ้นแล้วลองใหม่) · เลเวลต่ำก่อน</summary>
+    IEnumerable<BossInfo> SeasonBossCandidates()
+    {
+        int lv = CharLv;
+        return (State.BossList ?? [])
+            .Where(b => (lv == 0 || b.Lv <= lv + _s.SeasonBossLvAbove) && !(State.SeasonBossGaveUp.TryGetValue(b.Key, out var glv) && glv >= lv))
+            .OrderBy(b => b.Lv).ThenBy(b => b.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>บอสเลเวลต่ำสุดที่เกิดอยู่ตอนนี้ (ไม่ได้ข้ามรอบนี้)</summary>
+    BossInfo? SeasonBossNow(DateTimeOffset now) =>
+        SeasonWantsBoss ? SeasonBossCandidates().FirstOrDefault(b => b.LiveAt(now) && !State.BossSkip.ContainsKey(b.Key)) : null;
+
+    /// <summary>ไม่มีตัวไหนเกิดอยู่: ตัวที่ใกล้เกิดที่สุด (ไว้บอกบนแดชบอร์ด ระหว่างรอฟาร์มปกติ)</summary>
+    (BossInfo Boss, DateTimeOffset At)? SeasonBossNext(DateTimeOffset now) =>
+        SeasonBossCandidates()
+            .Select(b => (Boss: b, At: b.Start is { } s && s > now ? s : b.Next is { } nx && nx > now ? nx : DateTimeOffset.MaxValue))
+            .Where(x => x.At != DateTimeOffset.MaxValue)
+            .OrderBy(x => x.At).ThenBy(x => x.Boss.Lv)
+            .Select(x => ((BossInfo, DateTimeOffset)?)x).FirstOrDefault();
+
+    /// <summary>ตีบอสตัวนี้ไม่ลง 1 ครั้ง (ตาย / หมดรอบเกิด) · ครบ SeasonBossTries แล้วเลือดบอสยังเกิน SeasonBossGiveUpHp% = ข้ามตัวนี้ไปตัวอื่น</summary>
+    void SeasonBossTry(BossInfo b, string why)
+    {
+        int tries = State.SeasonBossTries.GetValueOrDefault(b.Key) + 1;
+        State.SeasonBossTries[b.Key] = tries;
+        int hp = State.SeasonBossHp.GetValueOrDefault(b.Key, 100);
+        _log.Write("season_boss", new { action = "try", key = b.Key, name = b.Name, tries, boss_hp = hp, why });
+        if (tries < Math.Max(1, _s.SeasonBossTries) || hp <= _s.SeasonBossGiveUpHp) return;
+        State.SeasonBossGaveUp[b.Key] = CharLv;
+        State.SeasonBossTries.Remove(b.Key);
+        _log.Write("season_boss", new { action = "give_up", key = b.Key, name = b.Name, tries, boss_hp = hp, lv = CharLv });
+        _log.Problem("season-boss-hard", $"Auto Season: ข้ามบอส {b.Name} Lv {b.Lv} · ตีไม่ลง {tries} ครั้ง เลือดบอสยัง {hp}% · ไปตัวอื่นก่อน ลองใหม่เมื่อเลเวลขึ้น");
+    }
+
+    DateTimeOffset? _seasonTriedAt, _claimTriedAt;
+    bool _seasonRefresh;
+    readonly HashSet<int> _claimFailed = [];
+    /// <summary>ปุ่มในแอป: อ่าน Season Pass จากเกมรอบถัดไป</summary>
+    public void RequestSeasonRefresh() => _seasonRefresh = true;
+
+    /// <summary>อ่าน Season Pass: เปิด Auto Season ทุกนาที · ปิดอยู่ทุก 15 นาที (ไว้โชว์ในแอป) · อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม</summary>
+    async Task MaybeReadSeasonAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var every = !_s.SeasonOn ? TimeSpan.FromMinutes(15) : State.LifeJob != null ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(1);
+        var last = _seasonTriedAt ?? State.SeasonUtc;
+        if (!_seasonRefresh && last is { } t && now - t < every) return;
+        _seasonRefresh = false;
+        _seasonTriedAt = now;
+        SeasonInfo? s;
+        try { s = await _game.ReadSeasonAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { s = null; _log.Write("season", new { ok = false, why = ex.GetType().Name }); }
+        if (s is not { Steps.Count: > 0 }) return;
+        var before = State.Season?.Current;
+        State.Season = s;
+        State.SeasonUtc = now;
+        var cur = s.Current;
+        if (cur?.No != before?.No)
+            _log.Write("season", new { ok = true, step = cur?.No, kind = cur?.Kind, words = cur?.Words, have = cur?.Have, need = cur?.Need });
+        // ข้อที่แอปยังทำไม่ได้: บอกครั้งเดียวต่อข้อ แล้วฟาร์มตามปกติ (ทำเสร็จแล้วแอปไปข้อถัดไปเอง)
+        if (_s.SeasonOn && cur is { } c && !SeasonKinds.AppDoes(c.Kind) && State.SeasonHandToldNo != c.No)
+        {
+            State.SeasonHandToldNo = c.No;
+            _log.Problem("season-hand", $"Auto Season ข้อ {c.No} \"{c.Words}\" แอปยังทำให้ไม่ได้ · {SeasonKinds.Hint(c.Kind)} · ระหว่างนี้แอปฟาร์มตามปกติ ทำเสร็จแล้วแอปไปข้อถัดไปเอง");
+        }
+    }
+
+    /// <summary>มีรางวัลรอกดรับ: กดรับทีละข้อ (นาทีละครั้ง) · ข้อที่เกมไม่ให้รับ (เช่นต้องเลือกรางวัลเอง) ไม่ลองซ้ำ</summary>
+    async Task<TickReport?> MaybeClaimSeasonAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!_s.SeasonOn || !_s.SeasonClaim || State.Season?.Steps.FirstOrDefault(s => s.Claimable && !_claimFailed.Contains(s.No)) is not { } st) return null;
+        if (_claimTriedAt is { } t && now - t < TimeSpan.FromMinutes(1)) return null;
+        _claimTriedAt = now;
+        var cmd = new ClaimSeasonCmd(st.No, st.Words);
+        var r = await _game.ExecuteAsync(cmd, ct);
+        if (!r.Ok) _claimFailed.Add(st.No);
+        _log.Write("season_claim", new { step = st.No, reward = st.Reward, ok = r.Ok, detail = r.Detail });
+        _seasonRefresh = true;
+        return Report(o, $"Auto Season: รับรางวัลข้อ {st.No} ({st.Reward})" + (r.Ok ? "" : $" · {r.Detail}"), cmd);
+    }
+
+    // ---------- Auto Season: อาชีพเสริม (ตัดไม้ ขุดแร่ ตกปลา ปลูกผัก) ----------
+    // ทำที่ฟาร์มหิ่งห้อย (แมปปลอดภัย ไม่มีมอน) ด้วยตัวทำงานในเกมที่กดแบบผู้เล่น (ไม่ใช้ AUTO อาชีพเสริมของเกมที่ต้องมี Premium)
+    // แอปสั่งซ้ำทุกรอบตรวจ ตัวทำงานเดินไป ทำ รอเกิดใหม่เอง · ข้อเสร็จ/เปลี่ยนเป็นข้ออื่น = หยุดตัวทำงานแล้วฟาร์มตามปกติ
+
+    public const string LifeFarmId = "homefarm";
+    DateTimeOffset? _lifeWarpAt;
+
+    bool AtLifeFarm(Observation o) => State.LifeJob != null && (o.MapId ?? _obsMapId) == LifeFarmId;
+
+    /// <summary>อาชีพเสริมที่ข้อ Season ตอนนี้ต้องการ (null = ไม่ต้องทำ/ให้งานอื่นไปก่อน)</summary>
+    string? SeasonLifeWant() =>
+        _s.SeasonOn && State.Season?.Current is { Open: true } c && SeasonKinds.IsLife(c.Kind)
+        && _boss == null && State.TestQueue == null && State.HaltReason == null ? c.Kind : null;
+
+    int? LifeLvOf(string skill) => State.LifeLv.TryGetValue(skill, out var v) ? v : null;
+
+    /// <summary>ข้อ Season ติดเลเวลอาชีพอยู่ (ยังไม่ถึง · อ่านมาไม่เกิน 10 นาที: เกินแล้วกลับไปดูข้อนั้นใหม่ เผื่อตลาดมีของขายแล้ว)</summary>
+    LifeNeed? SeasonNeed(DateTimeOffset now) =>
+        State.LifeNeed is { } n && (LifeLvOf(n.Skill) ?? 0) < n.Lv && State.LifeNeedUtc is { } at && now - at < TimeSpan.FromMinutes(10) ? n : null;
+
+    /// <summary>อาชีพเสริมที่ต้องฝึกต่อ (ยังไม่ถึงเป้าที่ตั้ง) · null = ปิดอยู่/ครบแล้ว</summary>
+    string? TrainNext() => !_s.LifeTrainOn ? null
+        : SeasonKinds.Trainable.FirstOrDefault(k => _s.LifeTrainTarget(k) > 0 && (LifeLvOf(k) is not { } lv || lv < _s.LifeTrainTarget(k)));
+
+    /// <summary>งานอาชีพเสริมที่ทำตอนนี้: ข้อ Season ก่อน (ติดเลเวล = ฝึกอาชีพนั้นให้ถึงก่อน) แล้วค่อยฝึกตามเป้าที่ตั้ง</summary>
+    (string Job, string Head)? LifeWant(DateTimeOffset now)
+    {
+        if (SeasonLifeWant() is { } sw)
+        {
+            var c = State.Season!.Current!;
+            var head = $"Auto Season ข้อ {c.No} {c.Words} ({c.Have:#,0}/{c.Need:#,0})";
+            if (SeasonNeed(now) is { } n)
+                return (n.Skill, $"{head} · ติดเลเวล: ฝึก{SeasonKinds.SkillName(n.Skill)} Lv {LifeLvOf(n.Skill)}/{n.Lv} ก่อน ({n.Why})");
+            return (sw, head);
+        }
+        if (_boss != null || State.TestQueue != null || State.HaltReason != null) return null;
+        if (TrainNext() is { } t)
+            return (t, $"ฝึกอาชีพเสริม: {SeasonKinds.SkillName(t)} Lv {LifeLvOf(t)?.ToString() ?? "?"}/{_s.LifeTrainTarget(t)}");
+        return null;
+    }
+
+    async Task<TickReport?> MaybeSeasonLifeAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        if (LifeWant(now) is not { } life)
+        {
+            if (State.LifeJob == null) return null;
+            var was = State.LifeJob;
+            var why = State.Season?.Current is { } nc && SeasonKinds.IsLife(nc.Kind) && nc.Kind != was ? $"ข้อ Season เปลี่ยนเป็น \"{nc.Words}\""
+                : _s.LifeTrainOn && TrainNext() == null && SeasonKinds.Trainable.Contains(was) ? "ฝึกอาชีพเสริมครบเป้าแล้ว"
+                : State.Season?.Current is { } sc && sc.Kind != was ? $"ข้อ Season เปลี่ยนเป็น \"{sc.Words}\"" : "ไม่ต้องทำแล้ว";
+            await StopLifeAsync(why, ct);
+            return Report(o, $"อาชีพเสริม: เลิก{SeasonKinds.SkillName(was)} ({why}) · กลับไปฟาร์มตามปกติ", new LifeStopCmd());
+        }
+        var (want, head) = life;
+        var step = State.Season?.Current?.No;
+        // ยังไม่เริ่ม: ซื้อยา/ขายของที่ถึงรอบไปก่อน (ไม่ให้ค้างตอนกลับไปฟาร์ม)
+        if (State.LifeJob == null && ShopReason(o) != null
+            && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes))) return null;
+        bool atFarm = (o.MapId ?? _obsMapId) == LifeFarmId;
+        if (!atFarm && !IsCamp(o.MapName))
+        {
+            // อยู่แมปมอน: วาร์ปกลับแคมป์ก่อน (AUTO สู้อยู่จนวาร์ปลง ไม่ปิด AUTO กลางการสู้) แล้วค่อยเดินไปฟาร์มหิ่งห้อย
+            if (_lifeWarpAt is { } lw && now - lw < TimeSpan.FromSeconds(45))
+                return Report(o, $"{head} · รอวาร์ปถึงแคมป์ แล้วเดินไปฟาร์มหิ่งห้อย", null);
+            _lifeWarpAt = now;
+            if (State.FarmingMap != null) EndFarm($"อาชีพเสริม: ไป{SeasonKinds.SkillName(want)}");
+            var wc = new WarpToCampCmd(_s.CampMap);
+            var wr = await _game.ExecuteAsync(wc, ct);
+            _log.Write("season_life", new { action = "warp_camp", job = want, step, map = o.MapName, ok = wr.Ok, detail = wr.Detail });
+            return Report(o, $"{head} · วาร์ปกลับแคมป์ก่อน แล้วเดินไปฟาร์มหิ่งห้อย (AUTO สู้อยู่จนวาร์ปลง)", wc);
+        }
+        if (State.LifeJob != want)
+        {
+            if (State.FarmingMap != null) EndFarm($"อาชีพเสริม: ไป{SeasonKinds.SkillName(want)}");
+            _log.Write("season_life", new { action = "start", job = want, step, have = State.Season?.Current?.Have, need = State.Season?.Current?.Need, train = SeasonLifeWant() != want, map = o.MapName });
+            State.LifeJob = want;
+            State.LifeSinceUtc = now;
+            _seasonRefresh = true;
+        }
+        var cmd = new LifeWorkCmd(want);
+        var r = await _game.ExecuteAsync(cmd, ct);
+        var note = r.Detail ?? "";
+        if (note != State.LifeNote && r.LifeState is "error" or "need-camp")
+            _log.Write("season_life", new { action = "note", job = want, state = r.LifeState, detail = note });
+        State.LifeNote = note;
+        if (r.LifeLevels is { } lvs)
+            foreach (var (k, v) in lvs)
+            {
+                if (State.LifeLv.TryGetValue(k, out var old) && v > old) _log.Write("life_lv", new { skill = k, lv = v, was = old });
+                State.LifeLv[k] = v;
+            }
+        // งานของข้อ Season เอง (เช่น ทำอาหาร) บอกว่าติดเลเวลอะไร: รอบหน้าไปฝึกอาชีพนั้นก่อน
+        if (r.Ok && want == SeasonLifeWant())
+        {
+            if (r.LifeNeed != State.LifeNeed)
+                _log.Write("season_life", new { action = "need", job = want, skill = r.LifeNeed?.Skill, lv = r.LifeNeed?.Lv, why = r.LifeNeed?.Why });
+            State.LifeNeed = r.LifeNeed;
+            State.LifeNeedUtc = now;
+        }
+        State.Baseline = null;
+        State.LastProgressUtc = now; // (ไม่ได้ฟาร์มมอน: ไม่นับเป็นค้าง)
+        return Report(o, $"{head} · {(string.IsNullOrEmpty(note) ? SeasonKinds.SkillName(want) : note)}", cmd);
+    }
+
+    async Task StopLifeAsync(string why, CancellationToken ct)
+    {
+        var was = State.LifeJob;
+        State.LifeJob = null;
+        State.LifeSinceUtc = null;
+        State.LifeNote = null;
+        State.Baseline = null;
+        State.LastProgressUtc = _clock.UtcNow;
+        State.IdleSinceUtc = null;
+        CommandResult? r = null;
+        try { r = await _game.ExecuteAsync(new LifeStopCmd(), ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { r = CommandResult.Fail(ex.GetType().Name); }
+        _log.Write("season_life", new { action = "stop", job = was, why, ok = r?.Ok, detail = r?.Detail });
+    }
+
+    /// <summary>แอปหยุด: ปล่อยตัวทำอาชีพเสริมในเกม (ไม่ให้ทำต่อเองหลังผู้ใช้กดหยุด)</summary>
+    public async Task ReleaseGameAsync(CancellationToken ct)
+    {
+        if (State.LifeJob == null) return;
+        await StopLifeAsync("แอปหยุด", ct);
+        Save();
+    }
+
+    /// <summary>บรรทัดสถานะฝึกอาชีพเสริมบนแดชบอร์ด (null = ปิดอยู่)</summary>
+    public string? LifeTrainStatus()
+    {
+        if (!_s.LifeTrainOn) return null;
+        var goals = SeasonKinds.Trainable.Where(k => _s.LifeTrainTarget(k) > 0)
+            .Select(k => $"{SeasonKinds.SkillName(k)} {LifeLvOf(k)?.ToString() ?? "?"}/{_s.LifeTrainTarget(k)}" + (LifeLvOf(k) >= _s.LifeTrainTarget(k) ? " ✓" : "")).ToList();
+        if (goals.Count == 0) return "ยังไม่ได้ตั้งเลเวลเป้า";
+        var note = string.IsNullOrEmpty(State.LifeNote) ? "" : $" · {State.LifeNote}";
+        string what = TrainNext() is not { } t ? "ครบเป้าทุกอย่างแล้ว · ฟาร์มปกติ"
+            : SeasonLifeWant() != null ? "รอ Auto Season ทำข้ออาชีพเสริมก่อน"
+            : State.LifeJob == t ? $"กำลังฝึก{SeasonKinds.SkillName(t)}ที่ฟาร์มหิ่งห้อย{note}"
+            : _boss != null ? $"ล่าบอส {_boss.Name} ก่อน แล้วค่อยไปฝึก"
+            : $"กำลังไปฝึก{SeasonKinds.SkillName(t)}ที่ฟาร์มหิ่งห้อย";
+        return string.Join(" · ", goals) + "\n" + what;
+    }
+
+    /// <summary>บรรทัดสถานะ Auto Season บนแดชบอร์ด (null = ปิดอยู่)</summary>
+    public string? SeasonStatus()
+    {
+        if (!_s.SeasonOn) return null;
+        var now = _clock.UtcNow;
+        if (State.Season is not { } s) return "รออ่าน Season Pass จากเกม (อ่านตอนตัวละครอยู่ในเกม)";
+        if (s.Current is not { } c) return $"{s.Title}: ทำครบทุกข้อแล้ว";
+        var head = $"ข้อ {c.No}/{s.Steps.Count} {c.Words} ({c.Have:#,0}/{c.Need:#,0})";
+        string what = c.Kind switch
+        {
+            "boss" when _boss is { } b && State.SeasonBossKey == b.Key => $"ไปล้ม {b.Name} Lv {b.Lv}",
+            "boss" when SeasonBossNext(now) is { } nx => $"รอบอส {nx.Boss.Name} Lv {nx.Boss.Lv} เกิด {ToLocal(nx.At):HH:mm} · ระหว่างรอฟาร์มปกติ",
+            "boss" => State.BossList == null ? "รออ่านตารางบอส" : $"ไม่มีบอสเลเวลไม่เกิน {CharLv + _s.SeasonBossLvAbove} ที่ยังตีไหว · ฟาร์มปกติ",
+            _ when SeasonKinds.IsLife(c.Kind) && State.LifeJob == c.Kind => $"ทำ{SeasonKinds.SkillName(c.Kind)}ที่ฟาร์มหิ่งห้อย" + (string.IsNullOrEmpty(State.LifeNote) ? "" : $" · {State.LifeNote}"),
+            _ when SeasonKinds.IsLife(c.Kind) && State.LifeNeed is { } n && State.LifeJob == n.Skill
+                => $"ติดเลเวล: ฝึก{SeasonKinds.SkillName(n.Skill)} Lv {LifeLvOf(n.Skill)}/{n.Lv} ก่อน ({n.Why})" + (string.IsNullOrEmpty(State.LifeNote) ? "" : $" · {State.LifeNote}"),
+            _ when SeasonKinds.IsLife(c.Kind) && _boss != null => $"ล่าบอส {_boss.Name} ก่อน แล้วค่อยไป{SeasonKinds.SkillName(c.Kind)}",
+            _ when SeasonKinds.IsLife(c.Kind) && !c.Open => "ข้อนี้ยังไม่เปิด · ระหว่างนี้ฟาร์มปกติ",
+            _ when SeasonKinds.AppDoes(c.Kind) => SeasonKinds.Hint(c.Kind),
+            _ => "✋ ต้องทำเอง: " + SeasonKinds.Hint(c.Kind) + " · ระหว่างนี้แอปฟาร์มปกติ",
+        };
+        return head + "\n" + what;
+    }
+
+    void SkipBoss(BossInfo b, string reason, DateTimeOffset now)
+    {
+        var until = b.End is { } e && e > now ? e : now + TimeSpan.FromMinutes(30);
+        State.BossSkip[b.Key] = until;
+        _log.Write("boss_hunt", new { action = "skip", key = b.Key, name = b.Name, reason, until });
+        _log.Problem("boss-skip", $"ข้ามบอส {b.Name}: {reason} · ลองใหม่รอบเกิดหน้า");
+        UpdateBoss(now);
+    }
+
+    void NoteBossDeath(BossInfo b, DateTimeOffset now)
+    {
+        bool quick = State.BossArriveUtc is { } arr && now - arr <= TimeSpan.FromSeconds(_s.BossQuickDeathSeconds);
+        int streak = quick ? State.BossQuickDeaths.GetValueOrDefault(b.Key) + 1 : 0;
+        int total = State.BossDeaths.GetValueOrDefault(b.Key) + 1;
+        State.BossQuickDeaths[b.Key] = streak;
+        State.BossDeaths[b.Key] = total;
+        State.BossArriveUtc = null;
+        _log.Write("boss_death", new { key = b.Key, name = b.Name, quick, streak, total });
+        if (b.Key == State.SeasonBossKey) SeasonBossTry(b, "ตาย");
+        if (streak >= _s.BossQuickDeaths) SkipBoss(b, $"ตายไว {streak} ครั้งติดกัน (ภายใน {_s.BossQuickDeathSeconds} วิหลังไปถึง)", now);
+        else if (total >= _s.BossMaxDeaths) SkipBoss(b, $"ตาย {total} ครั้งในรอบเกิดนี้", now);
+    }
+
+    async Task<TickReport> HuntBossAsync(Observation o, DateTimeOffset now, HuntBossCmd cmd, string plan, CancellationToken ct)
+    {
+        var b = _boss!;
+        var r = await _game.ExecuteAsync(cmd, ct);
+        if (r.BossDown)
+        {
+            SkipBoss(b, r.Detail ?? "เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว", now);
+            return Report(o, plan + " · " + r.Detail + " · ข้ามบอสตัวนี้", cmd);
+        }
+        // บอสย่าน: เกมประกาศว่าบอสอยู่แมปไหน = ไปแมปนั้นเลย ไม่ไล่ดูทีละแมป
+        if (r.BossHintMap is { } hm && b.Area is { Count: > 0 } ar && ar.ToList().FindIndex(s => s.Id == hm) is var hi and >= 0 && hi != State.BossAreaIndex)
+        {
+            if (BossWarpWait(now) is > 0 and var hw) return Report(o, plan + " · " + r.Detail + $" · รอ {hw} วิ ก่อนวาร์ป", cmd);
+            _log.Write("boss_hunt", new { action = "hint", key = b.Key, map = ar[hi].Name, detail = r.Detail });
+            State.BossAreaIndex = hi;
+            State.BossLookSinceUtc = null;
+            return Report(o, plan + " · " + r.Detail + " · ไปแมปนั้นเลย", cmd);
+        }
+        if (r.BossHpPercent is { } bhp) State.SeasonBossHp[b.Key] = bhp;
+        if (r.BossSeen)
+        {
+            State.BossSeenUtc = now;
+            State.BossLastHp = r.BossHpPercent;
+            State.BossLookSinceUtc = null;
+            State.BossSpotUtc = null;
+            if (!State.BossEverSeen) { State.BossEverSeen = true; _log.Write("boss_hunt", new { action = "seen", key = b.Key, name = b.Name, ch = o.Channel }); }
+        }
+        else if (r.Ok && !r.Walking) State.BossLookSinceUtc ??= now; // ถึงจุดแล้ว (หรือบอสเดินไปมา) แต่ยังไม่เห็น
+        else if (r.Walking) State.BossLookSinceUtc = null;
+        if (r.BossAtSpot && !r.BossSeen) State.BossSpotUtc ??= now;
+        // บันทึกเฉพาะตอนสถานะเปลี่ยน (เห็น/เดิน/รอ/ล้มเหลว) ไว้ตรวจย้อนหลัง
+        var look = !r.Ok ? "fail" : r.BossSeen ? "seen" : r.Walking ? "walk" : "wait";
+        if (look != _bossLook)
+        {
+            _bossLook = look;
+            _log.Write("boss_look", new { key = b.Key, state = look, map = o.MapName, ch = o.Channel, detail = r.Detail });
+        }
+        return Report(o, plan + " · " + (r.Ok ? r.Detail : "ไม่สำเร็จ: " + r.Detail), cmd);
+    }
+
+    string? _bossLook;
+
+    /// <summary>
+    /// บอสหายไป 90 วิหลังเคยเห็น = ถูกล้มแล้ว → ข้ามตัวนี้ · บอส "ย่าน" ไม่เจอในแมปนี้ = ไปดูแมปถัดไปในย่าน (ครบทุกแมปแล้วไม่เจอ = ข้าม)
+    /// บอสจุดเกิดแน่นอน ไม่เจอนาน BossLostMinutes = ข้าม
+    /// </summary>
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? BossSearch(Observation o, DateTimeOffset now, BossInfo b, string goalText)
+    {
+        var arrived = State.BossArriveUtc ?? now;
+        if (State.BossEverSeen)
+        {
+            // เห็นเลือดบอสเหลือน้อยก่อนหายไป = ล้มแน่ ไม่ต้องรอ 90 วิ
+            // (ระหว่างรอ AUTO ไล่ตีมอนรอบ ๆ แล้วแอปพากลับจุดเกิด = ตัวละครเดินวนไปมา ไม่กลับไปฟาร์ม)
+            var wait = State.BossLastHp is <= 30 ? TimeSpan.FromSeconds(10) : TimeSpan.FromSeconds(90);
+            if (State.BossSeenUtc is { } seen && now - seen > wait) SkipBoss(b, "บอสหายไปแล้ว (ถูกล้ม)", now);
+            return null;
+        }
+        var looked = State.BossLookSinceUtc is { } look ? now - look : TimeSpan.Zero;
+        if (b.Area is { Count: > 0 } area)
+        {
+            // ดูแมปนี้แล้ว (อ่านข้อมูลมอนที่เกมส่งมาแล้ว) ไม่เห็นบอสก็วาร์ปไปแมปถัดไป ไม่เดินวนหา
+            if (State.BossLookSinceUtc == null) return null;
+            if (BossWarpWait(now) > 0) return null; // ถึงแมปแล้วอ่านข้อมูลมอนก่อน ไม่วาร์ปต่อรัว ๆ
+            var here = area[Math.Min(State.BossAreaIndex, area.Count - 1)];
+            if (State.BossAreaIndex + 1 >= area.Count)
+            {
+                SkipBoss(b, $"ไล่ดูครบ {area.Count} แมปในย่าน{b.MapName}แล้วไม่เจอ (อาจถูกล้มแล้ว)", now);
+                return null;
+            }
+            State.BossAreaIndex++;
+            State.BossLookSinceUtc = null;
+            var next = area[State.BossAreaIndex];
+            _log.Write("boss_hunt", new { action = "next_map", key = b.Key, from = here.Name, to = next.Name, n = State.BossAreaIndex + 1, of = area.Count });
+            var to = Target;
+            return ($"{goalText} · ไม่เจอบอสที่ {here.Name} · ไปดูแมปถัดไปในย่าน: {next.Name} ({State.BossAreaIndex + 1}/{area.Count})",
+                Travel(o, to), ("travel", ExpectKind.MapIs, to.Name, TimeSpan.FromSeconds(240)));
+        }
+        // ถึงจุดเกิดแล้วไม่เจอบอส = ถูกล้มไปแล้ว กลับไปฟาร์มเลย (ไม่เดินวนหา: AUTO พาออกห่าง แอปพากลับจุดเกิด วนไม่จบ)
+        if (State.BossSpotUtc is { } spot && now - spot >= TimeSpan.FromSeconds(_s.BossSpotGiveUpSeconds))
+            SkipBoss(b, $"ถึงจุดเกิดบอสแล้วไม่เจอ {(now - spot).TotalSeconds:0} วิ (น่าจะถูกล้มไปแล้ว) · กลับไปฟาร์ม", now);
+        else if (looked > TimeSpan.FromMinutes(_s.BossLostMinutes) || now - arrived > TimeSpan.FromMinutes(_s.BossLostMinutes * 2))
+            SkipBoss(b, $"ไม่เจอบอสใน {b.MapName} {(now - arrived).TotalMinutes:0} นาที (อาจถูกล้มแล้ว)", now);
+        return null;
+    }
+
+    /// <summary>
+    /// ตายเพราะระบบ ไม่ใช่เพราะแมปยาก: ของหนักถึง 90% (AUTO ของเกมหยุด) หรือเพิ่งเปิด AUTO ไม่ติด · null = ตายตอน AUTO ทำงานปกติ
+    /// </summary>
+    string? SystemDeathCause(DateTimeOffset now)
+    {
+        if (_lastAlive is { } a && now - _lastAliveAt < TimeSpan.FromSeconds(90) && AutoStoppedByWeight(a) is { } pct)
+            return $"กระเป๋าหนัก {pct}% AUTO ของเกมหยุด";
+        if (State.AutoFailUtc is { } af && now - af < TimeSpan.FromMinutes(3))
+            return "เปิด AUTO ไม่ติด";
+        // ตายกลางทาง (แมปผ่าน ไม่ใช่แคมป์/แมปที่จะฟาร์ม) ตอน AUTO ปิด = ยังไม่ได้สู้เลย ไม่ใช่เพราะแมปยาก
+        if (_lastAlive is { AutoOn: false, MapName: { } lm } && now - _lastAliveAt < TimeSpan.FromSeconds(90) && !IsCamp(lm))
+        {
+            if (lm != Target.Name) return $"ตายกลางทางที่ {lm} ตอน AUTO ปิด";
+            // เพิ่งถึงแมปเป้าหมาย ยังไม่ได้เปิด AUTO สู้เลย (ยังไม่เริ่มฟาร์ม) = ไม่ใช่เพราะแมปยาก
+            if (State.FarmingMap != lm) return $"ตายทันทีที่ถึง {lm} ก่อนเปิด AUTO";
+        }
+        return null;
+    }
+
+    /// <summary>พักที่แคมป์แล้วกลับไปฟาร์มเอง (แทนการหยุดถาวร)</summary>
+    void StartRest(DateTimeOffset now, int minutes, string reason, bool toMain)
+    {
+        State.RestUntilUtc = now + TimeSpan.FromMinutes(minutes);
+        State.RestReason = reason;
+        State.RestToMain = toMain;
+        State.LastRestUtc = now;
+        EndFarm("พักหลังตายซ้ำ");
+        _log.Write("death_guard", new { action = "rest", reason, minutes, until = State.RestUntilUtc });
+        _log.Problem("death-rest", $"{reason} · พักที่แคมป์ {minutes} นาที กลับไปฟาร์มเอง {ToLocal(State.RestUntilUtc.Value):HH:mm}");
+    }
+
+    void NoteDeath(DateTimeOffset now, string? systemCause = null)
+    {
+        if (State.TestQueue is { } tq && State.TestIndex < tq.Count)
+        {
+            // ตายระหว่างทดสอบ: บันทึกว่าแมปนี้อันตราย แล้วไปแมปถัดไป (ไม่นับเข้า death guard)
+            var m = tq[State.TestIndex];
+            State.TestResults.Add(new TestResult(m.Name, m.Region, m.LvMin, m.LvMax, null, null, null, "ตาย"));
+            State.RejectedMaps[m.Name] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+            _log.Write("exp_test_map", new { map = m.Name, note = "ตาย" });
+            NextTestMap(now);
+            return;
+        }
+        if (systemCause != null)
+        {
+            // ไม่นับเป็นความผิดของแมป (ไม่ย้ายไปแมปสำรอง) · ตายแบบนี้ 2 ครั้งใน 30 นาที = พักที่แคมป์ 10 นาทีก่อนลองใหม่
+            State.SystemDeaths.Add(now);
+            State.SystemDeaths.RemoveAll(t => now - t > TimeSpan.FromMinutes(30));
+            if (State.SystemDeaths.Count >= 2)
+            {
+                State.SystemDeaths.Clear();
+                if (State.LastRestUtc is { } lr0 && now - lr0 > TimeSpan.FromHours(3)) State.RestCount = 0;
+                int sysMin = State.RestCount switch { 0 => 10, 1 => 20, _ => 30 };
+                State.RestCount++;
+                StartRest(now, sysMin, $"ตายซ้ำเพราะ{systemCause}", toMain: false);
+            }
+            return;
+        }
+        State.Deaths.Add(now);
+        State.Deaths.RemoveAll(t => now - t > TimeSpan.FromMinutes(_s.DeathWindowMinutes));
+        if (State.Deaths.Count < _s.MaxDeaths) return;
+        State.Deaths.Clear();
+        if (State.Goal == FarmGoal.Main && State.AutoMain is { } am)
+        {
+            State.RejectedMaps[am.Name] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+            _log.Write("death_guard", new { action = "map_rejected", map = am.Name, until = State.RejectedMaps[am.Name] });
+            State.AutoMain = null;
+            State.AutoMainExp = null;
+            State.LastMapCheckUtc = null; // pick another map on the next safe tick
+            EndFarm("ตายซ้ำ เลือกแมปใหม่");
+            return;
+        }
+        if (State.Goal == FarmGoal.Main && _s.BackupEnabled && _s.BackupMaps.Count > 0)
+        {
+            // พักแมปหลักเท่ากับเวลาฟาร์มแมปสำรอง: ครบแล้วกลับแมปเดิมเลย
+            State.MainUnsafeUntilUtc = now + TimeSpan.FromMinutes(_s.BackupMinutes);
+            _log.Write("death_guard", new { action = "main_unsafe", until = State.MainUnsafeUntilUtc });
+            SetGoal(FarmGoal.Backup, $"ตาย {_s.MaxDeaths} ครั้งใน {_s.DeathWindowMinutes} นาทีระหว่างรอบหลัก", now);
+        }
+        else if (State.Goal == FarmGoal.Backup && State.BackupIndex % _s.BackupMaps.Count + 1 < _s.BackupMaps.Count)
+        {
+            State.BackupIndex++;
+            EndFarm("ตายซ้ำ เปลี่ยนแมปสำรอง");
+            _log.Write("death_guard", new { action = "next_backup", map = Target.Name });
+        }
+        else
+        {
+            // ทุกแมปตายซ้ำ: ไม่หยุดถาวร พักที่แคมป์ 15 → 30 → 60 นาที (นับใหม่ถ้าห่างจากรอบก่อนเกิน 3 ชม.) แล้วเริ่มที่แมปหลักใหม่
+            if (State.LastRestUtc is { } lr && now - lr > TimeSpan.FromHours(3)) State.RestCount = 0;
+            int minutes = State.RestCount switch { 0 => 15, 1 => 30, _ => 60 };
+            State.RestCount++;
+            StartRest(now, minutes, $"ตาย {_s.MaxDeaths} ครั้งใน {_s.DeathWindowMinutes} นาที ทั้งแมปหลักและแมปสำรอง", toMain: true);
+        }
+    }
+
+    void CheckDeadline(DateTimeOffset now)
+    {
+        if (State.Goal == FarmGoal.Backup && State.BackupDeadlineUtc is { } d0 && now >= d0
+            && (State.MainUnsafeUntilUtc is { } unsafeUntil && now < unsafeUntil || State.MainOffLevel))
+        {
+            State.BackupDeadlineUtc = d0 + TimeSpan.FromMinutes(_s.BackupMinutes);
+            _log.Write("backup_extended", new { deadline = State.BackupDeadlineUtc, reason = State.MainOffLevel ? "แมปหลักเลเวลเกินช่วงที่ตั้ง" : "แมปหลักยังถูกพักเพราะตายซ้ำ" });
+        }
+        if (State.Goal == FarmGoal.Backup && State.BackupDeadlineUtc is { } d && now >= d)
+        {
+            var reason = State.Disconnected ? $"ครบ {_s.BackupMinutes} นาทีระหว่างหลุด" : $"ครบ {_s.BackupMinutes} นาที";
+            SetGoal(FarmGoal.Main, reason, now);
+        }
+    }
+
+    void TrackConnection(Observation o, DateTimeOffset now)
+    {
+        bool outside = o.Screen is GameScreen.CharacterSelect or GameScreen.Login or GameScreen.ServerSelect;
+        if (outside && !State.Disconnected)
+        {
+            State.Disconnected = true;
+            EndFarm("หลุดออกจากเกม");
+            _log.Write("disconnected", new { screen = o.Screen.ToString(), goal = State.Goal.ToString() });
+        }
+        else if (o.Screen == GameScreen.InGame && State.Disconnected)
+        {
+            State.Disconnected = false;
+            _log.Write("reconnected", new { map = o.MapName, character = o.CharName });
+        }
+    }
+
+    void Failed(string key, string title, string reason, DateTimeOffset now)
+    {
+        if (key == "auto-on") State.AutoFailUtc = now;
+        State.Attempts.TryGetValue(key, out var n);
+        n = Math.Max(n, 1);
+        State.Attempts[key] = n;
+        if (n >= _s.MaxAttemptsPerStep)
+        {
+            State.StuckStep = key;
+            State.StuckReason = reason;
+            State.CooldownUntilUtc = now + TimeSpan.FromMinutes(_s.StepCooldownMinutes);
+            State.Attempts.Remove(key);
+            _log.Write("recover_fail", new { step = key, title, reason, attempts = n, retry_at = State.CooldownUntilUtc });
+        }
+        else
+        {
+            _log.Problem("step-retry:" + key, $"{title}: {reason}", key, n);
+        }
+    }
+
+    /// <summary>ขั้นของหน้าเข้าเกมที่ค้าง แต่ตอนนี้หน้าจอไม่ใช่หน้านั้นแล้ว (ไม่นับระหว่างโหลด/หน้าไม่รู้จัก)</summary>
+    static bool StuckScreenLeft(string? step, GameScreen now)
+    {
+        if (now is GameScreen.Loading or GameScreen.Unknown or GameScreen.Blocked) return false;
+        GameScreen[]? on = step switch
+        {
+            "login" => [GameScreen.Login],
+            "server" => [GameScreen.ServerSelect],
+            "open-server" => [GameScreen.Login, GameScreen.CharacterSelect],
+            "select-char" or "enter-game" => [GameScreen.CharacterSelect],
+            "dismiss-summary" => [GameScreen.Summary],
+            _ => null,
+        };
+        return on != null && !on.Contains(now);
+    }
+
+    /// <summary>ชื่อเซิร์ฟเวอร์บนจอ "Stardust" หรือ "stardust.nightcamp.app" (ตอนรายชื่อยังไม่โหลด) = ตัวเดียวกัน</summary>
+    static bool SameServer(string onScreen, string wanted)
+    {
+        static string Norm(string s) { s = s.Trim(); int dot = s.IndexOf('.'); return (dot > 0 ? s[..dot] : s).ToLowerInvariant(); }
+        return Norm(onScreen) == Norm(wanted);
+    }
+
+    bool Satisfied(PendingStep p, Observation o) => p.Expect switch
+    {
+        ExpectKind.ScreenLeaves when p.Arg == "Window" => o.Screen != GameScreen.InGame || !o.WindowOpen,
+        ExpectKind.ScreenLeaves => o.Screen.ToString() != p.Arg && o.Screen is not (GameScreen.Unknown or GameScreen.Blocked or GameScreen.Loading),
+        ExpectKind.SelectedChanges => o.Screen != GameScreen.CharacterSelect || o.SelectedCharacter != p.Arg,
+        ExpectKind.AutoIs => o.Screen == GameScreen.InGame && o.AutoOn == (p.Arg == "true"),
+        ExpectKind.MapIs => o.Screen == GameScreen.InGame && (o.MapName == p.Arg || (p.Arg != null && State.WarpLanding.TryGetValue(p.Arg, out var landed) && landed == o.MapName)
+            || (Target.Id != null && p.Arg == Target.Name && o.MapId == Target.Id)),
+        ExpectKind.HpAbove => o.Screen != GameScreen.InGame || (o.Hp is { } h && int.TryParse(p.Arg, out var h0) && h > h0 + 20),
+        ExpectKind.RedAtLeast => o.RedPotions is { } rp && int.TryParse(p.Arg, out var need) && rp >= need,
+        ExpectKind.AtCamp => o.Screen == GameScreen.InGame && IsCamp(o.MapName),
+        ExpectKind.PageLoaded => o.Screen is not (GameScreen.Unknown or GameScreen.Blocked or GameScreen.Loading),
+        _ => false,
+    };
+
+    static string ExpectText(PendingStep p) => p.Expect switch
+    {
+        ExpectKind.ScreenLeaves => $"รอให้ {p.Arg} หายไป",
+        ExpectKind.SelectedChanges => "รอให้แผงขวาเปลี่ยนตัว",
+        ExpectKind.AutoIs => $"รอ AUTO = {(p.Arg == "true" ? "ON" : "OFF")}",
+        ExpectKind.MapIs => $"รอชื่อแมป = {p.Arg}",
+        ExpectKind.HpAbove => $"รอ HP ขึ้นจาก {p.Arg}",
+        ExpectKind.RedAtLeast => $"รอยาแดง ≥ {p.Arg}",
+        ExpectKind.AtCamp => "รอถึงแคมป์",
+        ExpectKind.PageLoaded => "รอหน้าเกมโหลดเสร็จ",
+        _ => "",
+    };
+
+    void NoteChanges(Observation o)
+    {
+        if (o.Screen != _lastScreen || o.MapName != _lastMap || o.AutoOn != _lastAuto)
+        {
+            if (_lastScreen != null)
+                _log.Write("state", new { screen = o.Screen.ToString(), map = o.MapName, auto = o.AutoOn, goal = State.Goal.ToString() });
+            _lastScreen = o.Screen;
+            _lastMap = o.MapName;
+            _lastAuto = o.AutoOn;
+        }
+    }
+
+    DateTimeOffset ToLocal(DateTimeOffset utc)
+    {
+        try { return TimeZoneInfo.ConvertTime(utc, TimeZoneInfo.FindSystemTimeZoneById(_s.TimeZoneId)); }
+        catch (TimeZoneNotFoundException) { return utc.ToLocalTime(); }
+    }
+
+    TickReport Report(Observation o, string plan, GameCommand? sent, bool observeOnly = false)
+    {
+        if (plan != _lastPlan && observeOnly)
+            _log.Write("observe_only", new { seen = o.Describe(), plan });
+        _lastPlan = plan;
+        Save();
+        return new TickReport(o, o.Describe(), plan, sent, observeOnly);
+    }
+
+    void Save() => _store.SaveIfChanged(State);
+
+    /// <summary>Stop pressed: close the open farm segment and flush folded problems.</summary>
+    public void Shutdown(string reason)
+    {
+        EndFarm(reason);
+        _log.Write("session_pause", new { reason });
+        _log.FlushRepeats();
+        Save();
+    }
+
+    /// <summary>
+    /// กด ▶ เริ่มฟาร์มหลังแอปหยุดเพราะตายซ้ำ = ผู้ใช้พร้อมทำต่อแล้ว: ล้างการหยุด นับตายใหม่ กลับแมปหลัก
+    /// (เดิมการหยุดถูกบันทึกไว้ เปิดแอปใหม่/กดเริ่มก็ยังยืนเฉยจนกว่าจะไปกด "เริ่มคืนใหม่" ในหน้าตั้งค่า)
+    /// </summary>
+    public bool ClearHaltOnStart()
+    {
+        if (State.HaltReason is not { } why) return false;
+        _log.Write("halt_cleared", new { reason = why, note = "กดเริ่มฟาร์มใหม่" });
+        ResetRun();
+        return true;
+    }
+
+    /// <summary>Start a fresh night: forget goal/timer (used by "เริ่มคืนใหม่").</summary>
+    public void ResetRun()
+    {
+        EndFarm("เริ่มคืนใหม่");
+        _store.Delete();
+        // บอสที่ล้ม/ข้ามไปแล้วในรอบเกิดนี้ยังจำไว้ (เริ่มคืนใหม่แล้วกลับไปหาบอสที่เพิ่งล้ม = เดินหาเปล่า ๆ)
+        var now = _clock.UtcNow;
+        State = new RunState { StartedUtc = now, BossSkip = State.BossSkip.Where(kv => kv.Value > now).ToDictionary(kv => kv.Key, kv => kv.Value) };
+        _log.SetSession(State.SessionId);
+        _log.Write("session_start", new { character = _s.CharacterName, main = _s.MainMap.Name });
+        Save();
+    }
+}

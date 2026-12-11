@@ -1,0 +1,159 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NightCamp.Cdp;
+using NightCamp.Core;
+
+namespace NightCamp.Tests;
+
+public sealed class StopCancelsPendingClickTests
+{
+    /// <summary>CDP stub: every element lookup returns a point, every check passes; records mouse presses.</summary>
+    sealed class StubCdp : ICdp
+    {
+        public int MousePresses;
+        public Task<JsonElement> SendAsync(string method, object? p, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            string json = method switch
+            {
+                "Browser.getWindowForTarget" => """{"bounds":{"windowState":"normal"}}""",
+                "Input.dispatchMouseEvent" => Record(p),
+                "Runtime.evaluate" => Eval(JsonSerializer.SerializeToElement(p).GetProperty("expression").GetString()!),
+                _ => "{}",
+            };
+            return Task.FromResult(JsonDocument.Parse(json).RootElement.Clone());
+        }
+
+        string Record(object? p)
+        {
+            if (JsonSerializer.SerializeToElement(p).GetProperty("type").GetString() == "mousePressed") MousePresses++;
+            return "{}";
+        }
+
+        static string Eval(string expr) =>
+            expr.StartsWith("location.href")
+                ? """{"result":{"type":"string","value":"https://play.nightcamp.app/|visible|1280"}}"""
+                : """{"result":{"type":"string","value":"{\"x\":100,\"y\":100}"}}""";
+    }
+
+    [Fact]
+    public async Task CancelDuringStepDelay_SecondClickIsNeverSent()
+    {
+        var cdp = new StubCdp();
+        var game = new CdpGame(cdp, new AppSettings()) { StepDelay = TimeSpan.FromMilliseconds(400) };
+        using var cts = new CancellationTokenSource();
+        var task = game.ExecuteAsync(new SelectServerCmd("Stardust"), cts.Token); // click card, wait, click "enter"
+        await Task.Delay(100);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        await Task.Delay(600);
+        Assert.Equal(1, cdp.MousePresses);
+    }
+
+    sealed class SlowGame : IGame
+    {
+        public int Clicks;
+        public Task<Observation> ObserveAsync(CancellationToken ct) =>
+            Task.FromResult(new Observation { Screen = GameScreen.InGame, MapName = "ลานกองไฟ", AutoOn = false, Hp = 1, Level = 70 });
+
+        public async Task<CommandResult> ExecuteAsync(GameCommand command, CancellationToken ct)
+        {
+            await Task.Delay(1000, ct); // the click is "waiting"
+            Clicks++;
+            return CommandResult.Success();
+        }
+
+        public Task<MapAdvice?> ReadMapAdviceAsync(MapRef target, CancellationToken ct) => Task.FromResult<MapAdvice?>(null);
+    }
+
+    [Fact]
+    public async Task RunnerStop_CancelsClickWaitingInsideTick()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-stop-" + Guid.NewGuid().ToString("N")[..6]);
+        var clock = new SystemClock();
+        var s = new AppSettings { CampIdleGraceSeconds = 0, RouteIdleGraceSeconds = 0, AutoPickMap = false, UsePremiumShop = true, ManageGameAuto = false };
+        var game = new SlowGame();
+        using var log = new EventLog(dir, clock, s.Log, "t");
+        var engine = new Engine(game, clock, s, new StateStore(Path.Combine(dir, "state.json")), log);
+        var runner = new Runner(engine, clock, s);
+        runner.Start();
+        await Task.Delay(300);
+        await runner.StopAsync();
+        await Task.Delay(1200);
+        Assert.Equal(0, game.Clicks);
+        Assert.Contains(EventLog.ReadAll(dir), e => e["type"]!.ToString() == "action_cancelled");
+        Directory.Delete(dir, true);
+    }
+}
+
+public sealed class StoreAndLogTests
+{
+    [Fact]
+    public void StateStore_RoundTripsAndOnlyWritesOnChange()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-st-" + Guid.NewGuid().ToString("N")[..6]);
+        var store = new StateStore(Path.Combine(dir, "state.json"));
+        var s = new RunState { Goal = FarmGoal.Backup, BackupDeadlineUtc = DateTimeOffset.Parse("2026-12-09T00:15:00Z") };
+        Assert.True(store.SaveIfChanged(s));
+        Assert.False(store.SaveIfChanged(s));
+        var back = store.Load()!;
+        Assert.Equal(FarmGoal.Backup, back.Goal);
+        Assert.Equal(s.BackupDeadlineUtc, back.BackupDeadlineUtc);
+        Assert.False(File.Exists(store.Path + ".tmp"));
+        File.WriteAllText(store.Path, "{broken");
+        Assert.Null(store.Load()); // corrupt file is set aside, not trusted
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void Log_DeletesFilesOlderThanMaxDays()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-lg-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(dir);
+        var old = Path.Combine(dir, "nightcamp-20261120-000000.jsonl");
+        File.WriteAllText(old, "{}\n");
+        File.SetLastWriteTimeUtc(old, new DateTime(2026, 11, 20));
+        var clock = new ManualClock(DateTimeOffset.Parse("2026-12-08T23:00:00Z"));
+        using (var log = new EventLog(dir, clock, new LogOptions(), "x")) log.Write("hello");
+        Assert.False(File.Exists(old));
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void Summary_ExampleFromBrief()
+    {
+        // backup confirmed 23:40, dropped 23:52, farming again 23:53, return ordered 00:15, main confirmed 00:17.
+        static JsonObject E(string t, string type, string? map = null) =>
+            new() { ["t"] = $"2026-12-{(t.StartsWith("00") ? "09" : "08")}T{t}:00Z", ["sid"] = "s", ["type"] = type, ["map"] = map };
+        var ev = new[]
+        {
+            E("23:30", "session_start"),
+            E("23:40", "farm_confirmed", "เหมืองลึกผลึกส้ม"), E("23:40", "backup_timer", "เหมืองลึกผลึกส้ม"),
+            E("23:52", "disconnected"), E("23:53", "reconnected"),
+            E("23:53", "farm_confirmed", "เหมืองลึกผลึกส้ม"),
+            E("00:15", "goal"), E("00:15", "farm_end", "เหมืองลึกผลึกส้ม"), E("00:15", "main_return_ordered"),
+            E("00:17", "farm_confirmed", "ห้องสูบน้ำเหมืองท่วม"), E("00:17", "main_confirmed", "ห้องสูบน้ำเหมืองท่วม"),
+            E("00:30", "session_pause"),
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(TimeSpan.FromMinutes(34), sum.FarmByMap["เหมืองลึกผลึกส้ม"]); // 12 + 22, the dropped minute excluded
+        Assert.Equal(TimeSpan.FromMinutes(13), sum.FarmByMap["ห้องสูบน้ำเหมืองท่วม"]);
+        Assert.Equal(TimeSpan.FromMinutes(1), sum.Disconnected);
+        Assert.Single(sum.MainReturns);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-09T00:17:00Z"), sum.MainReturns[0].confirmed);
+        var text = sum.ToThaiText(TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"));
+        Assert.Contains("สั่งกลับแมปหลัก 09/12 07:15", text);
+    }
+}
+
+public sealed class ServerMaintenanceTests
+{
+    const string AllDown = "Nightfall ใหม่ ปิดปรับปรุง Moonlight ใหม่ ปิดปรับปรุง Stardust ใหม่ ปิดปรับปรุง เล่นล่าสุด Sunflare แนะนำ ปิดปรับปรุง เซิร์ฟเวอร์นี้ปิดปรับปรุงอยู่ รีเฟรช เข้าเกม";
+    const string OnlyOthersDown = "Nightfall ใหม่ ปิดปรับปรุง Moonlight ใหม่ Stardust ใหม่ เล่นล่าสุด Sunflare แนะนำ ปิดปรับปรุง รีเฟรช เข้าเกม";
+    const string LastRowOpen = "Nightfall ใหม่ ปิดปรับปรุง Stardust ใหม่ เล่นล่าสุด เซิร์ฟเวอร์นี้ปิดปรับปรุงอยู่ รีเฟรช เข้าเกม";
+
+    [Fact] public void OurServerTagged_IsDown() => Assert.True(CdpGame.ServerUnderMaintenance(AllDown, "Stardust"));
+    [Fact] public void OtherServersTagged_OursOpen() => Assert.False(CdpGame.ServerUnderMaintenance(OnlyOthersDown, "Stardust"));
+    [Fact] public void SelectedServerNotice_NotCountedForUs() => Assert.False(CdpGame.ServerUnderMaintenance(LastRowOpen, "Stardust"));
+    [Fact] public void CaseInsensitive() => Assert.True(CdpGame.ServerUnderMaintenance(AllDown, "stardust"));
+}

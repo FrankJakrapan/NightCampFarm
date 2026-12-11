@@ -1,0 +1,1350 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using NightCamp.Core;
+
+namespace NightCamp.Cdp;
+
+public sealed class InputBlockedException(string reason) : Exception(reason);
+
+/// <summary>
+/// Reads Night Camp's HTML UI and clicks through CDP mouse events.
+/// The game draws a click-catching layer (#sq) over its UI, so clicks always go to the
+/// on-screen centre of the element found in #sq, never through DOM .click().
+/// Chat text is never read.
+/// </summary>
+public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
+{
+    readonly ICdp _cdp = cdp;
+    readonly AppSettings _s = settings;
+
+    /// <summary>Delay between UI steps (lets the game animate). Tests set it to zero.</summary>
+    public TimeSpan StepDelay { get; set; } = TimeSpan.FromMilliseconds(700);
+
+    // ---------- observe ----------
+
+    const string ObserveJs = """
+    (() => {
+      // แอปอ่านจอจากข้อความภาษาไทย: เบราว์เซอร์ใหม่ (ภาษาอังกฤษ) สลับการแสดงผลของเกมเป็นไทย เป็นแค่ภาษาที่แสดง ไม่ใช่การกดเล่นเกม
+      if (document.documentElement.lang && document.documentElement.lang !== 'th')
+        (document.querySelector('button[data-lang=th]') || document.querySelector('[data-a=lang][data-l=th]'))?.click();
+      const vis = e => { if (!e || e.closest('[hidden]')) return false; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+        const cs = getComputedStyle(e); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05; };
+      const q = s => document.querySelector(s);
+      const t = s => { const e = q(s); return e && vis(e) ? e.textContent.trim() : null; };
+      const wins = [...document.querySelectorAll('#sq .win')].filter(vis);
+      const titles = wins.map(w => (w.querySelector('.tb')?.textContent || '').trim());
+      const btns = [...document.querySelectorAll('#sq button')].filter(vis).map(b => b.textContent.trim());
+      const o = { url: location.href, vis: document.visibilityState, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, titles, up: Math.round(performance.now() / 1000) };
+      o.summary = titles.some(x => x.includes('สรุปคืนที่ผ่านมา')) || btns.some(b => b.startsWith('เยี่ยม'));
+      // หน้าเลือกเซิร์ฟเวอร์มี 2 แบบ: หน้าแรกเต็มจอ (.ss-root) และหน้าต่างลอยบนหน้าเลือกตัว (#sq .win[data-p=server])
+      o.server = vis(q('.ss-root .ss-panel')) || vis(q('#sq .win[data-p=server]'));
+      // รายชื่อเซิร์ฟเวอร์ (ไว้ดูว่าเซิร์ฟเวอร์ของเรา "ปิดปรับปรุง" ไหม)
+      if (o.server) { const sp = vis(q('#sq .win[data-p=server]')) ? q('#sq .win[data-p=server]') : q('.ss-root .ss-panel'); o.ssText = sp ? (sp.innerText || '').replace(/\s+/g, ' ') : null; }
+      o.login = titles.some(x => x.startsWith('เข้าสู่ระบบ') || x.startsWith('สมัครสมาชิก')) || t('.cs-acct-name b') === 'ยังไม่ได้เข้าสู่ระบบ';
+      // game v0.3.15x: name plates fade (opacity 0) over the canvas; the root and the Play button are what matter
+      o.charSel = vis(q('.cs-root .cs-plates')) || (vis(q('.cs-root')) && !!q('.cs-root .cs-plate') && [...document.querySelectorAll('.cs-play')].some(vis));
+      o.selected = t('.cs-card-name');
+      // เกมกำลังเข้า/ต่อกลับเอง ("การเชื่อมต่อหลุด · จะกลับเข้าเกมด้วยตัวเดิมให้เอง"): ปุ่มเข้าเล่นถูกล็อก กดไปก็ไม่มีผล
+      { const pl = q('.cs-root .cs-play'), m = q('.cs-root .cs-msg-t'); o.csBusy = !!(o.charSel && pl && pl.disabled);
+        o.csMsg = o.charSel && vis(m) ? (m.textContent || '').trim() : null;
+        // "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้" / "การเชื่อมต่อหลุด" (เซิร์ฟเวอร์รีสตาร์ท) · ข้อความนี้อยู่ในแผงหน้าเลือกตัว
+        // ต่อไม่ได้ รายชื่อตัวละครไม่ขึ้น (ไม่มีแผ่นชื่อ) จึงดูจากแผงหน้าเลือกตัวทั้งแผง
+        { const cr = q('.cs-root'); o.srvDown = vis(cr) && /เชื่อมต่อเซิร์ฟเวอร์ไม่ได้|การเชื่อมต่อหลุด|ปิดรับเข้าเกม|maintenance/i.test(cr.innerText || ''); }
+        if (o.srvDown && !o.csMsg) { const m2 = q('.cs-root .cs-msg-t'); o.csMsg = m2 ? (m2.textContent || '').trim() : null; } }
+      { const sv = t('.cs-root .cs-srv'); o.srv = sv ? sv.replace(/^.*[:：]\s*/, '').trim() : null; }
+      o.chars = [...document.querySelectorAll('.cs-root [data-a=plate] .th')].map(e => e.textContent.trim());
+      if (!o.chars.length) o.chars = [...document.querySelectorAll('.cs-root .cs-plate')].sort((a, b) => (+a.dataset.slot) - (+b.dataset.slot))
+        .map(e => (e.querySelector('.cs-plate-n')?.textContent || '').trim()).filter(Boolean);
+      o.zone = t('#sq [data-f=zone]'); o.name = t('#sq [data-f=name]'); o.lv = t('#sq [data-f=lv]');
+      // โซนย่อยของแมปเดียวกัน (เช่น บ่อน้ำแห้ง/ขอบโอเอซิส ใน โอเอซิสแห้งขอด) = ยังอยู่แมปนั้น: รายงานชื่อแมปหลัก
+      try { const g0 = window.__nc?.game, m0 = g0 && window.NC && NC.MAPS && NC.MAPS[g0.mapId];
+        if (m0 && m0.name && o.zone && o.zone !== m0.name && (m0.zones || []).some(z => z && z.name === o.zone)) o.mapTitle = m0.name;
+        if (g0 && g0.mapId) o.mapId = String(g0.mapId); } catch (e) {}
+      o.hp = t('#sq [data-f=hpt]'); o.coins = t('#sq [data-f=coins]'); o.wt = t('#sq [data-f=wt]'); o.xp = t('#sq [data-f=xp]');
+      const on = q('#sq [data-a=autoT] [data-f=afon]'); o.auto = !!on && !on.hidden;
+      const pot = q('#sq [data-a=pot1]');
+      // เกมย้าย tooltip จาก title ไป data-nat-title หลังเอาเมาส์ชี้ ต้องอ่านได้ทั้งสองที่
+      if (pot) { const tt = pot.getAttribute('title') || pot.dataset.natTitle || ''; const ns = [...tt.matchAll(/ยาแดง\S*\s+(\d+)/g)].map(m => +m[1]); o.red = ns.length ? String(ns.reduce((a, b) => a + b, 0)) : null;
+        const sz = { 'ยาแดงเล็ก': 'red', 'ยาแดงกลาง': 'red_m', 'ยาแดงใหญ่': 'red_l' }; o.reds = {};
+        for (const m of tt.matchAll(/(ยาแดง(?:เล็ก|กลาง|ใหญ่))\s+(\d+)/g)) o.reds[sz[m[1]]] = +m[2]; }
+      try { const pl = window.__nc?.game?.player, d = pl?.d; if (d && typeof d.vit === 'number') o.vit = String(Math.round(d.vit));
+        if (d && typeof d.int === 'number') o.int = String(Math.round(d.int)); if (pl && pl.maxSp > 0) o.spmax = String(Math.round(pl.maxSp));
+        if (pl) o.blue = String((pl.spPotions || 0) + (pl.spPotionsM || 0) + (pl.spPotionsL || 0));
+        // อ่านยาแดงจาก tooltip ไม่ได้: ใช้จำนวนในตัวผู้เล่นตรง ๆ
+        if (pl && o.red == null && typeof pl.potionsM === 'number') {
+          o.red = String((pl.potions || 0) + (pl.potionsM || 0) + (pl.potionsL || 0));
+          o.reds = { red: pl.potions || 0, red_m: pl.potionsM || 0, red_l: pl.potionsL || 0 }; } } catch (e) { }
+      o.dead = vis(q('#sq .win[data-sq=fallen]'));
+      o.otherWin = wins.some(w => w.dataset.sq !== 'fallen');
+      o.loading = !o.zone && !o.charSel && !o.server && !o.login && /\d+%/.test(document.body.innerText.slice(0, 400));
+      // ผู้เล่นคนอื่นในแมปเดียวกัน (แชนแนลเดียวกัน) · อยู่ปาร์ตี้ไหม · แชนแนลที่อยู่ (ระบบย้าย CH)
+      try { const R = window.NC && NC.Net && NC.Net.remotes, g = window.__nc?.game, W = window.NC && NC.OnlineWorld, s = W && W.snap && W.snap.self;
+        if (R && g) { let n = 0; for (const r of R.values()) if (r && r.map === g.mapId && !r.gwHide && !r.dd && !(r.dead > 0)) n++; o.others = String(n); }
+        o.inParty = !!(s && s.party && s.party.id); o.ch = window.NC && NC.OnlineChannels ? NC.OnlineChannels.current() : null; } catch (e) {}
+      // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (event bossRace "down" / "gone"): จำไว้ แอปจะได้ไม่ไปหาหรือยืนรอบอสที่ไม่อยู่แล้ว
+      try { const O = window.NC && NC.Online; if (O && O.on && !window.__ncBossDownHook) { window.__ncBossDownHook = 1; window.__ncBossDown = window.__ncBossDown || {};
+        O.on('event', ev => { try { if (ev && ev.type === 'bossRace' && (ev.phase === 'down' || ev.phase === 'gone') && ev.key)
+          window.__ncBossDown[ev.key] = { boss: ev.boss, phase: ev.phase, t: Date.now(), ch: NC.OnlineChannels ? NC.OnlineChannels.current() : null }; } catch (e) {} }); } } catch (e) {}
+      // บอสย่าน (ผู้ถูกรากสิง): เกมประกาศ "มีคนเห็น/มีข่าวว่า บอส แถว..." พร้อมแมปที่อยู่ (event rootBoss): จำไว้ แอปจะได้ไปแมปนั้นตรง ๆ ไม่ไล่ดูทีละแมป
+      try { const W = NC.OnlineWorld; if (W && W.eventHooks && !window.__ncRootHook) { window.__ncRootHook = 1; window.__ncRootBoss = window.__ncRootBoss || {};
+        W.eventHooks.push(ev => { try { if (ev && ev.type === 'rootBoss' && ev.boss)
+          window.__ncRootBoss[ev.boss] = { out: !!ev.out, map: ev.mapId || '', zone: ev.zone || '', t: Date.now(), ch: NC.OnlineChannels ? NC.OnlineChannels.current() : null }; } catch (e) {} }); } } catch (e) {}
+      // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
+      try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
+        if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
+      // ใบคูณ exp/job/drop ของร้านเพชร: [มีกี่ใบ, ใบที่ใช้อยู่เหลือกี่วินาที]
+      try { const G = window.NC && NC.GemShop, pl = window.__nc?.game?.player;
+        if (G && G.have && G.boostLeftMs && pl && G.state && G.state.open) { o.boost = {};
+          for (const [k, id] of [['exp', 'gx_expx'], ['job', 'gx_jobx'], ['drop', 'gx_drop']]) o.boost[k] = [G.have(pl, id), Math.ceil(G.boostLeftMs(k) / 1000)]; } } catch (e) {}
+      return JSON.stringify(o);
+    })()
+    """;
+
+    public async Task<Observation> ObserveAsync(CancellationToken ct)
+    {
+        string? minimized = await WindowStateProblemAsync(ct);
+        JsonElement o;
+        try
+        {
+            var json = await EvalAsync<string>(ObserveJs, ct);
+            o = JsonDocument.Parse(json!).RootElement;
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException)
+        {
+            return new Observation { Screen = GameScreen.Blocked, BlockReason = "อ่านหน้าเกมไม่ได้: " + ex.Message };
+        }
+
+        string? Str(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool B(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+
+        if (!(Str("url") ?? "").Contains("nightcamp"))
+            return new Observation { Screen = GameScreen.Blocked, BlockReason = "แท็บที่เชื่อมอยู่ไม่ใช่หน้าเกม" };
+        if (minimized != null)
+            return new Observation { Screen = GameScreen.Blocked, BlockReason = minimized };
+        if (Str("vis") == "hidden")
+            return new Observation { Screen = GameScreen.Blocked, BlockReason = "แท็บเกมถูกซ่อน (สลับแท็บหรือย่อหน้าต่าง)" };
+        if (o.GetProperty("w").GetInt32() < _s.MinViewportWidth && !await WidenWindowAsync(ct))
+            return new Observation { Screen = GameScreen.Blocked, BlockReason = $"หน้าต่างเกมแคบกว่า {_s.MinViewportWidth}px" };
+
+        var zone = Str("zone");
+        var (hp, hpMax) = Pair(Str("hp"));
+        var (wt, wtMax) = Pair(Str("wt"));
+        GameScreen screen =
+            B("dead") ? GameScreen.Dead :
+            B("summary") ? GameScreen.Summary :
+            B("server") ? GameScreen.ServerSelect :
+            B("login") ? GameScreen.Login :
+            B("charSel") || B("srvDown") ? GameScreen.CharacterSelect :
+            zone != null && hp != null ? GameScreen.InGame :
+            B("loading") ? GameScreen.Loading :
+            GameScreen.Unknown;
+
+        return new Observation
+        {
+            Screen = screen,
+            MapName = Str("mapTitle") ?? zone,
+            MapId = Str("mapId"),
+            CharName = Str("name"),
+            SelectedCharacter = Str("selected"),
+            EnteringGame = o.TryGetProperty("csBusy", out var csb) && csb.ValueKind == JsonValueKind.True,
+            EnteringNote = Str("csMsg"),
+            ServerDown = (o.TryGetProperty("srvDown", out var sdn) && sdn.ValueKind == JsonValueKind.True)
+                         || (screen == GameScreen.ServerSelect && ServerUnderMaintenance(Str("ssText"), _s.Server)),
+            ServerName = Str("srv"),
+            CharacterNames = o.TryGetProperty("chars", out var chars) && chars.ValueKind == JsonValueKind.Array && chars.GetArrayLength() > 0
+                ? chars.EnumerateArray().Select(c => c.GetString() ?? "").ToList() : null,
+            Level = Int(Str("lv")),
+            Hp = hp,
+            HpMax = hpMax,
+            Gold = Long(Str("coins")),
+            Weight = wt,
+            WeightMax = wtMax,
+            ExpPercent = Exp(Str("xp")),
+            AutoOn = B("auto"),
+            AutoSkipsHere = Int(Str("skipMons")),
+            RedPotions = Int(Str("red")),
+            RedBySize = o.TryGetProperty("reds", out var reds) && reds.ValueKind == JsonValueKind.Object
+                ? reds.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32()) : null,
+            Vit = Int(Str("vit")),
+            Int = Int(Str("int")),
+            SpMax = Int(Str("spmax")),
+            BluePotions = Int(Str("blue")),
+            WindowOpen = screen == GameScreen.InGame && B("otherWin"),
+            OthersOnMap = Int(Str("others")),
+            PageUpSeconds = o.TryGetProperty("up", out var upv) && upv.ValueKind == JsonValueKind.Number ? upv.GetInt64() : null,
+            InParty = B("inParty"),
+            Channel = Str("ch"),
+            Boosts = o.TryGetProperty("boost", out var bst) && bst.ValueKind == JsonValueKind.Object
+                ? bst.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Array && p.Value.GetArrayLength() == 2)
+                    .ToDictionary(p => p.Name, p => new BoostInfo(p.Value[0].GetInt32(), p.Value[1].GetInt32())) : null,
+        };
+    }
+
+    // ---------- Season Pass ----------
+
+    /// <summary>
+    /// ทุกข้อของ Season Pass พร้อมความคืบหน้า (NC.SeasonPass = ข้อมูลเดียวกับหน้า Season Pass ในร้านไอเทม) · อ่านอย่างเดียว
+    /// ยังไม่เคยเปิดหน้านั้น = ขอตารางซีซันจากเซิร์ฟเวอร์ก่อน (คำขอเดียวกับที่หน้านั้นขอ)
+    /// </summary>
+    public async Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct)
+    {
+        var json = await EvalAsync<string>("""
+            (async () => {
+              const S = window.NC && NC.SeasonPass; if (!S) return '';
+              // (ความคืบหน้าในตารางของเกมไม่อัปเดตเอง: ขอจากเซิร์ฟเวอร์ใหม่ทุกครั้งที่อ่าน ไม่งั้นทำครบแล้วแอปยังเห็น 0)
+              try { await S.load(); } catch (e) {}
+              if (!S.on()) return '';
+              const MAT = NC.MATERIALS || {}, IT = NC.ITEMS || {};
+              const rw = (r) => (r || []).map(x => x.type === 'gold' ? (x.amount || 0).toLocaleString('en-US') + ' ทอง'
+                : x.type === 'gems' ? (x.amount || 0) + ' เพชร'
+                : (x.name_th || (MAT[x.itemId] || IT[x.itemId] || {}).name || x.itemId || x.type) + ((x.qty || 0) > 1 ? ' ×' + x.qty : '')).join(' + ');
+              const steps = S.steps(Date.now()).map(s => ({ no: s.no, kind: (s.quest && s.quest.kind) || '', words: s.words || S.questWords(s.quest) || '',
+                have: Math.floor(s.have || 0), need: Math.floor(s.need || 0), open: !!s.open, done: !!s.done,
+                claim: s.freeState === 'claim' || s.premiumState === 'claim', reward: rw(s.free) }));
+              return JSON.stringify({ title: S.title() || '', end: S.endAt() || 0, premium: !!S.premium(), steps });
+            })()
+            """, ct, awaitPromise: true);
+        if (string.IsNullOrEmpty(json)) return null;
+        using var d = JsonDocument.Parse(json);
+        var r = d.RootElement;
+        var steps = r.GetProperty("steps").EnumerateArray().Select(s => new SeasonStep(
+            s.GetProperty("no").GetInt32(), s.GetProperty("kind").GetString() ?? "", s.GetProperty("words").GetString() ?? "",
+            s.GetProperty("have").GetInt32(), s.GetProperty("need").GetInt32(), s.GetProperty("open").GetBoolean(), s.GetProperty("done").GetBoolean(),
+            s.GetProperty("claim").GetBoolean(), s.GetProperty("reward").GetString() ?? "")).ToList();
+        var end = r.GetProperty("end").GetDouble();
+        return new SeasonInfo(r.GetProperty("title").GetString() ?? "", end > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)end) : null,
+            r.GetProperty("premium").GetBoolean(), steps);
+    }
+
+    /// <summary>กดรับรางวัลข้อนี้ (ฟังก์ชันเดียวกับปุ่ม "รับ" ในหน้า Season Pass) แล้วรอเซิร์ฟเวอร์ตอบ</summary>
+    async Task<CommandResult> ClaimSeason(ClaimSeasonCmd c, CancellationToken ct)
+    {
+        var ok = await EvalAsync<bool>($$"""
+            (async () => {
+              const S = window.NC && NC.SeasonPass; if (!S || !S.on()) return false;
+              const s = S.step({{c.No}}, Date.now()); if (!s || !(s.freeState === 'claim' || s.premiumState === 'claim')) return false;
+              try { return !!(await S.claim({{c.No}})); } catch (e) { return false; }
+            })()
+            """, ct, awaitPromise: true);
+        return ok ? CommandResult.Success("รับแล้ว") : CommandResult.Fail("เกมไม่ให้รับ (อาจรับไปแล้ว หรือรางวัลต้องเลือกเอง)");
+    }
+
+    /// <summary>ปิดเบราว์เซอร์เกม รอให้ปิดจริง แล้วเปิดใหม่ + เกาะแท็บเกม (ReconnectingCdp เปิดเบราว์เซอร์เองเมื่อช่องเชื่อมหลุด)</summary>
+    async Task<CommandResult> RestartBrowser(CancellationToken ct)
+    {
+        if (!await EdgeLauncher.CloseAsync(_s.CdpPort, ct)) return CommandResult.Fail("ปิดเบราว์เซอร์ไม่ลง");
+        await Task.Delay(1500, ct); // ให้โปรไฟล์ปลดล็อกก่อนเปิดใหม่
+        for (int i = 0; i < 3; i++)
+        {
+            try
+            {
+                if (await EvalAsync<bool>("location.href.includes('nightcamp')", ct)) return CommandResult.Success("ปิดแล้วเปิดใหม่");
+            }
+            catch (Exception) when (!ct.IsCancellationRequested) { }
+            await Task.Delay(3000, ct);
+        }
+        return CommandResult.Fail("ปิดแล้ว แต่เปิดใหม่ไม่ขึ้น (แอปจะลองเปิดเองรอบถัดไป)");
+    }
+
+    async Task<string?> WindowStateProblemAsync(CancellationToken ct)
+    {
+        try
+        {
+            var r = await _cdp.SendAsync("Browser.getWindowForTarget", null, ct);
+            var state = r.GetProperty("bounds").GetProperty("windowState").GetString();
+            return state == "minimized" ? "หน้าต่างเกมถูกย่ออยู่" : null;
+        }
+        catch (CdpException) { return null; }
+    }
+
+    // ---------- commands ----------
+
+    public async Task<CommandResult> ExecuteAsync(GameCommand command, CancellationToken ct)
+    {
+        try
+        {
+            return command switch
+            {
+                SelectServerCmd c => await SelectServer(c, ct),
+                SubmitLoginCmd => await SubmitLogin(ct),
+                OpenServerListCmd => await OpenServerList(ct),
+                ReloadPageCmd => await EvalAsync<bool>("(setTimeout(() => location.reload(), 50), true)", ct)
+                    ? CommandResult.Success() : CommandResult.Fail("รีโหลดไม่ได้"),
+                RestartBrowserCmd => await RestartBrowser(ct),
+                ClaimSeasonCmd c => await ClaimSeason(c, ct),
+                LifeWorkCmd c => await LifeWork(c, ct),
+                LifeStopCmd => await LifeStop(ct),
+                NextCharacterCmd => await Key("ArrowRight", ct),
+                EnterGameCmd c => await EnterGame(c, ct),
+                DismissSummaryCmd => await DismissSummary(ct),
+                CloseWindowsCmd => await CloseWindows(ct),
+                ReturnToCampCmd => await ClickSelector("#sq .win[data-sq=fallen] [data-a=go]", ct)
+                    ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มกลับค่าย"),
+                BuySuppliesCmd => await GoShopNow(ct),
+                DrinkPotionCmd => await ClickSelector("#sq [data-a=pot1]", ct)
+                    ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นช่องยาแดง"),
+                RestCmd => await ClickSelector("#sq [data-a=rest]", ct)
+                    ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มพักฟื้น"),
+                SetAutoCmd c => await SetAuto(c, ct),
+                SetAutoPotionCmd c => await SetAutoPotion(c, ct),
+                ShopTripCmd c => await ShopTrip(c.Plan, ct),
+                SelectAllMonstersCmd => await SelectAllMonsters(ct),
+                ApplyGameAutoCmd c => await ApplyGameAuto(c.Config, ct),
+                SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
+                ChangeChannelCmd c => await ChangeChannel(c, ct),
+                UseBoostCmd c => await UseBoost(c, ct),
+                WarpToCampCmd c => await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true),
+                // แมปที่รู้รหัส (แมปบอส/ชั้นดันเจี้ยน): ใช้ระบบเส้นทางของเกมตรง ๆ วาร์ปตรงได้ก็วาร์ป ไม่ได้ก็วาร์ปจุดใกล้สุดแล้วเดิน
+                TravelCmd { Map.Id: { Length: > 0 } } c => await TravelById(c, ct),
+                TravelCmd c => await Travel(c, ct),
+                HuntBossCmd c => await HuntBoss(c, ct),
+                _ => CommandResult.Fail("ไม่รู้จักคำสั่ง"),
+            };
+        }
+        catch (InputBlockedException ex) { return CommandResult.Fail("หยุดกด: " + ex.Message); }
+        catch (CdpException ex) { return CommandResult.Fail("CDP: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// แอปอ่านจอเกมจากข้อความภาษาไทย: เบราว์เซอร์ใหม่ที่ตั้งภาษาอังกฤษไว้ให้สลับเกมเป็นไทยก่อน (เกมจำไว้เอง)
+    /// </summary>
+    async Task EnsureThai(CancellationToken ct)
+    {
+        if (await EvalAsync<string>("document.documentElement.lang || ''", ct) == "th") return;
+        if (await ClickSelector("button[data-lang=th], [data-a=lang][data-l=th]", ct)) await Pause(ct);
+    }
+
+    async Task<CommandResult> SelectServer(SelectServerCmd c, CancellationToken ct)
+    {
+        await EnsureThai(ct);
+        // หน้าต่างเลือกเซิร์ฟเวอร์ที่ลอยอยู่ข้างบน (ถ้ามี) ไม่งั้นหน้าแรกเต็มจอ (.ss-root อยู่นอก #sq)
+        var scope = await EvalAsync<bool>("(() => { const w = document.querySelector('#sq .win[data-p=server]'); return !!w && w.getBoundingClientRect().width > 0; })()", ct)
+            ? "#sq .win[data-p=server]" : ".ss-root";
+        if (!await ClickRegex("^" + Regex.Escape(c.Server) + "$", ct, scope + " *"))
+            return CommandResult.Fail("ไม่เห็นการ์ดเซิร์ฟเวอร์ " + c.Server);
+        await Pause(ct);
+        if (!await ClickRegex("^(Enter game|เข้าเกม|เข้าเล่น)$", ct, scope + " button"))
+            return CommandResult.Fail("ไม่เห็นปุ่มเข้าเกมในหน้าเลือกเซิร์ฟเวอร์");
+        return CommandResult.Success();
+    }
+
+    async Task<CommandResult> OpenServerList(CancellationToken ct)
+    {
+        await CloseWindows(ct); // หน้าต่างสมัคร/เข้าสู่ระบบบังปุ่มเซิร์ฟเวอร์อยู่
+        return await ClickSelector(".cs-root .cs-srv", ct) ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มเปลี่ยนเซิร์ฟเวอร์");
+    }
+
+    async Task<CommandResult> SubmitLogin(CancellationToken ct)
+    {
+        await EnsureThai(ct);
+        // Character-select page without a session shows "เข้าสู่ระบบ" in the account box first.
+        if (!await IsVisibleText("#sq .tab", "เข้าสู่ระบบ", ct))
+        {
+            await ClickRegex("^เข้าสู่ระบบ$", ct, "#sq button, #sq .bt, .cs-acct button");
+            await Pause(ct);
+        }
+        await ClickRegex("^เข้าสู่ระบบ$", ct, "#sq .tab");
+        await Pause(ct);
+        // Focus the password box: Chromium only exposes autofilled values to the page after a user gesture.
+        await ClickSelector("#sq input[type=password]", ct);
+        await Pause(ct);
+        var filled = await EvalAsync<bool>("""
+            (() => { const v = e => e && e.getBoundingClientRect().width > 0;
+              const pw = [...document.querySelectorAll('#sq input[type=password]')].find(v);
+              const em = [...document.querySelectorAll('#sq input[type=email], #sq input[type=text]')].find(v);
+              return !!pw && pw.value.length > 0 && !!em && em.value.length > 0; })()
+            """, ct);
+        if (!filled) return CommandResult.Fail("ยังไม่ได้ล็อกอินเกม: ล็อกอินเองในหน้าต่างเบราว์เซอร์ที่แอปเปิดไว้ (ครั้งแรกครั้งเดียว) แล้วแอปจะทำต่อเอง");
+        if (!await ClickRegex("^ตกลง$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มตกลง");
+        return CommandResult.Success();
+    }
+
+    /// <summary>
+    /// หน้าเลือกเซิร์ฟเวอร์: แถวของเซิร์ฟเวอร์เรามีป้าย "ปิดปรับปรุง" (เช่น "Stardust ใหม่ ปิดปรับปรุง เล่นล่าสุด")
+    /// ดูเฉพาะข้อความไทยหลังชื่อ ก่อนชื่อเซิร์ฟเวอร์ถัดไป (ภาษาอังกฤษ) จะได้ไม่ไปจับป้ายของแถวอื่น
+    /// </summary>
+    public static bool ServerUnderMaintenance(string? listText, string server) =>
+        !string.IsNullOrEmpty(listText) && !string.IsNullOrWhiteSpace(server)
+        && Regex.IsMatch(listText, Regex.Escape(server.Trim()) + "[^A-Za-z]{0,40}?ปิดปรับปรุง(?!อยู่)", RegexOptions.IgnoreCase);
+
+    async Task<CommandResult> EnterGame(EnterGameCmd c, CancellationToken ct)
+    {
+        var name = await EvalAsync<string>("document.querySelector('.cs-card-name')?.textContent.trim() ?? ''", ct);
+        if (name != c.Character) return CommandResult.Fail($"แผงขวาเป็น {name} ไม่ใช่ {c.Character}");
+        if (!await ClickRegex("^เข้าเล่น$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มเข้าเล่น");
+        return CommandResult.Success();
+    }
+
+    async Task<CommandResult> DismissSummary(CancellationToken ct)
+    {
+        if (await ClickRegex("^เยี่ยม", ct, "#sq button")) return CommandResult.Success();
+        await Key("Escape", ct);
+        return CommandResult.Success("กด Esc แทน");
+    }
+
+    async Task<CommandResult> CloseWindows(CancellationToken ct)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            await Key("Escape", ct);
+            await Pause(ct);
+            if (!await AnyWindowOpen(ct)) break;
+        }
+        return CommandResult.Success();
+    }
+
+    async Task<CommandResult> SelectAllMonsters(CancellationToken ct)
+    {
+        await CloseWindows(ct);
+        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
+        await Pause(ct);
+        bool ok = await ClickSelector("#sq .win[data-sq=auto] [data-af][data-all=on]", ct);
+        await Pause(ct);
+        await CloseWindows(ct);
+        return ok ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มเลือกมอนทั้งหมด");
+    }
+
+    async Task<CommandResult> SetAuto(SetAutoCmd c, CancellationToken ct)
+    {
+        if (c.On && c.WarpBack is { } wb)
+        {
+            var r = await EnsurePremiumWarpBack(wb, ct);
+            if (!r.Ok) return r;
+        }
+        if (await AutoIsOn(ct) == c.On) return CommandResult.Success("สถานะตรงอยู่แล้ว");
+        await CloseWindows(ct);
+        if (await PressAutoAsync(c.On, ct)) return CommandResult.Success();
+        if (c.On && await EvalAsync<bool>("(() => { const g = window.__nc && window.__nc.game; return !!(g && NC.Auto && NC.Auto.nothingHere && NC.Auto.nothingHere(g.mapId)); })()", ct))
+            return CommandResult.Fail("แมปนี้ไม่มีมอน (กด Z ที่นี่เกมจะเปิด AUTO เควสแทน) · ไม่กด");
+        return CommandResult.Fail(c.On ? "กด Z แล้ว AUTO ไม่เปิด" : "กด Z แล้ว AUTO ไม่ปิด");
+    }
+
+    /// <summary>
+    /// เปิด/ปิด AUTO ด้วยปุ่ม Z ของเกม (ไม่คลิกปุ่มบนจอ) · กดแล้วรอจอเปลี่ยนสูงสุด 2 วิ ก่อนเช็ก
+    /// (เช็กทันทีแล้วกดซ้ำจะไปสลับกลับ) ลองได้ 3 ครั้ง
+    /// </summary>
+    async Task<bool> PressAutoAsync(bool want, CancellationToken ct)
+    {
+        // เกมเวอร์ชันใหม่: Z ตอน AUTO เควส/อาชีพเสริมทำงาน = ปิดตัวนั้น (ไม่เปิด AUTO ฟาร์ม) และ Z บนแมปไม่มีมอน (ค่าย)
+        // = เริ่ม AUTO เควส (เดินไปทำเควส/ตัดไม้ขุดแร่) · แอปหยุดตัวที่ค้างก่อน และไม่กด Z บนแมปไม่มีมอน
+        await StopQuestAuto(ct);
+        if (want && await EvalAsync<bool>("(() => { const g = window.__nc && window.__nc.game; return !!(g && NC.Auto && NC.Auto.nothingHere && NC.Auto.nothingHere(g.mapId)); })()", ct))
+            return false;
+        bool now = await AutoIsOn(ct);
+        for (int tryNo = 0; tryNo < 3 && now != want; tryNo++)
+        {
+            await Key("z", ct);
+            for (int w = 0; w < 8 && now != want; w++)
+            {
+                await Task.Delay(250, ct);
+                now = await AutoIsOn(ct);
+            }
+            if (await StopQuestAuto(ct)) return false; // Z ไปเริ่ม AUTO เควสแทน: หยุดแล้วถือว่าเปิดไม่สำเร็จ
+        }
+        return now == want;
+    }
+
+    /// <summary>AUTO เควส / AUTO อาชีพเสริม (NC.QuestAuto) เปิดค้าง = หยุด · แอปฟาร์มอยู่ ห้ามให้มันพาตัวละครเดินไปที่อื่น</summary>
+    async Task<bool> StopQuestAuto(CancellationToken ct) =>
+        await EvalAsync<bool>("(() => { const QA = window.NC && NC.QuestAuto; if (!QA || !QA.on) return false; QA.stop('แอปฟาร์มอยู่ ปิด AUTO เควส/อาชีพเสริม'); return true; })()", ct);
+
+    /// <summary>
+    /// Premium "เปิด AUTO ที่อื่นแล้ววาร์ปไปจุดฟาร์มนี้เอง": off on backup maps (so AUTO farms where we stand),
+    /// back on for the main map. Only touched when a farm spot is saved; never re-saves the spot.
+    /// </summary>
+    async Task<CommandResult> GoShopNow(CancellationToken ct)
+    {
+        await CloseWindows(ct);
+        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดแผงออโต้ไม่ได้");
+        await Pause(ct);
+        if (!await ClickRegex("^ตั้งค่า Premium$", ct, "#sq button")) { await CloseWindows(ct); return CommandResult.Fail("ไม่มี Premium"); }
+        await Pause(ct);
+        await ClickRegex("^ขายของ$", ct, "#sq .ap-rb");
+        await Pause(ct);
+        bool ok = await ClickSelector("#sq button[data-ap=gonow]", ct);
+        await Pause(ct);
+        await CloseWindows(ct);
+        return ok ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มไปร้านเลย");
+    }
+
+    async Task<CommandResult> EnsurePremiumWarpBack(bool wanted, CancellationToken ct)
+    {
+        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดแผงออโต้ไม่ได้");
+        await Pause(ct);
+        if (!await ClickRegex("^ตั้งค่า Premium$", ct, "#sq button"))
+        {
+            await CloseWindows(ct);
+            return CommandResult.Success("ไม่มี Premium");
+        }
+        await Pause(ct);
+        await ClickRegex("^จุดฟาร์ม$", ct, "#sq .ap-rb");
+        await Pause(ct);
+        var info = await EvalAsync<string>("""
+            (() => { const sw = document.querySelector('#sq span.sw[data-ap=spotgo]'); if (!sw) return 'none';
+              const pane = sw.closest('.ap-pane'); const saved = !(pane?.textContent || '').includes('ยังไม่ได้บันทึก');
+              const on = sw.classList.contains('on') || sw.getAttribute('aria-checked') === 'true';
+              return (saved ? 'saved' : 'nosave') + ':' + (on ? 'on' : 'off'); })()
+            """, ct) ?? "none";
+        if (info.StartsWith("saved") && info.EndsWith(wanted ? "off" : "on"))
+        {
+            await ClickSelector("#sq span.sw[data-ap=spotgo]", ct);
+            await Pause(ct);
+        }
+        await CloseWindows(ct);
+        return CommandResult.Success(info);
+    }
+
+    static readonly Regex LvRange = LvRx();
+
+    async Task<CommandResult> Travel(TravelCmd c, CancellationToken ct, bool warpOnly = false)
+    {
+        await StopQuestAuto(ct);
+        await CloseWindows(ct);
+        var startZone = await Zone(ct);
+        await Key("m", ct);
+        await Pause(ct);
+        if (!await IsVisibleText("#sq .tabs .tab", c.Map.Region, ct))
+        {
+            await ClickSelector("#sq [data-a=M]", ct);
+            await Pause(ct);
+        }
+        if (!await ClickRegex("^" + Regex.Escape(c.Map.Region) + "$", ct, "#sq .tabs .tab"))
+        {
+            await CloseWindows(ct);
+            return CommandResult.Fail(FailCodes.MapNotFound);
+        }
+        await Pause(ct);
+        var pin = await EvalAsync<string>($$"""
+            (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(c.Map.Name)}});
+              return e ? 'ok' : 'missing'; })()
+            """, ct);
+        if (pin != "ok")
+        {
+            await CloseWindows(ct);
+            // (ป้าย "ดันเจี้ยน" บนหมุด = แมปนี้มีดันเจี้ยนอยู่ข้างใต้ ไม่ใช่ตัวดันเจี้ยน: วาร์ปไปแมปบนดินได้ปกติ · เดิมเข้าใจผิดแล้วไม่วาร์ป เช่น ย่านวิหาร)
+            return CommandResult.Fail(FailCodes.MapNotFound);
+        }
+        var detail = await SelectPinDetail(c.Map.Name, ct);
+        if (detail != null && await ClickRegex("^ยกเลิกนำทาง$", ct, "#sq button"))
+        {
+            // A route left from an earlier try hides the warp/hunt buttons.
+            await Pause(ct);
+            detail = await SelectPinDetail(c.Map.Name, ct);
+        }
+        if (detail == null)
+        {
+            await CloseWindows(ct);
+            return CommandResult.Fail("เลือกหมุดแมปไม่ติด");
+        }
+        var m = LvRange.Match(detail);
+        if (c.MinLevel is { } min && c.MaxLevel is { } max)
+        {
+            if (!m.Success) { await CloseWindows(ct); return CommandResult.Fail(FailCodes.LevelOutOfRange); }
+            int lo = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), hi = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            if (lo < min || hi > max) { await CloseWindows(ct); return CommandResult.Fail(FailCodes.LevelOutOfRange); }
+        }
+        bool sent = false;
+        if (warpOnly) sent = await ClickRegex("^วาร์ป", ct, "#sq button");
+        // วาร์ปเสมอถ้ามีปุ่ม: ต่อให้ลงแมปข้าง ๆ (เช่นขอบแมป) แล้วให้บอทเดินต่อ ก็ยังเร็วกว่าเดินจากแคมป์ทั้งทาง
+        else if (c.AllowWarp && await ClickRegex("^วาร์ป", ct, "#sq button"))
+        {
+            // วาร์ปลงปุ๊บกด AUTO (ปุ่มขวาล่าง) ทันที ไม่ยืนให้มอนรุม ไม่เปิดแผนที่/บอทต่อ
+            // ลงโซนข้างเคียง (เช่นขอบแมป) ก็ฟาร์มตรงนั้นเลย แอปจำไว้ว่าแมปนี้วาร์ปแล้วลงโซนนั้น
+            await CloseWindows(ct);
+            string? zone = null;
+            for (int i = 0; i < 40; i++)
+            {
+                await Task.Delay(250, ct);
+                zone = await Zone(ct);
+                if (!string.IsNullOrEmpty(zone) && zone != startZone) break;
+            }
+            bool on = await PressAutoAsync(true, ct); // กด Z ทันทีที่ลง
+            var what = zone == c.Map.Name ? "วาร์ปถึงแมป" : $"วาร์ปลง {zone}";
+            return on ? CommandResult.Success(what + " เปิด AUTO แล้ว") with { LandedMap = zone }
+                      : CommandResult.Fail(what + " แต่เปิด AUTO ไม่ติด");
+        }
+        else
+        {
+            // ไม่มีปุ่มวาร์ป = ยังไม่เคยไปแมปนี้: วาร์ปไปแมปที่เคยไปซึ่งใกล้ที่สุด แล้วเดินต่อด้วยระบบนำทางของเกม
+            await CloseWindows(ct);
+            return await WalkRoute(c, ct);
+        }
+        if (!sent) { await CloseWindows(ct); return CommandResult.Fail(warpOnly ? "ไม่เห็นปุ่มวาร์ป" : "ไม่เห็นปุ่ม ให้บอทล่าตัวนี้"); }
+        await Pause(ct);
+        if (await AnyWindowOpen(ct)) await Key("Escape", ct);
+        return CommandResult.Success(m.Success ? $"Lv {m.Groups[1].Value}–{m.Groups[2].Value}" : null);
+    }
+
+    sealed record WalkPlan(string? To, int Here, string? WarpId, string? WarpName, int WarpHops, long WarpCost, string? Err);
+
+    /// <summary>
+    /// แมปที่ยังไม่เคยไป (วาร์ปตรงไม่ได้): หาแมปที่วาร์ปได้ซึ่งเดินไปแมปเป้าหมายใกล้สุด วาร์ปไปที่นั่น
+    /// แล้วสั่งระบบนำทางของเกม (เหมือนกด "นำทางไปที่นี่") เดินต่อ · ถ้าจุดที่ยืนอยู่ใกล้กว่าก็เดินจากตรงนี้เลย
+    /// ระหว่างเดินแอปยังกินยาและเปิด AUTO สู้กลับเองตามปกติ · ไปถึงครั้งแรกแล้ว ครั้งต่อไปวาร์ปตรงได้
+    /// </summary>
+    async Task<CommandResult> WalkRoute(TravelCmd c, CancellationToken ct)
+    {
+        var json = await EvalAsync<string>($$"""
+            ((name, allowWarp) => {
+              const g = window.__nc && window.__nc.game, R = NC.MapRoute, K = NC.MapWin && NC.MapWin.kit;
+              if (!g || !g.player || !R || !R.pathTo || !NC.Travel || !NC.Travel.go) return JSON.stringify({ err: 'เกมไม่มีระบบนำทาง' });
+              const to = {{JsonSerializer.Serialize(c.Map.Id ?? "")}} || Object.keys(NC.MAPS).find(id => NC.MAPS[id].name === name);
+              if (to && !NC.MAPS[to]) return JSON.stringify({ err: 'no-map' });
+              if (!to) return JSON.stringify({ err: 'no-map' });
+              const ph = R.pathTo(g.mapId, to);
+              if (!ph) return JSON.stringify({ err: 'ไม่มีทางเดินจากที่นี่ไป ' + name });
+              const coins = g.player.coins ?? g.player.gold ?? 0;
+              let best = null;
+              if (allowWarp && K && K.warpOf) for (const id of Object.keys(NC.MAPS)) {
+                let w = null; try { w = K.warpOf(id); } catch (e) {}
+                if (!w || w.cost == null || coins < w.cost) continue;
+                const p = R.pathTo(id, to); if (!p) continue;
+                const hops = p.length - 1;
+                if (!best || hops < best.hops || (hops === best.hops && w.cost < best.cost)) best = { id, name: NC.MAPS[id].name, hops, cost: w.cost };
+              }
+              const warp = best && best.hops < ph.length - 1 ? best : null;
+              return JSON.stringify({ to, here: ph.length - 1, warpId: warp && warp.id, warpName: warp && warp.name, warpHops: warp ? warp.hops : 0, warpCost: warp ? warp.cost : 0 });
+            })({{JsonSerializer.Serialize(c.Map.Name)}}, {{(c.AllowWarp ? "true" : "false")}})
+            """, ct) ?? "";
+        WalkPlan plan;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var r = d.RootElement;
+            string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            long L(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? (long)v.GetDouble() : 0;
+            plan = new WalkPlan(S("to"), (int)L("here"), S("warpId"), S("warpName"), (int)L("warpHops"), L("warpCost"), S("err"));
+        }
+        catch (JsonException) { return CommandResult.Fail("อ่านเส้นทางจากเกมไม่ได้"); }
+        if (plan.Err == "no-map") return CommandResult.Fail(FailCodes.MapNotFound);
+        if (plan.Err != null || plan.To == null) return CommandResult.Fail(plan.Err ?? "อ่านเส้นทางจากเกมไม่ได้");
+
+        string how;
+        if (plan.WarpId != null)
+        {
+            await EvalAsync<bool>($"(() => {{ NC.MapWin.kit.warpTo({JsonSerializer.Serialize(plan.WarpId)}); return true; }})()", ct);
+            bool landed = false;
+            for (int i = 0; i < 80 && !landed; i++)
+            {
+                await Task.Delay(250, ct);
+                landed = await EvalAsync<string>("(window.__nc && window.__nc.game && window.__nc.game.mapId) || ''", ct) == plan.WarpId;
+            }
+            if (!landed) return CommandResult.Fail($"วาร์ปไป {plan.WarpName} (จุดใกล้ {c.Map.Name} ที่สุด) ไม่สำเร็จ");
+            await Task.Delay(600, ct);
+            if (plan.WarpHops == 0)
+            {
+                bool on = await PressAutoAsync(true, ct); // วาร์ปลงปุ๊บเปิด AUTO ไม่ยืนให้มอนรุม
+                return CommandResult.Success($"วาร์ปถึง {c.Map.Name}" + (on ? " เปิด AUTO แล้ว" : "")) with { LandedMap = c.Map.Name };
+            }
+            how = $"วาร์ปไป {plan.WarpName} ({plan.WarpCost:N0} เหรียญ) แล้วเดินต่อ {plan.WarpHops} แมป";
+        }
+        else how = $"เดินจากที่นี่ {plan.Here} แมป";
+
+        bool started = await EvalAsync<bool>($$"""
+            ((to, name) => { const g = window.__nc && window.__nc.game; if (!g || !NC.Travel) return false;
+              return !!NC.Travel.go(g, { map: to, x: 0, y: 0, name, r: 1e9 }); })({{JsonSerializer.Serialize(plan.To)}}, {{JsonSerializer.Serialize(c.Map.Name)}})
+            """, ct);
+        await Task.Delay(1200, ct);
+        if (!started || !await EvalAsync<bool>("!!(window.NC && NC.Travel && NC.Travel.on)", ct))
+            return CommandResult.Fail($"{how} แต่เริ่มเดินไม่ได้ (ระบบนำทางของเกมไม่ทำงาน)");
+        // ก้าวเข้าแมปเป้าหมายปุ๊บเปิด AUTO ในเกมทันที ไม่รอแอปเห็นรอบถัดไป (เคยยืนเฉยให้มอนรุมจนตายตอนถึง)
+        await ArriveWatch(plan.To, null, null, 0, ct);
+        return CommandResult.Success($"ยังไม่เคยไป {c.Map.Name}: {how}") with { Walking = true };
+    }
+
+    async Task<CommandResult> TravelById(TravelCmd c, CancellationToken ct)
+    {
+        await StopQuestAuto(ct);
+        await CloseWindows(ct);
+        return await WalkRoute(c, ct);
+    }
+
+    /// <summary>
+    /// เฝ้าในหน้าเกม: ถึงแมป (และถ้าให้จุด ถึงใกล้จุดนั้น/เดินหยุด) ปุ๊บเปิด AUTO ทันที ไม่รอแอปเห็นรอบถัดไป
+    /// ช่วงข้ามประตูแมปเกมอาจไม่รับการเปิด AUTO: ลองซ้ำทุก 1 วิ จนเห็นว่าเปิดจริง (สูงสุด 10 ครั้ง)
+    /// </summary>
+    Task<bool> ArriveWatch(string? mapId, double? x, double? y, int r, CancellationToken ct) => EvalAsync<bool>($$"""
+        ((to, x, y, r) => {
+          if (window.__ncWalkWatch) clearInterval(window.__ncWalkWatch);
+          const t0 = Date.now(), log = window.__ncWalkLog = [];
+          let tries = 0, lastTry = 0;
+          const done = why => { clearInterval(window.__ncWalkWatch); window.__ncWalkWatch = null; log.push(why); };
+          window.__ncWalkWatch = setInterval(() => {
+            const g = window.__nc && window.__nc.game, p = g && g.player, T = window.NC && NC.Travel;
+            if (!g || Date.now() - t0 > 30 * 60000) return done('timeout');
+            if (g.mapId !== to || !p || p.dead > 0) return;
+            if (x != null && T && T.on && Math.hypot(p.x - x, p.y - y) > r) return; // ยังเดินไปจุดนั้นอยู่
+            if (NC.Auto && NC.Auto.on) return done('auto-on after ' + tries);
+            if (tries >= 10) return done('gave up');
+            if (Date.now() - lastTry < 1000) return;
+            lastTry = Date.now(); tries++;
+            try { if (NC.QuestAuto && NC.QuestAuto.on) NC.QuestAuto.stop(''); } catch (e) { log.push('qa ' + e); }
+            try { if (T && T.on) T.stop(''); } catch (e) { log.push('travel ' + e); }
+            try { if (NC.Auto && !NC.Auto.on) NC.Auto.toggle(g); } catch (e) { log.push('toggle ' + e); }
+          }, 150);
+          return true;
+        })({{JsonSerializer.Serialize(mapId)}}, {{(x is { } xx ? xx.ToString(CultureInfo.InvariantCulture) : "null")}}, {{(y is { } yy ? yy.ToString(CultureInfo.InvariantCulture) : "null")}}, {{r}})
+        """, ct);
+
+    /// <summary>
+    /// ค่าพลังบอสจากวิกิของเกม (play.nightcamp.app/wiki/data/wiki_en.js · โดเมนเดียวกับเกม จึงโหลดจากในหน้าเกมได้เลย)
+    /// คืนเฉพาะบอส · ชื่อธาตุ/สถานะ/เผ่า และโบนัสเซ็ตแปลเป็นไทยด้วยตารางของเกม · อ่านอย่างเดียว ไม่แตะตัวละคร
+    /// </summary>
+    public async Task<(DateTimeOffset? At, IReadOnlyList<BossWiki> Bosses)?> ReadBossWikiAsync(CancellationToken ct)
+    {
+        string json;
+        try
+        {
+            json = await EvalAsync<string>("""
+                (async () => { if (!window.NC) return '';
+                  const r = await fetch('/wiki/data/wiki_en.js', { cache: 'no-cache' }); if (!r.ok) return '';
+                  const t = await r.text(), W = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+                  const EL = id => id ? (((NC.ELEMENT_INFO || {})[id] || {}).th || id) : null;
+                  const STH = { blind: 'ตาบอด', poison: 'พิษ', burn: 'ไหม้', stun: 'มึนงง', slow: 'ช้าลง', bleed: 'เลือดไหล', freeze: 'แช่แข็ง', chill: 'หนาวสั่น', shock: 'ช็อต', curse: 'คำสาป', silence: 'ใบ้' };
+                  const ST = id => id ? (((NC.STATUS || {})[id] || {}).th || STH[id] || id) : null;
+                  const n = x => Array.isArray(x) ? x : [x, x];
+                  const bosses = (W.monsters || []).filter(m => m && m.boss).map(m => { const S = (NC.BOSS_SETS || {})[m.id] || {}, a = n(m.atk || 0);
+                    return { id: m.id, hp: m.hp || 0, a0: a[0] || 0, a1: a[1] || 0, def: m.def || 0, mdef: m.mdef || 0, hit: m.hit || 0, flee: m.flee || 0, exp: m.exp || 0, jexp: m.jexp || 0,
+                      atkEl: EL(m.atkEl), st: ST(m.st), race: m.race ? ((NC.RACES || {})[m.race] || m.race) : null, setName: S.name || null, setText: S.text || null }; });
+                  return JSON.stringify({ at: W.at || null, bosses }); })()
+                """, ct, awaitPromise: true) ?? "";
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+        if (json.Length == 0) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var root = d.RootElement;
+            DateTimeOffset? at = root.TryGetProperty("at", out var a) && a.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(a.GetString(), out var at0) ? at0 : null;
+            var list = new List<BossWiki>();
+            foreach (var b in root.GetProperty("bosses").EnumerateArray())
+            {
+                string? S(string k) => b.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                long L(string k) => b.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? (long)v.GetDouble() : 0;
+                int I(string k) => (int)L(k);
+                list.Add(new BossWiki(S("id") ?? "", L("hp"), I("a0"), I("a1"), I("def"), I("mdef"), I("hit"), I("flee"), I("exp"), I("jexp"),
+                    S("atkEl"), S("st"), S("race"), S("setName"), S("setText")));
+            }
+            return (at, list);
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>
+    /// ข้อมูลทุกแมปจากข้อมูลของเกมเอง (ไม่ต้องเปิดแผนที่): แมปที่มีมอนทั้งหมดรวมชั้นดันเจี้ยน/หอคอย
+    /// EXP ที่นี่ = NC.JobFit.mapExp (ตัวเดียวกับในการ์ดแมปของเกม) · แพ้ธาตุ/ต้านธาตุ = NC.mapInfo (good/bad)
+    /// เข้าไม่ได้: บันไดลงชั้นเหมืองถามเลเวลขุดแร่ (mineLv) ตลอดทาง · เหมืองปิด · ไม่มีเส้นทาง · ข้ามแมปลับที่ยังไม่รู้จักและแมป PvP/สงครามกิลด์
+    /// </summary>
+    public async Task<IReadOnlyList<MapInfo>?> ReadMapBookAsync(CancellationToken ct)
+    {
+        string json;
+        try
+        {
+            json = await EvalAsync<string>("""
+                (() => { const g = window.__nc && window.__nc.game, p = g && g.player; if (!g || !p || !window.NC || !NC.MAPS || !NC.mapInfo) return '';
+                  const W = NC.MapWin, L = NC.Life, QN = NC.QuarryNet;
+                  let web = null; try { web = NC.JobFit && NC.JobFit.web && NC.JobFit.web(); } catch (e) {}
+                  const RN = Object.fromEntries((NC.WORLD_REGIONS || []).map(r => [r.id, r.name]));
+                  const TH = id => ((NC.ELEMENT_INFO || {})[id] || {}).th || id;
+                  let mine = 0; try { mine = L && L.lvOf ? L.lvOf(p, 'mine') || 0 : 0; } catch (e) {}
+                  const out = [];
+                  for (const [id, M] of Object.entries(NC.MAPS)) {
+                    if (!M || !M.name || M.pvp || M.gwar) continue;
+                    if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
+                    let info = null; try { info = NC.mapInfo(id); } catch (e) {}
+                    const lv = info && info.lv; if (!lv || !(lv[1] > 0)) continue; // ไม่มีมอน = ฟาร์มไม่ได้
+                    let reg = null; try { reg = W && W.regOf ? W.regOf(id) : null; } catch (e) {}
+                    let ex = null; try { ex = web ? NC.JobFit.mapExp(web, id, p.lv) : null; } catch (e) {}
+                    let path = null; try { path = id === g.mapId ? [id] : NC.MapRoute.pathTo(g.mapId, id); } catch (e) {}
+                    const way = [...(path || []), id];
+                    const needMine = Math.max(0, ...way.map(k => (NC.MAPS[k] || {}).mineLv || 0));
+                    let blocked = null;
+                    if (needMine > mine) blocked = `ต้องขุดแร่ Lv ${needMine} (ตอนนี้ Lv ${mine})`;
+                    else if (QN && QN.shut && way.some(k => { try { return QN.shut(k); } catch (e) { return false; } })) blocked = 'เหมืองปิดอยู่ (เข้าได้ทางระบบเหมืองเท่านั้น)';
+                    else if (!path) blocked = 'ยังไม่มีเส้นทางไปแมปนี้';
+                    out.push({ id, name: M.name, region: RN[reg] || reg || '', lo: lv[0] || 0, hi: lv[1] || 0, dun: !!(M.dungeon || M.dungeonFloor || M.parent),
+                      parent: M.parent && NC.MAPS[M.parent] ? NC.MAPS[M.parent].name : null, exp: ex == null || isNaN(ex) ? null : Math.round(ex * 100),
+                      els: (info.els || []).map(TH), weak: (info.good || []).map(TH), resist: (info.bad || []).map(TH), mineLv: needMine || null, blocked });
+                  }
+                  return JSON.stringify(out); })()
+                """, ct) ?? "";
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+        if (json.Length == 0) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var list = new List<MapInfo>();
+            foreach (var m in d.RootElement.EnumerateArray())
+            {
+                string? S(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                int? I(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? (int)v.GetDouble() : null;
+                List<string> A(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array ? [.. v.EnumerateArray().Select(x => x.GetString() ?? "")] : [];
+                list.Add(new MapInfo(S("region") ?? "", S("name") ?? "", I("lo") ?? 0, I("hi") ?? 0)
+                {
+                    Id = S("id"), Dungeon = m.TryGetProperty("dun", out var dn) && dn.ValueKind == JsonValueKind.True, Parent = S("parent"),
+                    ExpPct = I("exp"), Elements = A("els"), WeakTo = A("weak"), Resist = A("resist"), MineLv = I("mineLv"), Blocked = S("blocked"),
+                });
+            }
+            return list;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// มอนทุกชนิดในทุกแมปที่ฟาร์มได้ (NC.mapInfo(id).mons) พร้อมของดรอปตามเลเวล (NC.MapDrops.dropsOf) · อ่านอย่างเดียว
+    /// ใช้กับช่องค้นหาแมปจากชื่อมอน/ไอเทม
+    /// </summary>
+    public async Task<IReadOnlyList<MonEntry>?> ReadMonBookAsync(CancellationToken ct)
+    {
+        string json;
+        try
+        {
+            json = await EvalAsync<string>("""
+                (() => { const g = window.__nc && window.__nc.game; if (!g || !window.NC || !NC.MAPS || !NC.mapInfo || !NC.MONSTERS) return '';
+                  const KIND = { mat: 'วัตถุดิบ', weapon: 'อาวุธ', hat: 'หมวก', outfit: 'ชุด', card: 'การ์ด', rune: 'รูน', acc: 'เครื่องประดับ' };
+                  const sp = new Map();
+                  for (const [id, M] of Object.entries(NC.MAPS)) {
+                    if (!M || !M.name || M.pvp || M.gwar) continue;
+                    if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
+                    let info = null; try { info = NC.mapInfo(id); } catch (e) {}
+                    if (!info || !info.mons || typeof info.mons.forEach !== 'function') continue;
+                    info.mons.forEach((m, t) => {
+                      const S = t && NC.MONSTERS[t]; if (!S) return;
+                      const L = m && Array.isArray(m.lv) ? m.lv : m && typeof m.lv === 'number' ? [m.lv, m.lv] : [0, 0];
+                      const o = sp.get(t) || { id: t, name: S.name || t, lo: 0, hi: 0, boss: false, maps: [] };
+                      if (L[0] > 0 && (!o.lo || L[0] < o.lo)) o.lo = L[0];
+                      if ((L[1] || L[0]) > o.hi) o.hi = L[1] || L[0];
+                      if (m && m.boss) o.boss = true;
+                      if (!o.maps.includes(id)) o.maps.push(id);
+                      sp.set(t, o);
+                    });
+                  }
+                  const out = [];
+                  for (const o of sp.values()) {
+                    let drops = [];
+                    try { drops = NC.MapDrops.dropsOf(o.id, { lv: [o.lo || 1, o.hi || o.lo || 1], boss: o.boss }).map(d => ({
+                      name: (d.kind === 'mat' ? (NC.MATERIALS[d.id] || {}).name : (NC.ITEMS[d.id] || {}).name) || d.id, kind: KIND[d.kind] || d.kind || '', pct: +d.pct || 0, n: d.n ? String(d.n) : null })); } catch (e) {}
+                    out.push({ ...o, drops });
+                  }
+                  return JSON.stringify(out); })()
+                """, ct) ?? "";
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+        if (json.Length == 0) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var list = new List<MonEntry>();
+            foreach (var m in d.RootElement.EnumerateArray())
+            {
+                string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                int I(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? (int)v.GetDouble() : 0;
+                var maps = m.TryGetProperty("maps", out var mp) && mp.ValueKind == JsonValueKind.Array ? mp.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList() : [];
+                var drops = m.TryGetProperty("drops", out var dr) && dr.ValueKind == JsonValueKind.Array
+                    ? dr.EnumerateArray().Select(x => new BossDrop(S(x, "name") ?? "", S(x, "kind") ?? "", x.TryGetProperty("pct", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetDouble() : 0, S(x, "n")))
+                        .Where(x => x.Name.Length > 0).ToList()
+                    : [];
+                list.Add(new MonEntry(S(m, "id") ?? "", S(m, "name") ?? "", I("lo"), I("hi"), m.TryGetProperty("boss", out var b) && b.ValueKind == JsonValueKind.True, maps, drops));
+            }
+            return list;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// ตารางบอสจากเมนู "แข่งล่าบอส" (คำขอเดียวกับที่เกมถามเองทุกนาทีตอนมีบอสบนแถบ) · เวลาในเกมเป็น ms
+    /// </summary>
+    public async Task<IReadOnlyList<BossInfo>?> ReadBossesAsync(CancellationToken ct)
+    {
+        string json;
+        try
+        {
+            json = await EvalAsync<string>("""
+                (async () => { const R = window.NC && NC.BossRace; if (!R || !R.fetch) return '';
+                  const a = await R.fetch(''); if (!a || !a.ok || !Array.isArray(a.bosses)) return '';
+                  // ธาตุบอส · ธาตุที่ตีบอสแรงขึ้น (ตารางธาตุของเกม ≥ 120% เหมือนที่เกมบอกว่า "แพ้ธาตุ") · ของดรอป (ตารางดรอปของเกม)
+                  const TH = id => ((NC.ELEMENT_INFO || {})[id] || {}).th || id;
+                  const ATK = ['neutral', 'water', 'earth', 'fire', 'wind', 'poison', 'holy', 'shadow'];
+                  const KIND = { mat: 'วัตถุดิบ', weapon: 'อาวุธ', hat: 'หมวก', outfit: 'ชุด', card: 'การ์ด', rune: 'รูน', acc: 'เครื่องประดับ' };
+                  const bossMore = b => {
+                    const S = (NC.MONSTERS || {})[b.boss] || {}, el = S.element || 'neutral';
+                    let weak = []; try { weak = ATK.map(x => [x, NC.elementMod(x, el)]).filter(x => x[1] >= 1.2).sort((x, y) => y[1] - x[1]).map(x => TH(x[0])); } catch (e) {}
+                    let drops = []; try { drops = NC.MapDrops.dropsOf(b.boss, { lv: [b.lv || 1, b.lv || 1], boss: true }).map(d => ({
+                      name: (d.kind === 'mat' ? (NC.MATERIALS[d.id] || {}).name : (NC.ITEMS[d.id] || {}).name) || d.id, kind: KIND[d.kind] || d.kind || '', pct: +d.pct || 0, n: d.n ? String(d.n) : null })); } catch (e) {}
+                    return { el: TH(el), weak, drops };
+                  };
+                  return JSON.stringify(a.bosses.filter(b => b && b.boss && (b.map || b.area)).map(b => { const id = b.map || b.area, m = NC.MAPS && NC.MAPS[id];
+                    return { key: b.key, boss: b.boss, name: b.name || b.boss, lv: b.lv || 0, map: id, mapName: (m && m.name) || (R.where ? R.where(b) : id),
+                      roam: !!(b.area && !b.map), start: b.start || 0, end: b.end || 0, next: b.next || 0,
+                      down: (() => { const x = (window.__ncBossDown || {})[b.key], ch = NC.OnlineChannels ? NC.OnlineChannels.current() : null; return !!(x && b.live && x.t >= (b.start || 0) && String(x.ch) === String(ch)); })(),
+                      ...bossMore(b),
+                      // บอส "ย่าน": แมปทั้งหมดในย่านที่บอสสุ่มไปเกิด เรียงจากโอกาสมากสุด
+                      area: b.area && !b.map ? (() => { const X = NC.RootBoss && NC.RootBoss.B && NC.RootBoss.B[b.boss], w = (X && X.maps) || {};
+                        return Object.entries(w).filter(([id]) => NC.MAPS[id]).map(([id, n], i) => ({ id, name: NC.MAPS[id].name, w: +n || 0, i }))
+                          .sort((x, y) => (y.w - x.w) || (x.i - y.i)).map(x => ({ id: x.id, name: x.name, w: x.w })); })() : null }; })); })()
+                """, ct, awaitPromise: true) ?? ""; // ถามเซิร์ฟเวอร์เกม: ต้องรอคำตอบ
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+        if (json.Length == 0) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var list = new List<BossInfo>();
+            static DateTimeOffset? T(JsonElement e, string k) =>
+                e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.GetDouble() > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)v.GetDouble()) : null;
+            foreach (var b in d.RootElement.EnumerateArray())
+            {
+                string S(string k) => b.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                int lv = b.TryGetProperty("lv", out var l) && l.ValueKind == JsonValueKind.Number ? (int)l.GetDouble() : 0;
+                List<BossSpot>? area = null;
+                if (b.TryGetProperty("area", out var ar) && ar.ValueKind == JsonValueKind.Array)
+                    area = [.. ar.EnumerateArray().Select(x => new BossSpot(x.GetProperty("id").GetString() ?? "", x.GetProperty("name").GetString() ?? "",
+                        x.TryGetProperty("w", out var w) && w.ValueKind == JsonValueKind.Number ? (int)w.GetDouble() : 0)).Where(x => x.Id.Length > 0)];
+                List<string>? weak = b.TryGetProperty("weak", out var wk) && wk.ValueKind == JsonValueKind.Array ? [.. wk.EnumerateArray().Select(x => x.GetString() ?? "")] : null;
+                List<BossDrop>? drops = b.TryGetProperty("drops", out var dr) && dr.ValueKind == JsonValueKind.Array
+                    ? [.. dr.EnumerateArray().Select(x => new BossDrop(x.GetProperty("name").GetString() ?? "", x.GetProperty("kind").GetString() ?? "",
+                        x.GetProperty("pct").GetDouble(), x.TryGetProperty("n", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null))]
+                    : null;
+                list.Add(new BossInfo(S("key"), S("boss"), S("name"), lv, S("map"), S("mapName"),
+                    b.TryGetProperty("roam", out var ro) && ro.ValueKind == JsonValueKind.True, T(b, "start"), T(b, "end"), T(b, "next"), area is { Count: > 0 } ? area : null,
+                    S("el") is { Length: > 0 } el ? el : null, weak, drops)
+                    { DownHere = b.TryGetProperty("down", out var dn) && dn.ValueKind == JsonValueKind.True });
+            }
+            return list;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// อยู่แมปบอสแล้ว (เกมโหลดมอนทั้งแมป ถ้าบอสอยู่แมปนี้จะเห็นทันที):
+    /// เห็นบอสไกล = ปิด AUTO แล้วเดินตรงไปหาบอส ไม่แวะตีมอนข้างทาง (AUTO ของเกมสู้ตอบตัวที่ตีเรา เลยโดนดึงไปตีมอนตลอดทาง)
+    /// ใกล้บอส (≤ 320) = เปิด AUTO แล้วล็อกบอสเป็นเป้า · ไม่เห็นบอส = เดินไปจุดเกิด (ถ้ามี) · เลือดต่ำกว่า 35% ระหว่างเดิน = หยุด เปิด AUTO สู้/กินยา ถึง 60% ค่อยเดินต่อ
+    /// ตัวเฝ้าในหน้าเกม: ถึงบอส/ถึงจุดเกิด/เลือดต่ำ ปุ๊บเปิด AUTO ทันที ไม่รอรอบตรวจของแอป
+    /// </summary>
+    async Task<CommandResult> HuntBoss(HuntBossCmd c, CancellationToken ct)
+    {
+        var json = await EvalAsync<string>($$"""
+            ((boss, name, settled, lowStop, area) => {
+              const g = window.__nc && window.__nc.game, p = g && g.player, A = NC.Auto, T = NC.Travel;
+              if (!g || !p) return JSON.stringify({ err: 'ยังไม่อยู่ในเกม' });
+              const isBoss = x => x && (x.type === boss || x.stype === boss) && !x.dead && !(x.hp <= 0);
+              const nearest = (gg, pp) => (gg.enemies || []).filter(isBoss).sort((a, b) => Math.hypot(a.x - pp.x, a.y - pp.y) - Math.hypot(b.x - pp.x, b.y - pp.y))[0];
+              const d = (x, y) => Math.round(Math.hypot(x - p.x, y - p.y));
+              const hpOf = pp => pp.maxHp > 0 ? pp.hp / pp.maxHp : 1;
+              const autoOn = gg => { try { if (NC.QuestAuto && NC.QuestAuto.on) NC.QuestAuto.stop(''); } catch (e) {} try { if (A && !A.on) A.toggle(gg); } catch (e) {} };
+              const stopWalk = () => { try { if (T && T.on) T.stop(''); } catch (e) {} };
+              const walking = !!(T && T.on && T.target && T.target.map === g.mapId);
+              const hpf = hpOf(p), canWalk = !lowStop || (walking ? hpf >= 0.35 : hpf >= 0.6); // ปิด "หยุดสู้ระหว่างเดินทาง" = เดินต่อ กินยาไประหว่างทาง
+              const e = nearest(g, p);
+              // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (35 นาทีล่าสุด = รอบนี้) และไม่เห็นบอส: ข้ามได้เลย ไม่ต้องยืนรอ
+              const ch = NC.OnlineChannels ? NC.OnlineChannels.current() : null;
+              const dn = !e && Object.values(window.__ncBossDown || {}).find(x => x && x.boss === boss && Date.now() - x.t < 35 * 60000 && String(x.ch) === String(ch));
+              if (dn) return JSON.stringify({ down: true, phase: dn.phase });
+              // เกมประกาศว่าบอสย่านอยู่แมปไหน (25 นาทีล่าสุด แชนแนลนี้): อยู่คนละแมป = ให้แอปไปแมปนั้นเลย
+              const H = (window.__ncRootBoss || {})[boss], hint = !e && H && H.out && H.map && Date.now() - H.t < 25 * 60000 && String(H.ch) === String(ch) ? H : null;
+              if (hint && hint.map !== g.mapId) return JSON.stringify({ hint: hint.map, hintName: (NC.MAPS[hint.map] && NC.MAPS[hint.map].name) || hint.map, zone: hint.zone });
+              let goal = null;
+              if (e) goal = { x: e.x, y: e.y, far: d(e.x, e.y) > 320, r: 200 };
+              else {
+                const sp = ((g.world && g.world.spawns) || []).find(s => s && s[0] === boss);
+                if (sp) goal = { x: sp[1], y: sp[2], far: d(sp[1], sp[2]) > (settled ? 1200 : 450), r: 300 }; // ถึงจุดเกิดแล้ว: ให้ AUTO ตีมอนรอบ ๆ ไม่ดึงกลับทุกครั้ง
+                else if ((() => { // ข่าวบอสบอกโซนในแมปนี้: เดินไปโซนนั้นก่อน ถึงแล้วไม่เห็นค่อยกวาดหาทั้งแมป
+                  const z = hint && hint.map === g.mapId && window.__ncHintDone !== hint.t && ((NC.MAPS[g.mapId] || {}).zones || []).find(q => q.name === hint.zone && q.rect);
+                  if (!z) return false;
+                  const cx = Math.round((z.rect[0] + z.rect[2]) / 2), cy = Math.round((z.rect[1] + z.rect[3]) / 2);
+                  if (d(cx, cy) <= 600) { window.__ncHintDone = hint.t; return false; }
+                  goal = { x: cx, y: cy, far: true, r: 400 }; return true; })()) {}
+                else if (!area) {
+                  // บอสแมปเดียวที่ไม่มีจุดเกิดในข้อมูลแมป: เกมส่งมอนมาให้แค่รอบตัว (~1,700) ไปยืนกลางแมปจุดเดียว (เห็นได้เกือบทั้งแมป) ไม่เดินวน
+                  const M = (NC.MAPS && NC.MAPS[g.mapId]) || {};
+                  if (M.W > 0 && M.H > 0) { const cx = Math.round(M.W / 2), cy = Math.round(M.H / 2); goal = { x: cx, y: cy, far: d(cx, cy) > (settled ? 1200 : 450), r: 300 }; }
+                }
+              }
+              const bossHp = e && e.maxHp ? Math.round(100 * e.hp / e.maxHp) : null;
+              if (goal && goal.far && canWalk && T && T.go) {
+                const fresh = !(walking && Math.hypot(T.target.x - goal.x, T.target.y - goal.y) < 150);
+                if (fresh) {
+                  T.go(g, { map: g.mapId, x: goal.x, y: goal.y, name, r: goal.r });
+                  if (window.__ncBossWatch) clearInterval(window.__ncBossWatch);
+                  const t0 = Date.now(), map = g.mapId; let lastTry = 0;
+                  window.__ncBossWatch = setInterval(() => {
+                    const g2 = window.__nc && window.__nc.game, p2 = g2 && g2.player, T2 = NC.Travel;
+                    const done = () => { clearInterval(window.__ncBossWatch); window.__ncBossWatch = null; };
+                    if (!g2 || !p2 || g2.mapId !== map || p2.dead > 0 || Date.now() - t0 > 180000) return done();
+                    const b2 = nearest(g2, p2), close = b2 && Math.hypot(b2.x - p2.x, b2.y - p2.y) <= 320;
+                    if (!close && (!lowStop || hpOf(p2) >= 0.35) && T2 && T2.on) return; // ยังเดินอยู่
+                    if (Date.now() - lastTry < 1000) return;
+                    lastTry = Date.now();
+                    try { if (T2 && T2.on) T2.stop(''); } catch (er) {}
+                    autoOn(g2);
+                    if (close) try { NC.Auto.pick(g2, b2); } catch (er) {}
+                    if (NC.Auto.on) done();
+                  }, 150);
+                }
+                return JSON.stringify({ seen: !!e, walking: true, fresh, dist: d(goal.x, goal.y), hp: bossHp, map: g.mapId });
+              }
+              if (!e && !(g.enemies || []).length) return JSON.stringify({ loading: true }); // มอนในแมปยังไม่โหลด: ยังนับว่าดูแล้วไม่ได้
+              stopWalk(); autoOn(g);
+              let picked = false;
+              if (e && !goal.far) try { picked = A.target === e || !!A.pick(g, e); } catch (er) {}
+              return JSON.stringify({ seen: !!e, dist: goal ? d(goal.x, goal.y) : null, hp: bossHp, picked, auto: !!A.on, low: !!(goal && goal.far), spot: !!goal });
+            })({{JsonSerializer.Serialize(c.BossId)}}, {{JsonSerializer.Serialize(c.Name)}}, {{(c.Settled ? "true" : "false")}}, {{(c.StopWhenLow ? "true" : "false")}}, {{(c.Area ? "true" : "false")}})
+            """, ct) ?? "";
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var r = d.RootElement;
+            bool B(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+            double? N(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+            if (r.TryGetProperty("err", out var er)) return CommandResult.Fail(er.GetString() ?? "อ่านเกมไม่ได้");
+            var hp = N("hp") is { } h ? $" · เลือดบอส {h:0}%" : "";
+            int? bossHp = N("hp") is { } bh ? (int)Math.Round(bh) : null;
+            if (B("loading")) return CommandResult.Success("รอมอนในแมปโหลด") with { Walking = true };
+            if (r.TryGetProperty("hint", out var hm) && hm.GetString() is { Length: > 0 } hmap)
+                return CommandResult.Success($"เกมมีข่าวว่าบอสอยู่ที่ {(r.TryGetProperty("hintName", out var hn) ? hn.GetString() : hmap)}" + (r.TryGetProperty("zone", out var hz) && hz.GetString() is { Length: > 0 } zn ? $" แถว{zn}" : ""))
+                    with { BossHintMap = hmap };
+            if (B("down"))
+                return CommandResult.Success(r.TryGetProperty("phase", out var ph) && ph.GetString() == "gone" ? "เกมแจ้งว่าหมดเวลารอบแข่งในแชนแนลนี้แล้ว" : "เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว")
+                    with { BossDown = true };
+            if (B("walking"))
+                return CommandResult.Success(B("seen") ? $"เห็นบอส เดินตรงไปหา อีก {N("dist"):0}{hp}" : $"เดินไปจุดเกิดบอส อีก {N("dist"):0}") with { Walking = true, BossSeen = B("seen"), BossHpPercent = bossHp };
+            if (B("seen"))
+                return CommandResult.Success(B("low") ? $"เห็นบอสห่าง {N("dist"):0} แต่เลือดต่ำ สู้/กินยาก่อน{hp}" : $"สู้บอส{hp}" + (B("picked") ? " · ล็อกบอสเป็นเป้าแล้ว" : "")) with { BossSeen = true, BossHpPercent = bossHp };
+            return CommandResult.Success(B("spot") ? $"ถึงจุดเกิดบอสแล้ว ยังไม่เห็นบอส (AUTO {(B("auto") ? "เปิด" : "ปิด")})" : $"ยังไม่เห็นบอสในแมปนี้ (AUTO {(B("auto") ? "เปิด" : "ปิด")})")
+                with { BossAtSpot = B("spot") && !B("low") };
+        }
+        catch (JsonException) { return CommandResult.Fail("อ่านผลจากเกมไม่ได้"); }
+    }
+
+    [GeneratedRegex(@"Lv\s*(\d+)\s*[–-]\s*(\d+)")]
+    private static partial Regex LvRx();
+
+    // ---------- primitives ----------
+
+    // ---------- ย้าย CH ----------
+
+    sealed record ChannelPick(string? Here, int? HereHeroes, string? Pick, int Free, int Count, string? Err);
+
+    /// <summary>จำนวนคนในแมปฟาร์มของทุก CH (ระบบแชนแนลของเกม) แล้วเลือก CH ที่แมปนั้นไม่มีใคร:
+    /// เครื่องเดียวกับที่อยู่ก่อน แล้ว CH ที่ทั้ง CH คนน้อยสุด (คนน้อย = โอกาสมีคนเข้าแมปน้อย)</summary>
+    async Task<ChannelPick> ReadChannels(string mapId, CancellationToken ct)
+    {
+        await EvalAsync<bool>($$"""
+            (() => { const C = window.NC && NC.OnlineChannels; window.__ncHop = null;
+              if (!C || !C.loads) { window.__ncHop = JSON.stringify({ err: 'เกมไม่มีระบบแชนแนล' }); return true; }
+              C.loads({{JsonSerializer.Serialize(mapId)}}).then(L => {
+                const rows = L.channels || [], here = rows.find(r => r.here), grp = (here && here.group) || '';
+                const free = rows.filter(r => !r.here && !r.full && !r.estimated && r.heroes === 0)
+                  .sort((a, b) => (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1)) || ((a.world ?? 1e9) - (b.world ?? 1e9)) || (a.ch - b.ch));
+                window.__ncHop = JSON.stringify({ here: here ? here.ch : C.current(), hereHeroes: here ? here.heroes : null, pick: free.length ? free[0].ch : null, free: free.length, count: rows.length });
+              }).catch(e => { window.__ncHop = JSON.stringify({ err: String((e && e.message) || e) }); });
+              return true; })()
+            """, ct);
+        for (int i = 0; i < 40; i++)
+        {
+            await Task.Delay(500, ct);
+            var s = await EvalAsync<string>("window.__ncHop || ''", ct);
+            if (string.IsNullOrEmpty(s)) continue;
+            using var d = JsonDocument.Parse(s);
+            var r = d.RootElement;
+            string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            int? I(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+            return new ChannelPick(S("here"), I("hereHeroes"), S("pick"), I("free") ?? 0, I("count") ?? 0, S("err"));
+        }
+        return new ChannelPick(null, null, null, 0, 0, "เกมไม่ตอบจำนวนคนในแต่ละ CH ใน 20 วิ");
+    }
+
+    Task<string?> ChannelWhy(string ch, CancellationToken ct) =>
+        EvalAsync<string>($"(() => {{ const C = window.NC && NC.OnlineChannels; return C && C.why ? C.why({JsonSerializer.Serialize(ch)}) : 'เกมไม่มีระบบแชนแนล'; }})()", ct);
+
+    /// <summary>มีคนอื่นในแมปฟาร์ม: ดูก่อนว่ามี CH ว่างไหม (ไม่มีก็ฟาร์มต่อ ไม่วาร์ป) → วาร์ปกลับฐาน → ปิด AUTO (ฐานไม่มีมอน)
+    /// → รอให้พ้นการต่อสู้ → อ่านใหม่แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร · แอปพากลับไปฟาร์มต่อเองในรอบถัดไป</summary>
+    async Task<CommandResult> ChangeChannel(ChangeChannelCmd c, CancellationToken ct)
+    {
+        await StopQuestAuto(ct);
+        var mapId = await EvalAsync<string>("(window.__nc && window.__nc.game && window.__nc.game.mapId) || ''", ct) ?? "";
+        if (mapId == "") return CommandResult.Fail("ไม่รู้ว่าอยู่แมปไหน");
+        int moveWait = await EvalAsync<int>("(() => { const s = window.NC && NC.Online && NC.Online.snap && NC.Online.snap.self; return Math.max(0, Math.ceil(((+(s && s.channelMoveAt) || 0) + 300000 - Date.now()) / 1000)); })()", ct);
+        if (moveWait > 0) return CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {moveWait} วิ)");
+        var first = await ReadChannels(mapId, ct);
+        if (first.Err != null) return CommandResult.Fail(first.Err);
+        if (first.HereHeroes is <= 1) return CommandResult.Fail("คนอื่นออกจากแมปไปแล้ว");
+        if (first.Pick == null) return CommandResult.Fail($"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่าง (ดู {first.Count} CH)");
+        var why0 = await ChannelWhy(first.Pick, ct) ?? "";
+        if (why0 != "" && !Regex.IsMatch(why0, "ต่อสู้|ร่ายเวท")) return CommandResult.Fail(why0);
+
+        await CloseWindows(ct);
+        if (!_s.CampNames.Contains(await Zone(ct) ?? ""))
+        {
+            var t = await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true);
+            if (!t.Ok) return CommandResult.Fail("กลับฐานไม่ได้: " + t.Detail);
+            bool arrived = false;
+            for (int i = 0; i < 60 && !arrived; i++)
+            {
+                await Task.Delay(1000, ct);
+                arrived = _s.CampNames.Contains(await Zone(ct) ?? "");
+            }
+            if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงฐานใน 60 วิ");
+        }
+        if (await AutoIsOn(ct)) await PressAutoAsync(false, ct); // ฐานไม่มีมอน ปิดได้ ไม่ใช่กลางการสู้
+        await Task.Delay(TimeSpan.FromSeconds(c.WaitSeconds), ct);
+
+        var pick = await ReadChannels(mapId, ct);
+        if (pick.Err != null) return CommandResult.Fail(pick.Err);
+        if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่างเต็มหมด (ดู {pick.Count} CH)");
+        var why = await ChannelWhy(pick.Pick, ct) ?? "";
+        for (int i = 0; i < 15 && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
+        {
+            await Task.Delay(2000, ct);
+            why = await ChannelWhy(pick.Pick, ct) ?? "";
+        }
+        if (why != "") return CommandResult.Fail(why);
+
+        var from = pick.Here ?? first.Here;
+        await EvalAsync<bool>($$"""
+            (() => { const C = NC.OnlineChannels, O = NC.Online; window.__ncHopRes = null; window.__ncHopMsg = '';
+              if (!window.__ncHopL && O && O.on) { window.__ncHopL = 1; O.on('channel', e => { if (e && e.state !== 'moving') window.__ncHopMsg = e.message || e.state; }); }
+              Promise.resolve(C.to({{JsonSerializer.Serialize(pick.Pick)}})).then(ok => { window.__ncHopRes = ok ? 'ok' : 'no'; })
+                .catch(e => { window.__ncHopRes = 'no'; window.__ncHopMsg = String((e && e.message) || e); });
+              return true; })()
+            """, ct);
+        string? res = null;
+        for (int i = 0; i < 90 && string.IsNullOrEmpty(res); i++)
+        {
+            await Task.Delay(1000, ct);
+            res = await EvalAsync<string>("window.__ncHopRes || ''", ct);
+        }
+        var now = await EvalAsync<string>("(window.NC && NC.OnlineChannels && NC.OnlineChannels.current()) || ''", ct);
+        if (res == "ok" && now == pick.Pick)
+            return CommandResult.Success($"ย้าย CH {from} → {now} ({c.FarmMap.Name} ที่ CH นี้ไม่มีคน · ว่าง {pick.Free} CH)");
+        var msg = await EvalAsync<string>("window.__ncHopMsg || ''", ct);
+        return CommandResult.Fail(string.IsNullOrEmpty(res) ? "ย้าย CH ไม่เสร็จใน 90 วิ" : "เกมไม่ให้ย้าย CH" + (string.IsNullOrEmpty(msg) ? "" : ": " + msg));
+    }
+
+    async Task<CommandResult> UseBoost(UseBoostCmd c, CancellationToken ct)
+    {
+        var r = await EvalAsync<string>($$"""
+            (() => { const G = window.NC && NC.GemShop, g = window.__nc && window.__nc.game, p = g && g.player, id = {{JsonSerializer.Serialize(c.ItemId)}};
+              if (!G || !G.use || !p) return 'ไม่มีร้านเพชรในเกม';
+              if (p.dead > 0) return 'ตัวละครหมดแรงอยู่';
+              if (G.have(p, id) < 1) return 'ไม่มีใบเหลือ';
+              if (G.boostLeftMs({{JsonSerializer.Serialize(c.Kind)}}) > 0) return 'ใบเดิมยังไม่หมดเวลา';
+              return G.use(g, id) ? 'ok' : 'เกมไม่รับคำสั่งใช้'; })()
+            """, ct);
+        return r == "ok" ? CommandResult.Success("ใช้แล้ว") : CommandResult.Fail(r ?? "อ่านผลไม่ได้");
+    }
+
+    async Task<bool> AutoIsOn(CancellationToken ct) =>
+        await EvalAsync<bool>("(() => { const e = document.querySelector('#sq [data-a=autoT] [data-f=afon]'); return !!e && !e.hidden; })()", ct);
+
+    async Task<bool> AnyWindowOpen(CancellationToken ct) =>
+        await EvalAsync<bool>("[...document.querySelectorAll('#sq .win')].some(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0)", ct);
+
+    async Task<bool> IsVisibleText(string selector, string text, CancellationToken ct) =>
+        await EvalAsync<bool>($"[...document.querySelectorAll({JsonSerializer.Serialize(selector)})].some(e => e.getBoundingClientRect().width > 0 && e.textContent.trim() === {JsonSerializer.Serialize(text)})", ct);
+
+    Task<bool> ClickText(string text, CancellationToken ct, bool exact) =>
+        ClickRegex(exact ? "^" + Regex.Escape(text) + "$" : Regex.Escape(text), ct, "#sq *");
+
+    /// <summary>Click the smallest visible element under <paramref name="selector"/> whose text matches.</summary>
+    async Task<bool> ClickRegex(string pattern, CancellationToken ct, string selector)
+    {
+        var js = $$"""
+            (() => { const re = new RegExp({{JsonSerializer.Serialize(pattern)}}); let best = null;
+              for (const e of document.querySelectorAll({{JsonSerializer.Serialize(selector)}})) {
+                if (e.closest('[hidden]')) continue; const t = e.textContent.trim(); if (!re.test(t)) continue;
+                const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+                const x = r.x + r.width / 2, y = r.y + r.height / 2; if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+                if (!best || r.width * r.height < best.a) best = { x, y, a: r.width * r.height }; }
+              return best ? JSON.stringify(best) : ''; })()
+            """;
+        return await ClickAt(await EvalAsync<string>(js, ct), ct);
+    }
+
+    async Task<bool> ClickSelector(string selector, CancellationToken ct)
+    {
+        var js = $$"""
+            (() => { const e = [...document.querySelectorAll({{JsonSerializer.Serialize(selector)}})].find(e => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0);
+              if (!e) return ''; const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()
+            """;
+        return await ClickAt(await EvalAsync<string>(js, ct), ct);
+    }
+
+    const string DetailMarker = "คลิกแมพเพื่อดูรายละเอียด";
+
+    /// <summary>Clicks the pin (dragging the map if the pin is outside its viewport) and returns the
+    /// detail panel text, only once the panel shows this map. Null if it never does.</summary>
+    async Task<string?> SelectPinDetail(string name, CancellationToken ct)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var drag = await EvalAsync<string>($$"""
+                (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(name)}});
+                  if (!e) return '';
+                  let vp = e.parentElement; while (vp && vp !== document.body) { const cs = getComputedStyle(vp); if (/(hidden|clip|auto|scroll)/.test(cs.overflow + cs.overflowX)) break; vp = vp.parentElement; }
+                  const v = (vp || document.body).getBoundingClientRect(), r = e.getBoundingClientRect();
+                  const x = r.x + r.width / 2, y = r.y + r.height / 2, m = 12;
+                  if (x > v.left + m && x < v.right - m && y > v.top + m && y < v.bottom - m) return 'in';
+                  const cx = v.x + v.width / 2, cy = v.y + v.height / 2;
+                  return JSON.stringify({ cx, cy, dx: Math.max(-v.width / 2 + 20, Math.min(v.width / 2 - 20, cx - x)), dy: Math.max(-v.height / 2 + 20, Math.min(v.height / 2 - 20, cy - y)) }); })()
+                """, ct);
+            if (string.IsNullOrEmpty(drag)) return null;
+            if (drag != "in")
+            {
+                var d = JsonDocument.Parse(drag).RootElement;
+                double cx = d.GetProperty("cx").GetDouble(), cy = d.GetProperty("cy").GetDouble();
+                double dx = d.GetProperty("dx").GetDouble(), dy = d.GetProperty("dy").GetDouble();
+                await EnsureInputAllowed(ct);
+                await Mouse("mouseMoved", cx, cy, ct);
+                await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mousePressed", x = cx, y = cy, button = "left", clickCount = 1 }, ct);
+                for (int i = 1; i <= 8; i++)
+                    await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mouseMoved", x = cx + dx * i / 8, y = cy + dy * i / 8, button = "left", buttons = 1 }, ct);
+                await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mouseReleased", x = cx + dx, y = cy + dy, button = "left", clickCount = 1 }, ct);
+                await Pause(ct);
+                continue;
+            }
+            if (!await ClickPin(name, ct)) return null;
+            await Pause(ct);
+            var text = await EvalAsync<string>("""
+                (() => { const w = [...document.querySelectorAll('#sq .win')].find(w => w.getBoundingClientRect().width > 0 && (w.querySelector('.tb')?.textContent || '').includes('แผนที่'));
+                  return w ? w.innerText : ''; })()
+                """, ct) ?? "";
+            var i0 = text.IndexOf(DetailMarker, StringComparison.Ordinal);
+            var panel = i0 >= 0 ? text[(i0 + DetailMarker.Length)..].TrimStart() : "";
+            if (panel.StartsWith(name, StringComparison.Ordinal)) return panel;
+        }
+        return null;
+    }
+
+    /// <summary>Harness helper: open the map and read a pin's detail without travelling.</summary>
+    public async Task<string?> ProbePinAsync(MapRef map, CancellationToken ct)
+    {
+        await CloseWindows(ct);
+        await ClickSelector("#sq [data-a=M]", ct);
+        await Pause(ct);
+        await ClickRegex("^" + Regex.Escape(map.Region) + "$", ct, "#sq .tabs .tab");
+        await Pause(ct);
+        var d = await SelectPinDetail(map.Name, ct);
+        await CloseWindows(ct);
+        return d;
+    }
+
+    async Task<bool> ClickPin(string name, CancellationToken ct)
+    {
+        var js = $$"""
+            (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(name)}});
+              if (!e) return ''; const r = e.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2;
+              if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) { e.scrollIntoView({ block: 'center', inline: 'center' }); const r2 = e.getBoundingClientRect();
+                return JSON.stringify({ x: r2.x + r2.width / 2, y: r2.y + r2.height / 2 }); }
+              return JSON.stringify({ x, y }); })()
+            """;
+        return await ClickAt(await EvalAsync<string>(js, ct), ct);
+    }
+
+    async Task<bool> ClickAt(string? pointJson, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(pointJson)) return false;
+        var p = JsonDocument.Parse(pointJson).RootElement;
+        double x = p.GetProperty("x").GetDouble(), y = p.GetProperty("y").GetDouble();
+        await EnsureInputAllowed(ct);
+        await Mouse("mouseMoved", x, y, ct);
+        await Mouse("mousePressed", x, y, ct);
+        await Mouse("mouseReleased", x, y, ct);
+        return true;
+    }
+
+    async Task Mouse(string type, double x, double y, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await _cdp.SendAsync("Input.dispatchMouseEvent", new { type, x, y, button = type == "mouseMoved" ? "none" : "left", clickCount = 1 }, ct);
+    }
+
+    async Task<CommandResult> Key(string key, CancellationToken ct)
+    {
+        await EnsureInputAllowed(ct);
+        var (code, vk, text) = key switch
+        {
+            "ArrowRight" => ("ArrowRight", 39, (string?)null),
+            "Escape" => ("Escape", 27, null),
+            "m" => ("KeyM", 77, "m"),
+            "z" => ("KeyZ", 90, "z"),
+            "b" => ("KeyB", 66, "b"),
+            "y" => ("KeyY", 89, "y"),
+            _ => (key, 0, null),
+        };
+        ct.ThrowIfCancellationRequested();
+        await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = text == null ? "rawKeyDown" : "keyDown", key, code, windowsVirtualKeyCode = vk, text }, ct);
+        ct.ThrowIfCancellationRequested();
+        await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyUp", key, code, windowsVirtualKeyCode = vk }, ct);
+        return CommandResult.Success();
+    }
+
+    /// <summary>Checked before every input: right tab, visible, not minimized, wide enough.</summary>
+    async Task EnsureInputAllowed(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (await WindowStateProblemAsync(ct) is { } w) throw new InputBlockedException(w);
+        var s = await EvalAsync<string>("location.href + '|' + document.visibilityState + '|' + innerWidth", ct) ?? "";
+        var parts = s.Split('|');
+        if (parts.Length < 3 || !parts[0].Contains("nightcamp")) throw new InputBlockedException("แท็บไม่ใช่หน้าเกม");
+        if (parts[1] != "visible") throw new InputBlockedException("แท็บเกมไม่ได้แสดงอยู่");
+        if (int.TryParse(parts[2], out var w2) && w2 < _s.MinViewportWidth && !await WidenWindowAsync(ct))
+            throw new InputBlockedException("หน้าต่างแคบเกินไป");
+    }
+
+    /// <summary>
+    /// หน้าต่างเกมแคบเกิน (เช่นจัดหน้าต่างไว้ครึ่งจอ): ขยายให้กว้างพอเอง ไม่หยุดกดกลางทาง
+    /// (เคยวาร์ปไปแล้วกด AUTO ไม่ได้เพราะหน้าต่างแคบ ตัวละครยืนเฉยจนตาย)
+    /// </summary>
+    async Task<bool> WidenWindowAsync(CancellationToken ct)
+    {
+        try
+        {
+            var r = await _cdp.SendAsync("Browser.getWindowForTarget", null, ct);
+            int id = r.GetProperty("windowId").GetInt32();
+            var b = r.GetProperty("bounds");
+            if (b.GetProperty("windowState").GetString() != "normal")
+                await _cdp.SendAsync("Browser.setWindowBounds", new { windowId = id, bounds = new { windowState = "normal" } }, ct);
+            int width = b.TryGetProperty("width", out var bw) ? bw.GetInt32() : 0, height = b.TryGetProperty("height", out var bh) ? bh.GetInt32() : 0;
+            await _cdp.SendAsync("Browser.setWindowBounds", new { windowId = id, bounds = new { width = Math.Max(width, 1280), height = Math.Max(height, 860) } }, ct);
+            await Task.Delay(400, ct);
+            var w = await EvalAsync<int>("innerWidth", ct);
+            return w >= _s.MinViewportWidth;
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException or InvalidOperationException or KeyNotFoundException) { return false; }
+    }
+
+    Task Pause(CancellationToken ct) => StepDelay > TimeSpan.Zero ? Task.Delay(StepDelay, ct) : Task.CompletedTask;
+
+    async Task<T?> EvalAsync<T>(string expression, CancellationToken ct, bool awaitPromise = false)
+    {
+        var r = await _cdp.SendAsync("Runtime.evaluate", new { expression, returnByValue = true, awaitPromise }, ct);
+        if (r.ValueKind != JsonValueKind.Object) return default;
+        if (r.TryGetProperty("exceptionDetails", out var ex))
+            throw new CdpException("JS error: " + ex.GetProperty("text").GetString());
+        if (!r.TryGetProperty("result", out var res) || !res.TryGetProperty("value", out var v)) return default;
+        return v.Deserialize<T>();
+    }
+
+    // ---------- parsing ----------
+
+    static (int?, int?) Pair(string? s)
+    {
+        if (s == null) return (null, null);
+        var p = s.Split('/');
+        return p.Length == 2 ? (Int(p[0]), Int(p[1])) : (null, null);
+    }
+
+    static int? Int(string? s) => s != null && int.TryParse(Digits(s), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+    static long? Long(string? s) => s != null && long.TryParse(Digits(s), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+    static string Digits(string s) => new(s.Where(char.IsAsciiDigit).ToArray());
+
+    static double? Exp(string? s)
+    {
+        if (s == null) return null;
+        var m = Regex.Match(s, @"(\d+(?:\.\d+)?)\s*%");
+        return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+    }
+}

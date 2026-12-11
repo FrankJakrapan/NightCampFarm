@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NightCamp.App/NightCamp.App.csproj" />
+    <Project Path="src/NightCamp.Cdp/NightCamp.Cdp.csproj" />
+    <Project Path="src/NightCamp.Core/NightCamp.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NightCamp.Tests/NightCamp.Tests.csproj" />
+  </Folder>
+</Solution>

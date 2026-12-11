@@ -1,0 +1,393 @@
+namespace NightCamp.Core;
+
+/// <summary>What the monitor believes is on the game screen.</summary>
+public enum GameScreen
+{
+    Unknown,
+    Blocked,
+    ServerSelect,
+    Login,
+    CharacterSelect,
+    Loading,
+    InGame,
+    Summary,
+    /// <summary>"หมดแรง" window: character fell.</summary>
+    Dead,
+}
+
+public sealed record Observation
+{
+    public GameScreen Screen { get; init; }
+    /// <summary>Why input must not be sent (minimized, hidden tab, wrong size, page missing).</summary>
+    public string? BlockReason { get; init; }
+    public string? MapName { get; init; }
+    /// <summary>รหัสแมปในเกม (window.__nc.game.mapId) · null = อ่านไม่ได้</summary>
+    public string? MapId { get; init; }
+    public string? CharName { get; init; }
+    public string? SelectedCharacter { get; init; }
+    /// <summary>หน้าเลือกตัว: เกมกำลังเข้าเกม/ต่อกลับเอง (ปุ่มเข้าเล่นถูกล็อก) และข้อความของเกม</summary>
+    public bool EnteringGame { get; init; }
+    public string? EnteringNote { get; init; }
+    /// <summary>หน้าเลือกตัวบอกว่าต่อเซิร์ฟเวอร์ไม่ได้ (เซิร์ฟเวอร์รีสตาร์ท/ล่ม)</summary>
+    public bool ServerDown { get; init; }
+    /// <summary>ชื่อตัวละครบนหน้าเลือกตัว เรียงซ้ายไปขวา</summary>
+    public IReadOnlyList<string>? CharacterNames { get; init; }
+    /// <summary>เซิร์ฟเวอร์ที่หน้าเลือกตัว / หน้าเข้าสู่ระบบแสดงอยู่ (null = ไม่เห็น)</summary>
+    public string? ServerName { get; init; }
+    public int? Level { get; init; }
+    public int? Hp { get; init; }
+    public int? HpMax { get; init; }
+    public long? Gold { get; init; }
+    public int? Weight { get; init; }
+    public int? WeightMax { get; init; }
+    public double? ExpPercent { get; init; }
+    public bool AutoOn { get; init; }
+    /// <summary>ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (null = อ่านไม่ได้)</summary>
+    public int? AutoSkipsHere { get; init; }
+    /// <summary>จำนวนยาแดงรวมในช่องยา 1 (null = อ่านไม่ได้)</summary>
+    public int? RedPotions { get; init; }
+    /// <summary>ยาแดงแยกขนาด: red / red_m / red_l</summary>
+    public IReadOnlyDictionary<string, int>? RedBySize { get; init; }
+    /// <summary>ผู้เล่นคนอื่นในแมปนี้ แชนแนลเดียวกัน (null = อ่านไม่ได้)</summary>
+    public int? OthersOnMap { get; init; }
+    /// <summary>หน้าเกมเปิด (โหลด) มากี่วินาทีแล้ว (null = อ่านไม่ได้)</summary>
+    public long? PageUpSeconds { get; init; }
+    public bool InParty { get; init; }
+    /// <summary>แชนแนลที่อยู่ (CH)</summary>
+    public string? Channel { get; init; }
+    /// <summary>ใบคูณ exp/job/drop: มีกี่ใบ · ใบที่ใช้อยู่เหลือกี่วินาที (null = ร้านเพชรปิด/อ่านไม่ได้)</summary>
+    public IReadOnlyDictionary<string, BoostInfo>? Boosts { get; init; }
+    /// <summary>VIT รวม (ยาฟื้น +1% ต่อ VIT)</summary>
+    public int? Vit { get; init; }
+    public int? Int { get; init; }
+    public int? SpMax { get; init; }
+    /// <summary>ยาฟ้ารวมทุกขนาด</summary>
+    public int? BluePotions { get; init; }
+    /// <summary>A game window (map, auto panel...) is open over the HUD.</summary>
+    public bool WindowOpen { get; init; }
+
+    public bool IsDead => Screen == GameScreen.Dead || (Screen == GameScreen.InGame && Hp == 0);
+    public double? HpPercent => Hp is { } h && HpMax is > 0 ? 100.0 * h / HpMax.Value : null;
+
+    public string Describe() => Screen switch
+    {
+        GameScreen.InGame =>
+            $"ในเกม · {CharName ?? "?"} Lv {Level?.ToString() ?? "?"} · แมป {MapName ?? "?"} · AUTO {(AutoOn ? "ON" : "OFF")} · HP {Hp}/{HpMax} · EXP {ExpPercent?.ToString("0.00") ?? "?"}% · น้ำหนัก {Weight}/{WeightMax}" +
+            (WindowOpen ? " · มีหน้าต่างเปิดอยู่" : ""),
+        GameScreen.CharacterSelect => $"หน้าเลือกตัวละคร · แผงขวา: {SelectedCharacter ?? "?"}",
+        GameScreen.Summary => "หน้าสรุปคืนที่ผ่านมา",
+        GameScreen.Dead => $"หมดแรง (ตาย) ที่ {MapName ?? "?"}",
+        GameScreen.Login => "หน้าเข้าสู่ระบบ",
+        GameScreen.ServerSelect => "หน้าเลือกเซิร์ฟเวอร์",
+        GameScreen.Loading => "กำลังโหลด",
+        GameScreen.Blocked => $"ส่งอินพุตไม่ได้: {BlockReason}",
+        _ => "หน้าจอไม่รู้จัก",
+    };
+}
+
+public sealed class MapRef
+{
+    public string Region { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>รหัสแมปในเกม: ตั้งไว้ = เดินทางด้วยระบบเส้นทางของเกมตามรหัส (แมปบอส/ชั้นดันเจี้ยน) ไม่ต้องหาหมุดบนแผนที่</summary>
+    public string? Id { get; set; }
+    public override string ToString() => $"{Name} ({Region})";
+}
+
+/// <summary>แมปหนึ่งในย่านที่บอส "ย่าน" สุ่มไปเกิด · Weight มาก = มีโอกาสมาก</summary>
+public sealed record BossSpot(string Id, string Name, int Weight);
+
+/// <summary>
+/// ค่าพลังบอสจากวิกิของเกม (play.nightcamp.app/wiki) · แปลชื่อธาตุ/สถานะ/เผ่าเป็นไทยด้วยตารางของเกม
+/// AtkElement ธาตุที่บอสใช้ตี · Status สถานะที่บอสทำให้ติด · SetName/SetText โบนัสเซ็ตของบอส (ถ้าเกมมีภาษาไทย)
+/// </summary>
+public sealed record BossWiki(string BossId, long Hp, int AtkMin, int AtkMax, int Def, int Mdef, int Hit, int Flee, int Exp, int Jexp,
+    string? AtkElement, string? Status, string? Race, string? SetName, string? SetText);
+
+/// <summary>ของที่บอสดรอป (จากตารางดรอปของเกม) · Pct = โอกาส % · Count เช่น "×1–2"</summary>
+public sealed record BossDrop(string Name, string Kind, double Pct, string? Count);
+
+/// <summary>มอนหนึ่งชนิดจากข้อมูลแมปของเกม: อยู่แมปไหน (Id) เลเวล และของที่ดรอป · ใช้ค้นหาแมปจากชื่อมอน/ไอเทม</summary>
+public sealed record MonEntry(string Id, string Name, int Lo, int Hi, bool Boss, IReadOnlyList<string> Maps, IReadOnlyList<BossDrop> Drops);
+
+/// <summary>
+/// บอสหนึ่งตัวจากเมนู "แข่งล่าบอส" ของเกม · เวลาเป็น UTC · Roaming = บอส "ย่าน"
+/// Area: แมปในย่านที่บอสสุ่มไปเกิด เรียงจากโอกาสมากก่อน (บอสจุดเกิดแน่นอน = null)
+/// Element/WeakTo: ธาตุของบอส และธาตุที่ตีบอสแรงขึ้น (ภาษาไทยตามเกม) · Drops: ของที่ดรอป
+/// </summary>
+public sealed record BossInfo(string Key, string BossId, string Name, int Lv, string MapId, string MapName, bool Roaming,
+    DateTimeOffset? Start, DateTimeOffset? End, DateTimeOffset? Next, IReadOnlyList<BossSpot>? Area = null,
+    string? Element = null, IReadOnlyList<string>? WeakTo = null, IReadOnlyList<BossDrop>? Drops = null)
+{
+    /// <summary>เกิดอยู่ตอนนี้ (อยู่ในรอบแข่ง 30 นาที)</summary>
+    public bool LiveAt(DateTimeOffset now) => Start is { } s && End is { } e && now >= s && now < e;
+    /// <summary>เกมแจ้งว่าแชนแนลที่อยู่ล้มบอสตัวนี้แล้ว (หรือหมดเวลารอบแข่งในแชนแนลนี้) ในรอบเกิดนี้ · ตารางบอสยังขึ้นว่าเกิดอยู่ เพราะแชนแนลอื่นยังแข่งต่อ</summary>
+    public bool DownHere { get; init; }
+}
+
+/// <summary>บอสที่ผู้ใช้เลือกให้ล่า (เรียงตามลำดับที่จะไล่)</summary>
+public sealed class BossPick
+{
+    public string Key { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Lv { get; set; }
+    public string MapName { get; set; } = "";
+}
+
+/// <summary>อยู่แมปบอสแล้ว: เห็นบอส = เปิด AUTO แล้วเลือกบอสเป็นเป้า · ไม่เห็น = เดินไปจุดเกิดของบอส (ระหว่างทาง AUTO ปิด)</summary>
+/// <summary>Settled: ถึงจุดเกิดแล้วรอบนี้ (AUTO ตีมอนรอบ ๆ ได้ ไม่เดินกลับจุดเกิดจนกว่าจะห่างมาก)
+/// StopWhenLow: เลือดน้อยแล้วหยุดเดินเปิด AUTO สู้ก่อน (ตั้งค่า "หยุดสู้ระหว่างเดินทาง") · ปิด = เดินไปหาบอสต่อ กินยาไประหว่างทาง</summary>
+public sealed record HuntBossCmd(string BossId, string Name, bool Settled = false, bool StopWhenLow = false, bool Area = false) : GameCommand($"ตามตีบอส {Name}");
+
+public abstract record GameCommand(string Title);
+
+/// <summary>ข้อหนึ่งใน Season Pass (เกมบังคับทำตามลำดับ: ข้อถัดไปเปิดเมื่อข้อก่อนเสร็จ) · Reward = รางวัลฟรี · Claimable = มีรางวัลรอกดรับ</summary>
+public sealed record SeasonStep(int No, string Kind, string Words, int Have, int Need, bool Open, bool Done, bool Claimable, string Reward);
+
+/// <summary>ข้อที่เท่าไร มีความคืบหน้าเท่าไร (ไว้ดูว่าขยับไหม)</summary>
+public sealed record SeasonMark(int No, int Have);
+
+public sealed record SeasonInfo(string Title, DateTimeOffset? EndsAt, bool Premium, IReadOnlyList<SeasonStep> Steps)
+{
+    /// <summary>ข้อที่ต้องทำตอนนี้ (ข้อแรกที่ยังไม่เสร็จ) · null = ครบทุกข้อแล้ว</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SeasonStep? Current => Steps.FirstOrDefault(s => !s.Done);
+}
+
+/// <summary>ชนิดเควส Season Pass: แอปทำเองได้ไหม · ทำเองต้องทำยังไง</summary>
+public static class SeasonKinds
+{
+    /// <summary>แอปทำให้: ล่ามอน (ฟาร์มปกติ) · เข้าเกมหลายวัน (นับเองเมื่อออนไลน์) · ล้มบอส (เลือกบอสให้) · อาชีพเสริม 4 อย่าง + ทำอาหาร (ทำเองที่ฟาร์มหิ่งห้อย)</summary>
+    public static bool AppDoes(string kind) => kind is "kill" or "login" or "boss" || IsLife(kind);
+
+    /// <summary>อาชีพเสริมที่แอปทำเองได้ที่ฟาร์มหิ่งห้อย (ทำอาหาร: หาปลา/ปลูกสมุนไพรที่นั่น แล้วทำได้เลยไม่ต้องไปเตา)</summary>
+    public static bool IsLife(string kind) => kind is "wood" or "mine" or "fish" or "farm" or "cook";
+
+    public static string SkillName(string kind) => kind switch
+    {
+        "wood" => "ตัดไม้", "mine" => "ขุดแร่", "fish" => "ตกปลา", "farm" => "ปลูกผัก", "cook" => "ทำอาหาร", _ => kind,
+    };
+
+    /// <summary>อาชีพที่ระบบฝึกอาชีพเสริมฝึกให้ได้ (ตามลำดับที่ฝึก)</summary>
+    public static readonly string[] Trainable = ["farm", "mine", "wood", "fish"];
+
+    public static string Hint(string kind) => kind switch
+    {
+        "kill" => "ฟาร์มตามปกติ เกมนับเอง",
+        "login" => "เข้าเกมวันละครั้ง เกมนับเอง (รอวันถัดไป)",
+        "boss" => "แอปเลือกบอสเลเวลต่ำที่เกิดอยู่ไปล้มให้",
+        "fish" => "แอปไปตกปลาที่บ่อบัวฟาร์มหิ่งห้อยให้ (เหวี่ยง ตวัด ดึงตามจังหวะ)",
+        "farm" => "แอปซื้อเมล็ดแครอทที่ยายกระต่าย แล้วพรวน ปลูก รดน้ำ เก็บเกี่ยวที่แปลงฟาร์มหิ่งห้อยให้",
+        "mine" => "แอปไปขุดแร่ที่ลานหินฟาร์มหิ่งห้อยให้ (สายแร่หมดก็รอเกิดใหม่)",
+        "wood" => "แอปไปตัดต้นไม้ในฟาร์มหิ่งห้อยให้",
+        "cook" => "แอปทำจานที่วัตถุดิบครบให้เลย · ยังไม่ครบก็ตกปลาซิว/เพิร์ชที่บ่อบัว ปลูกผักที่ปลูกได้ ที่เหลือซื้อตลาดกลาง · ติดเลเวล (สมุนไพรฮีลต้องปลูกผัก Lv 10) = ฝึกปลูกผักให้ถึงก่อน",
+        "daily" => "รับและส่งเควสรายวันให้ครบตามจำนวน",
+        "refine" => "ตีบวกอุปกรณ์ให้สำเร็จ (เลือกชิ้นที่เสียได้)",
+        "wboss" => "ไปตีบอสโลก (12:00 · 19:30 · 22:00) หรือบาโฟเมท (16:00 · 21:00) ให้โดนสักครั้ง",
+        "rootboss" => "ล้มบอสในโหมด Dark Roots",
+        "guild" => "เข้ากิลด์แล้วบริจาคเข้าคลังกิลด์",
+        "market" => "วางขายของในตลาดผู้เล่น 1 ชิ้น",
+        "chest" => "เปิดหีบประจำสัปดาห์",
+        _ => "ทำเองในเกม",
+    };
+}
+
+/// <summary>
+/// ทำอาชีพเสริมที่ฟาร์มหิ่งห้อย (แมปปลอดภัย ไม่มีมอน) แบบผู้เล่นกดเอง ไม่ใช้ AUTO อาชีพเสริมของเกม (ต้องใช้ Premium):
+/// เดินไปต้นไม้/สายแร่/ริมบ่อ/แปลงผัก กด B แล้วกดตามจังหวะ · สั่งซ้ำทุกรอบตรวจได้ (ตัวทำงานในเกมเดินต่อเอง)
+/// Skill: wood / mine / fish / farm
+/// </summary>
+public sealed record LifeWorkCmd(string Skill) : GameCommand($"ทำอาชีพเสริม: {SeasonKinds.SkillName(Skill)}");
+/// <summary>หยุดงานอาชีพเสริม (ปล่อยปุ่ม เลิกตก/เลิกตัด หยุดเดิน)</summary>
+public sealed record LifeStopCmd() : GameCommand("หยุดทำอาชีพเสริม");
+
+/// <summary>กดรับรางวัล Season Pass ข้อนี้ (รางวัลฟรี · Premium ด้วยถ้ามี) = ปุ่ม "รับ" ในหน้า Season Pass</summary>
+public sealed record ClaimSeasonCmd(int No, string Words) : GameCommand($"รับรางวัล Season Pass ข้อ {No} ({Words})");
+public sealed record SelectServerCmd(string Server) : GameCommand($"เลือกเซิร์ฟเวอร์ {Server} แล้วกดเข้าเล่น");
+public sealed record SubmitLoginCmd() : GameCommand("กดแท็บเข้าสู่ระบบแล้วกดตกลง");
+public sealed record OpenServerListCmd() : GameCommand("เปิดหน้าเลือกเซิร์ฟเวอร์");
+public sealed record NextCharacterCmd() : GameCommand("กด → เลือกตัวละครถัดไป");
+/// <summary>เซิร์ฟเวอร์รีสตาร์ท/ต่อไม่ได้นาน: รีโหลดหน้าเกม (ตัวละครออฟไลน์อยู่แล้ว)</summary>
+public sealed record ReloadPageCmd() : GameCommand("รีโหลดหน้าเกม (ต่อเซิร์ฟเวอร์ไม่ได้นาน)");
+/// <summary>ปิดเบราว์เซอร์เกมแล้วเปิดใหม่ (เปิดนานจนหน่วยความจำบวม) · สั่งเฉพาะตอนตัวละครยืนในแคมป์</summary>
+public sealed record RestartBrowserCmd() : GameCommand("ปิด-เปิดเบราว์เซอร์เกมใหม่");
+public sealed record EnterGameCmd(string Character) : GameCommand($"กดเข้าเล่นด้วย {Character}");
+public sealed record DismissSummaryCmd() : GameCommand("กด \"เยี่ยม! ไปต่อ\" ปิดหน้าสรุป");
+public sealed record CloseWindowsCmd() : GameCommand("ปิดหน้าต่างที่ค้างบนจอ");
+public sealed record ReturnToCampCmd() : GameCommand("กด \"กลับค่าย\" หลังหมดแรง");
+public sealed record BuySuppliesCmd() : GameCommand("ให้ Premium ไปร้านขายของ+ซื้อยาเดี๋ยวนี้");
+public sealed record DrinkPotionCmd() : GameCommand("กินยาแดง");
+public sealed record RestCmd() : GameCommand("กดพักฟื้นให้ HP ขึ้นก่อนออกฟาร์ม");
+
+/// <summary>ไปแคมป์ เดินหาลุงโกโก้ ขายตามตัวกรอง ซื้อยา ฝากของ (แทน Premium)</summary>
+public sealed record ShopTripCmd(ShopPlan Plan) : GameCommand("กลับแคมป์ ขายของ ซื้อยา ที่ลุงโกโก้");
+
+/// <summary>ตั้ง "ดื่มยาแดงเมื่อ HP ต่ำกว่า" ในหน้าต่าง AUTO ของเกม (0.3 / 0.5 / 0.7)</summary>
+public sealed record SetAutoSpPotionCmd(double SpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาฟ้าเมื่อ SP ต่ำกว่า {SpFraction * 100:0}%");
+public sealed record SelectAllMonstersCmd() : GameCommand("ตั้ง AUTO ให้ตีมอนทุกชนิดในแมป");
+
+/// <summary>ค่าหน้าต่าง AUTO ของเกมที่แอปตั้งให้ (ชื่อตรงกับค่าในเกม NC.Auto.set)</summary>
+public sealed record GameAutoConfig(
+    bool AllMonsters, string Skills, IReadOnlyList<string> SkillOff, string Range, int Radius,
+    bool Share, bool Group, bool Flee, bool Retaliate, bool Quest, bool Rise, bool WarpOut, bool Stand, bool Rest, string Loot, bool Boss = false,
+    bool BossOnly = false);
+
+/// <summary>ตั้งหน้าต่าง AUTO ของเกม ผ่านฟังก์ชันเดียวกับปุ่มในเกม (ไม่เปิดหน้าต่าง ไม่ปิด AUTO)</summary>
+public sealed record ApplyGameAutoCmd(GameAutoConfig Config) : GameCommand("ตั้งค่า AUTO ในเกมตามแอป");
+public sealed record BoostInfo(int Have, int LeftSeconds);
+/// <summary>ใบคูณของร้านเพชร: ใบละ 30 นาที (นับเฉพาะตอนออนไลน์)</summary>
+public static class BoostCards
+{
+    public const int Minutes = 30;
+    public static readonly (string Kind, string ItemId, string Name, string Effect)[] All =
+    [
+        ("exp", "gx_expx", "ใบคูณ EXP", "EXP +50%"),
+        ("job", "gx_jobx", "ใบคูณ Job", "Job EXP +50%"),
+        ("drop", "gx_drop", "ใบคูณ Drop", "ดรอป +25%"),
+    ];
+    public static string NameOf(string kind) => All.FirstOrDefault(b => b.Kind == kind).Name ?? kind;
+}
+public sealed record UseBoostCmd(string Kind, string ItemId) : GameCommand($"ใช้{BoostCards.NameOf(Kind)} 1 ใบ (ใบเดิมหมดเวลาแล้ว)");
+/// <summary>มีคนอื่นในแมปฟาร์ม: วาร์ปกลับฐาน รอให้พ้นการต่อสู้ แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร (แอปพากลับไปฟาร์มต่อเอง)</summary>
+public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSeconds) : GameCommand($"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH ที่ {FarmMap.Name} ไม่มีคน");
+public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
+public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
+
+public sealed class ShopPlan
+{
+    public MapRef Camp { get; init; } = new();
+    /// <summary>รหัสยาในร้าน (red, red_m, red_l, blue_l...) → ซื้อให้ครบกี่ขวด</summary>
+    public Dictionary<string, int> Buy { get; init; } = [];
+    /// <summary>ยาขนาดนี้ให้มีอย่างน้อยกี่ขวด (นับเฉพาะขนาดนี้ เช่นยาแดงใหญ่สำรองไว้ตอนเลือดต่ำ) · ต้ม/ซื้อก่อนส่วน Buy</summary>
+    public Dictionary<string, int> Reserve { get; init; } = [];
+    /// <summary>ต้มยาขนาดเดียวกันให้ครบก่อน (ก่อนขายวัสดุ) แล้วค่อยซื้อส่วนที่ยังขาด</summary>
+    public bool BrewFirst { get; init; }
+    public int GoldReserve { get; init; }
+    public bool SellMaterials { get; init; }
+    public List<string> KeepMaterialIds { get; init; } = [];
+    public bool SellOffClassWeapons { get; init; }
+    public bool SellWrongElementWeapons { get; init; }
+    public string KeepWeaponElement { get; init; } = "fire";
+    public int KeepArmorMinRows { get; init; }
+    public bool KeepLuckTop { get; init; }
+    /// <summary>"ชนิด|ระดับ" ของอุปกรณ์ที่ไม่ขายเลย (เช่น "hat|legend")</summary>
+    public List<string> KeepGearKinds { get; init; } = [];
+    public int RepairBelowPercent { get; init; } = 50;
+    public bool DepositKeptGear { get; init; }
+    /// <summary>ใบชุบให้มีในตัวเท่านี้: เกินขายที่ร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
+    public int KeepReviveLeaves { get; init; }
+}
+
+public sealed record MapCandidate(string Name, string Region, int? LvMin, int? LvMax, int ExpPercent, bool Usable, string? Note);
+
+/// <summary>อ่านจากแผนที่ของเกม: EXP% ของแมปเป้าหมาย + รายการ "แมพที่เหมาะกับเรา"</summary>
+public sealed record MapAdvice(int? TargetExpPercent, IReadOnlyList<MapCandidate> Candidates, IReadOnlyList<MapInfo>? Catalog = null);
+
+/// <summary>แมปฟาร์มหนึ่งแมปในแผนที่ของเกม (ไม่รวมดันเจี้ยน)</summary>
+/// <summary>
+/// แมปหนึ่งแมป · ข้อมูลเพิ่ม (อ่านจากข้อมูลของเกมเอง ไม่ใช่หมุดบนแผนที่): Id รหัสแมป · Dungeon ชั้นดันเจี้ยน/หอคอย
+/// ExpPct "EXP ที่นี่" ตามเลเวลตอนอ่าน · Elements ธาตุมอน · WeakTo ธาตุที่ตีแรง (แพ้ธาตุ) · Resist ธาตุที่ตีเบา
+/// MineLv เลเวลขุดแร่ที่บันไดลงถามระหว่างทาง · Blocked เข้าไม่ได้เพราะอะไร (null = เข้าได้)
+/// </summary>
+public sealed record MapInfo(string Region, string Name, int LvMin, int LvMax)
+{
+    public string? Id { get; init; }
+    public bool Dungeon { get; init; }
+    public string? Parent { get; init; }
+    public int? ExpPct { get; init; }
+    public IReadOnlyList<string>? Elements { get; init; }
+    public IReadOnlyList<string>? WeakTo { get; init; }
+    public IReadOnlyList<string>? Resist { get; init; }
+    public int? MineLv { get; init; }
+    public string? Blocked { get; init; }
+}
+
+/// <summary>Turn AUTO on/off. WarpBack: null = leave the Premium "warp to saved spot" switch alone.</summary>
+public sealed record SetAutoCmd(bool On, bool? WarpBack = null) : GameCommand(On ? "เปิด AUTO" : "ปิด AUTO");
+
+/// <summary>Open the world map, pick the map and warp (or walk). Refuses maps outside the level window.</summary>
+/// <param name="RequireWarp">ต้องวาร์ปได้เท่านั้น (แมปสำรอง): ยังไม่เคยไป = ไม่เดินไป ให้ข้ามไปแมปอื่น</param>
+public sealed record TravelCmd(MapRef Map, bool AllowWarp, int? MinLevel, int? MaxLevel, bool RequireWarp = false)
+    : GameCommand($"เดินทางไป {Map.Name}");
+
+/// <summary>ติดเลเวลอาชีพเสริม: ต้องฝึก Skill ให้ถึง Lv ก่อน (Why = เอาไปทำอะไร)</summary>
+public sealed record LifeNeed(string Skill, int Lv, string Why);
+
+public sealed record CommandResult(bool Ok, string? Detail = null)
+{
+    /// <summary>วาร์ปแล้วเกมพาไปลงโซนนี้ (ไม่ตรงชื่อแมปที่เลือก เช่นขอบแมป): ถือว่าถึงแมปนั้นแล้ว</summary>
+    public string? LandedMap { get; init; }
+    /// <summary>แมปที่ยังไม่เคยไป: วาร์ปไปจุดใกล้สุดแล้วกำลังเดินต่อด้วยระบบนำทางของเกม (ใช้เวลาหลายนาที)</summary>
+    public bool Walking { get; init; }
+    /// <summary>ตามตีบอส: เห็นบอสในแมปนี้</summary>
+    public bool BossSeen { get; init; }
+    /// <summary>ตามตีบอส: เลือดบอสที่เห็น (%)</summary>
+    public int? BossHpPercent { get; init; }
+    /// <summary>ตามตีบอส: เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่งในแชนแนลนี้</summary>
+    public bool BossDown { get; init; }
+    /// <summary>ตามตีบอสย่าน: เกมประกาศ "มีข่าวว่า/มีคนเห็น บอส แถว..." ว่าบอสอยู่แมปนี้ (id แมป)</summary>
+    public string? BossHintMap { get; init; }
+    /// <summary>ตามตีบอส: ยืนถึงจุดเกิดบอส (หรือจุดดูกลางแมป) แล้ว แต่ไม่เห็นบอส</summary>
+    public bool BossAtSpot { get; init; }
+    /// <summary>งานอาชีพเสริม: สถานะตัวทำงานในเกม (walk / work / fish / wait / buy / need-camp / error / dead)</summary>
+    public string? LifeState { get; init; }
+    /// <summary>งานอาชีพเสริม: เลเวลอาชีพตอนนี้ (wood / mine / fish / farm / cook)</summary>
+    public IReadOnlyDictionary<string, int>? LifeLevels { get; init; }
+    /// <summary>งานอาชีพเสริม: ทำต่อไม่ได้เพราะเลเวลอาชีพไม่ถึง (เช่น ทำอาหารต้องปลูกสมุนไพรฮีล = ปลูกผัก Lv 10)</summary>
+    public LifeNeed? LifeNeed { get; init; }
+    public static CommandResult Success(string? detail = null) => new(true, detail);
+    public static CommandResult Fail(string detail) => new(false, detail);
+}
+
+/// <summary>Error the engine must treat as "map not acceptable" (try next backup map).</summary>
+public static class FailCodes
+{
+    public const string LevelOutOfRange = "level-out-of-range";
+    public const string MapNotFound = "map-not-found";
+    /// <summary>แมปยังไม่เคยไป ไม่มีปุ่มวาร์ป</summary>
+    public const string NoWarp = "no-warp";
+}
+
+public interface IGame
+{
+    Task<Observation> ObserveAsync(CancellationToken ct);
+    Task<CommandResult> ExecuteAsync(GameCommand command, CancellationToken ct);
+    /// <summary>เปิดแผนที่ อ่าน EXP% ของ target และแมปที่เกมแนะนำ แล้วปิด · null = อ่านไม่ได้</summary>
+    Task<MapAdvice?> ReadMapAdviceAsync(MapRef target, CancellationToken ct);
+    /// <summary>ตารางบอสจากเมนู "แข่งล่าบอส" ของเกม · null = อ่านไม่ได้</summary>
+    Task<IReadOnlyList<BossInfo>?> ReadBossesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BossInfo>?>(null);
+    /// <summary>ค่าพลังบอสจากวิกิของเกม · At = วันที่วิกิอัปเดตข้อมูล · อ่านอย่างเดียว</summary>
+    Task<(DateTimeOffset? At, IReadOnlyList<BossWiki> Bosses)?> ReadBossWikiAsync(CancellationToken ct) => Task.FromResult<(DateTimeOffset?, IReadOnlyList<BossWiki>)?>(null);
+    /// <summary>ทุกแมปที่มีมอน (รวมดันเจี้ยน/หอคอย) พร้อม EXP% แพ้ธาตุ และเงื่อนไขเข้า · อ่านอย่างเดียว</summary>
+    Task<IReadOnlyList<MapInfo>?> ReadMapBookAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapInfo>?>(null);
+    /// <summary>มอนทุกชนิดในทุกแมป พร้อมของดรอป (อ่านอย่างเดียว)</summary>
+    Task<IReadOnlyList<MonEntry>?> ReadMonBookAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MonEntry>?>(null);
+    /// <summary>Season Pass ของเกม: ทุกข้อพร้อมความคืบหน้า (อ่านอย่างเดียว) · null = อ่านไม่ได้/ไม่มีซีซัน</summary>
+    Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult<SeasonInfo?>(null);
+}
+
+public interface IClock
+{
+    DateTimeOffset UtcNow { get; }
+    Task Delay(TimeSpan delay, CancellationToken ct);
+}
+
+public sealed class SystemClock : IClock
+{
+    public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+    public Task Delay(TimeSpan delay, CancellationToken ct) => Task.Delay(delay, ct);
+}
+
+/// <summary>Virtual clock for simulations: Delay advances time instantly.</summary>
+public sealed class ManualClock(DateTimeOffset start) : IClock
+{
+    public DateTimeOffset UtcNow { get; private set; } = start;
+    public void Advance(TimeSpan t) => UtcNow += t;
+
+    public Task Delay(TimeSpan delay, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        UtcNow += delay;
+        return Task.CompletedTask;
+    }
+}

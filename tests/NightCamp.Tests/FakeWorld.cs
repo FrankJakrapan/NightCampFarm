@@ -1,0 +1,379 @@
+using NightCamp.Core;
+
+namespace NightCamp.Tests;
+
+/// <summary>
+/// Simulated Night Camp: screens, maps, AUTO, progress, and scripted incidents on a virtual clock.
+/// Records every command the engine sends.
+/// </summary>
+public sealed class FakeWorld : IGame
+{
+    readonly ManualClock _clock;
+    readonly List<(DateTimeOffset at, Action act)> _events = [];
+    DateTimeOffset _lastSim;
+    DateTimeOffset? _arriveAt;
+    string? _arriveMap;
+    int _travelFailuresLeft;
+
+    public static readonly string[] Characters = ["JuuJuu", "JuudJuu", "Rush Bullet"];
+    public const string Main = "ห้องสูบน้ำเหมืองท่วม";
+    public const string Backup1 = "เหมืองลึกผลึกส้ม";
+    public const string Backup2 = "โถงหินจีโอด";
+    public const string Camp = "ลานกองไฟ";
+
+    public Dictionary<string, (int lo, int hi)> MapLevels { get; } = new()
+    {
+        [Main] = (62, 72), [Backup1] = (62, 72), [Backup2] = (62, 72), ["ย่านโกดังริมน้ำ"] = (74, 86),
+    };
+
+    public GameScreen Screen { get; set; } = GameScreen.InGame;
+    public string Map { get; set; } = Main;
+    public bool AutoOn { get; set; } = true;
+    public int Selected { get; set; } = 2;
+    public int Hp { get; set; } = 981;
+    public double Exp { get; set; } = 10;
+    public long Gold { get; set; } = 390_000;
+    public int Weight { get; set; } = 1500;
+    public bool AlwaysFailTravel { get; set; }
+    public List<(DateTimeOffset at, GameCommand cmd)> Commands { get; } = [];
+    public List<string> FarmMaps { get; } = [Main, Backup1, Backup2];
+
+    public FakeWorld(ManualClock clock)
+    {
+        _clock = clock;
+        _lastSim = clock.UtcNow;
+    }
+
+    public void At(TimeSpan offsetFromStart, Action a, DateTimeOffset start) => _events.Add((start + offsetFromStart, a));
+    public void AtTime(DateTimeOffset at, Action a) => _events.Add((at, a));
+    public void FailNextTravels(int n) => _travelFailuresLeft = n;
+
+    // ---- scripted incidents ----
+    public void SellTrip(DateTimeOffset at, TimeSpan duration)
+    {
+        string? back = null;
+        AtTime(at, () => { back = Map; Map = Camp; });
+        AtTime(at + duration, () => { if (Map == Camp && AutoOn) Map = back!; });
+    }
+
+    /// <summary>เหมือนเกมจริง: เริ่มเดินทางแล้ว AUTO ปิด เกมเด้งหน้าสรุปคืนขึ้นมา · ตัวละครยังเดินต่อ</summary>
+    public bool SummaryOnWalk { get; set; }
+
+    /// <summary>Boss kills the character; Premium gives up: camp + summary window, AUTO off.</summary>
+    public void StopAtCamp(DateTimeOffset at) => AtTime(at, () =>
+    {
+        Map = Camp;
+        AutoOn = false;
+        Screen = GameScreen.Summary;
+    });
+
+    public void Disconnect(DateTimeOffset at, TimeSpan downFor, int selectedOnReturn = 2, bool toLogin = false)
+    {
+        AtTime(at, () =>
+        {
+            Screen = toLogin ? GameScreen.Login : GameScreen.CharacterSelect;
+            Selected = selectedOnReturn;
+            _offlineUntil = at + downFor;
+        });
+    }
+
+    DateTimeOffset _offlineUntil;
+
+    public void UnknownScreen(DateTimeOffset at, TimeSpan duration)
+    {
+        GameScreen prev = GameScreen.InGame;
+        AtTime(at, () => { prev = Screen; Screen = GameScreen.Unknown; });
+        AtTime(at + duration, () => Screen = prev);
+    }
+
+    public void DieAndRespawnAtCamp(DateTimeOffset at) => AtTime(at, () =>
+    {
+        Hp = 0; AutoOn = false; Screen = GameScreen.Dead;
+    });
+
+    /// <summary>HP หลังกดกลับค่ายจากหน้าตาย (เกมจริงได้ ~10%)</summary>
+    public int RespawnHp { get; set; } = 100;
+    /// <summary>ถ้า false ปุ่มพักฟื้นไม่เพิ่ม HP</summary>
+    public bool RestHeals { get; set; } = true;
+    bool _resting;
+    /// <summary>แมปที่ไปถึงแล้วตายทันที (เหมือนเกมจริงที่ตายระหว่างไปแมปหลัก)</summary>
+    public HashSet<string> DeadlyMaps { get; } = new();
+    public int Deaths { get; private set; }
+    public int RedPotions { get; set; } = 150;
+    public bool ShopWorks { get; set; } = true;
+    /// <summary>แมประหว่างทางที่โดนรุมตีถ้า AUTO ปิด</summary>
+    public string? AmbushMap { get; set; }
+    /// <summary>HP ที่เสียต่อนาทีแม้ AUTO เปิดสู้กลับ (เกมจริงยังลดอยู่)</summary>
+    public int AmbushDrainAutoOn { get; set; }
+    public void AmbushOnTheWay(string map, DateTimeOffset at) => AtTime(at, () => { AmbushMap = map; _arriveDetour = map; });
+    string? _arriveDetour;
+    public int RestPresses { get; private set; }
+
+    // ---- free AUTO (no Premium) ----
+    public int? Vit { get; set; }
+    /// <summary>ยาแดงใหญ่ในจำนวน RedPotions (null = ไม่บอกแยกขนาด)</summary>
+    public int? RedLarge { get; set; }
+    public MapAdvice? Advice { get; set; }
+    public int AdviceReads { get; private set; }
+    public double? AutoHp { get; private set; }
+    public List<ShopPlan> ShopTrips { get; } = [];
+    public int WeightMax { get; set; } = 3650;
+    /// <summary>น้ำหนักหลังขายของที่ร้าน (ของที่ขายไม่ได้/ยาที่ถือ)</summary>
+    public int WeightAfterShop { get; set; } = 400;
+    /// <summary>ผู้เล่นคนอื่นในแมปเดียวกัน CH เดียวกัน</summary>
+    public int OthersOnMap { get; set; }
+    public bool InParty { get; set; }
+    public int Channel { get; set; } = 3;
+    public int ChannelHops { get; set; }
+    /// <summary>ใบคูณ: มีกี่ใบ / ใบที่ใช้อยู่หมดเมื่อไหร่ (null = ไม่มีระบบ)</summary>
+    public Dictionary<string, int>? BoostHave { get; set; }
+    public Dictionary<string, DateTimeOffset> BoostUntil { get; } = [];
+    /// <summary>เซิร์ฟเวอร์ตอบช้า: ใช้แล้วยังไม่ขึ้นเวลา</summary>
+    public bool BoostServerSlow { get; set; }
+    /// <summary>กด Z แล้ว AUTO ไม่เปิด (บั๊ก/ของหนัก)</summary>
+    public bool AutoBlocked { get; set; }
+    /// <summary>แมปที่ยังไม่เคยไป: วาร์ปตรงไม่ได้ ต้องเดินผ่าน RouteMap</summary>
+    public HashSet<string> Unvisited { get; } = [];
+    public const string RouteMap = "ทางเดินผ่าน";
+    public int Walks { get; set; }
+    /// <summary>ตารางบอสที่เกมตอบ · บอสยืนอยู่ในแมปบอสไหม (ตามตีบอส)</summary>
+    public List<BossInfo> Bosses { get; } = [];
+    public bool BossVisible { get; set; } = true;
+    /// <summary>ไม่เห็นบอส: AUTO พาออกห่างจุดเกิดแล้วแอปพาเดินกลับ (สลับ ถึงจุด/เดิน ทุกรอบ)</summary>
+    public bool BossSpotWander { get; set; }
+    /// <summary>บอสถูกล้มแล้ว · บอส "ย่าน" อยู่แมปไหน (null = แมปของบอส)</summary>
+    public bool BossKilled { get; set; }
+    /// <summary>เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว (event bossRace "down")</summary>
+    public bool BossDownHere { get; set; }
+    public string? BossOnMap { get; set; }
+    /// <summary>เลือดบอสที่เห็นตอนตี (%)</summary>
+    public int? BossHp { get; set; }
+    public SeasonInfo? Season { get; set; }
+    public List<int> SeasonClaims { get; } = [];
+    /// <summary>ฟาร์มหิ่งห้อย (แมปปลอดภัย) · อาชีพเสริมที่ตัวทำงานในเกมทำอยู่ · สั่งหยุดกี่ครั้ง</summary>
+    public const string LifeFarm = "homefarm";
+    public string? LifeJob { get; private set; }
+    public int LifeStops { get; private set; }
+    /// <summary>เลเวลอาชีพเสริม: ทำงานที่ฟาร์มครบ 3 ครั้ง = ขึ้น 1 เลเวล</summary>
+    public Dictionary<string, int> LifeLv { get; } = new() { ["farm"] = 2, ["mine"] = 1, ["wood"] = 1, ["fish"] = 1, ["cook"] = 1 };
+    readonly Dictionary<string, int> _lifeWorks = [];
+    /// <summary>ทำอาหารติดเลเวล: ต้องมีอาชีพนี้ถึงเลเวลนี้ก่อน (ไม่ถึง = ข้อทำอาหารไม่ขยับ)</summary>
+    public LifeNeed? CookNeed { get; set; }
+    public int BossHunts { get; set; }
+    /// <summary>หน้าเกมโหลดเมื่อไร (null = อ่านไม่ได้) · ปิด-เปิดเบราว์เซอร์ = นับใหม่</summary>
+    public DateTimeOffset? PageLoadedAt { get; set; }
+    public int BrowserRestarts { get; set; }
+    public List<string> BoostsUsed { get; } = [];
+
+    void Simulate()
+    {
+        var now = _clock.UtcNow;
+        foreach (var e in _events.Where(e => e.at <= now).OrderBy(e => e.at).ToList())
+        {
+            _events.Remove(e);
+            e.act();
+        }
+        if (_arriveAt is { } t && now >= t)
+        {
+            if (Map != _arriveMap) AutoOn = false; // changing map stops AUTO (as in the game)
+            Map = _arriveMap!;
+            _arriveAt = null;
+            if (DeadlyMaps.Contains(Map)) { Deaths++; Hp = 0; AutoOn = false; Screen = GameScreen.Dead; }
+        }
+        var minutes = (now - _lastSim).TotalMinutes;
+        _lastSim = now;
+        if (Screen == GameScreen.InGame && Map == AmbushMap && minutes > 0)
+        {
+            Hp = Math.Max(0, Hp - (int)((AutoOn ? AmbushDrainAutoOn : 3000) * minutes));
+            if (Hp == 0) { Deaths++; AutoOn = false; Screen = GameScreen.Dead; }
+        }
+        if (_resting && RestHeals && Screen == GameScreen.InGame && minutes > 0)
+            Hp = Math.Min(981, Hp + (int)(300 * minutes));
+        if (Screen == GameScreen.InGame && AutoOn && Hp > 0 && FarmMaps.Contains(Map) && minutes > 0)
+        {
+            Exp += 0.05 * minutes;
+            Gold += (long)(40 * minutes);
+        }
+        if (Screen == GameScreen.InGame && AutoOn && Map == Camp && minutes > 0)
+            Weight = Math.Max(0, Weight - 5);
+    }
+
+    public Task<Observation> ObserveAsync(CancellationToken ct)
+    {
+        Simulate();
+        var o = Screen switch
+        {
+            GameScreen.InGame or GameScreen.Summary => new Observation
+            {
+                Screen = Screen,
+                MapName = Map,
+                MapId = Map,
+                CharName = Characters[Selected],
+                Level = 70,
+                Hp = Hp,
+                HpMax = 981,
+                ExpPercent = Math.Round(Exp, 2),
+                Gold = Gold,
+                Weight = Weight,
+                WeightMax = WeightMax,
+                OthersOnMap = OthersOnMap,
+                PageUpSeconds = PageLoadedAt is { } pl ? (long)(_clock.UtcNow - pl).TotalSeconds : null,
+                InParty = InParty,
+                Channel = Channel.ToString(),
+                Boosts = BoostHave?.ToDictionary(kv => kv.Key, kv => new BoostInfo(kv.Value,
+                    BoostUntil.TryGetValue(kv.Key, out var u) && u > _clock.UtcNow ? (int)Math.Ceiling((u - _clock.UtcNow).TotalSeconds) : 0)),
+                Vit = Vit,
+                AutoOn = AutoOn,
+                RedPotions = RedPotions,
+                RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
+            },
+            GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981 },
+            GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected] },
+            _ => new Observation { Screen = Screen },
+        };
+        return Task.FromResult(o);
+    }
+
+    public Task<CommandResult> ExecuteAsync(GameCommand command, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Commands.Add((_clock.UtcNow, command));
+        var now = _clock.UtcNow;
+        bool online = now >= _offlineUntil;
+        CommandResult r = command switch
+        {
+            SelectServerCmd when Screen == GameScreen.ServerSelect => Do(() => Screen = GameScreen.Login),
+            SubmitLoginCmd when Screen == GameScreen.Login && online => Do(() => Screen = GameScreen.CharacterSelect),
+            NextCharacterCmd when Screen == GameScreen.CharacterSelect => Do(() => Selected = (Selected + 1) % Characters.Length),
+            EnterGameCmd c when Screen == GameScreen.CharacterSelect =>
+                Characters[Selected] != c.Character ? CommandResult.Fail("wrong character")
+                : !online ? CommandResult.Success("server not ready")
+                : Do(() => Screen = GameScreen.InGame),
+            DismissSummaryCmd when Screen == GameScreen.Summary => Do(() => Screen = GameScreen.InGame),
+            SetAutoCmd { On: true } when Screen == GameScreen.InGame && AutoBlocked => CommandResult.Fail("กด Z แล้ว AUTO ไม่เปิด"),
+            SetAutoCmd c when Screen == GameScreen.InGame => Do(() => { AutoOn = c.On; if (c.On) _resting = false; }),
+            TravelCmd c when Screen == GameScreen.InGame => Travel(c),
+            HuntBossCmd when Screen == GameScreen.InGame && BossDownHere && (BossKilled || !BossVisible) => CommandResult.Success("เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว") with { BossDown = true },
+            HuntBossCmd c when Screen == GameScreen.InGame && Bosses.FirstOrDefault(b => b.BossId == c.BossId) is { } hb =>
+                BossHuntResult(hb),
+            ClaimSeasonCmd c when Season?.Steps.FirstOrDefault(s => s.No == c.No) is { Claimable: true } cs => Do(() =>
+            {
+                SeasonClaims.Add(c.No);
+                Season = Season! with { Steps = Season.Steps.Select(s => s.No == c.No ? s with { Claimable = false } : s).ToList() };
+            }),
+            LifeWorkCmd c when Screen == GameScreen.InGame => LifeWork(c),
+            LifeStopCmd => Do(() => { if (LifeJob != null) LifeStops++; LifeJob = null; }),
+            CloseWindowsCmd => CommandResult.Success(),
+            // ปิด-เปิดเบราว์เซอร์: ตัวละครยังอยู่ที่เดิม หน้าเกมกลับมาที่หน้าเลือกตัว
+            RestartBrowserCmd => Do(() => { BrowserRestarts++; PageLoadedAt = now; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
+            ReturnToCampCmd when Screen == GameScreen.Dead => Do(() => { Screen = GameScreen.InGame; Map = Camp; Hp = RespawnHp; }),
+            BuySuppliesCmd when Screen == GameScreen.InGame && ShopWorks => Do(() => { RedPotions = 150; Map = Camp; Weight = 0; }),
+            DrinkPotionCmd when Screen == GameScreen.InGame && RedPotions > 0 => Do(() => { RedPotions--; Hp = Math.Min(981, Hp + 400); }),
+            RestCmd when Screen == GameScreen.InGame => Do(() => { _resting = true; RestPresses++; }),
+            WarpToCampCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }),
+            SetAutoPotionCmd c when Screen == GameScreen.InGame => Do(() => AutoHp = c.HpFraction),
+            UseBoostCmd c when Screen == GameScreen.InGame && BoostHave != null => Do(() =>
+            {
+                BoostsUsed.Add(c.Kind);
+                BoostHave[c.Kind]--;
+                if (!BoostServerSlow) BoostUntil[c.Kind] = _clock.UtcNow + TimeSpan.FromMinutes(30);
+            }),
+            ChangeChannelCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; Channel++; ChannelHops++; OthersOnMap = 0; }),
+            ShopTripCmd c when Screen == GameScreen.InGame && ShopWorks => Do(() =>
+            {
+                ShopTrips.Add(c.Plan);
+                Map = Camp; AutoOn = false; _resting = false; Weight = WeightAfterShop;
+                RedPotions = c.Plan.Buy.Where(kv => kv.Key.StartsWith("red")).Sum(kv => kv.Value);
+                if (RedLarge != null) RedLarge = c.Plan.Reserve.GetValueOrDefault("red_l");
+            }),
+            _ => CommandResult.Success("ไม่มีผล"),
+        };
+        return Task.FromResult(r);
+    }
+
+    public Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult(Season);
+
+    public Task<IReadOnlyList<BossInfo>?> ReadBossesAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<BossInfo>?>(Bosses.Count > 0 ? Bosses.ToList() : null);
+
+    public Task<MapAdvice?> ReadMapAdviceAsync(MapRef target, CancellationToken ct)
+    {
+        AdviceReads++;
+        Commands.Add((_clock.UtcNow, new CloseWindowsCmd())); // opening the map counts as input
+        return Task.FromResult(Advice);
+    }
+
+    CommandResult Travel(TravelCmd c)
+    {
+        if (AlwaysFailTravel || _travelFailuresLeft > 0)
+        {
+            _travelFailuresLeft = Math.Max(0, _travelFailuresLeft - 1);
+            return CommandResult.Fail("ไม่เห็นปุ่มวาร์ป/นำทาง");
+        }
+        if (!MapLevels.TryGetValue(c.Map.Name, out var lv)) return CommandResult.Fail(FailCodes.MapNotFound);
+        if (c.MinLevel is { } min && c.MaxLevel is { } max && (lv.lo < min || lv.hi > max))
+            return CommandResult.Fail(FailCodes.LevelOutOfRange);
+        _resting = false;
+        if (Unvisited.Remove(c.Map.Name))
+        {
+            // วาร์ปไปจุดใกล้สุดแล้วเดินต่อ: ระหว่างเดินอยู่แมปทางผ่าน AUTO ปิด
+            Walks++;
+            Map = RouteMap; AutoOn = false;
+            if (SummaryOnWalk) Screen = GameScreen.Summary;
+            _arriveAt = _clock.UtcNow + TimeSpan.FromSeconds(150);
+            _arriveMap = c.Map.Name;
+            return CommandResult.Success("เดิน") with { Walking = true };
+        }
+        if (_arriveDetour != null && c.Map.Name == Main)
+        {
+            // Warp lands on the route map first; the walk takes a while.
+            Map = _arriveDetour;
+            _arriveAt = _clock.UtcNow + TimeSpan.FromSeconds(60);
+            _arriveMap = c.Map.Name;
+            return CommandResult.Success();
+        }
+        _arriveAt = _clock.UtcNow + TimeSpan.FromSeconds(20);
+        _arriveMap = c.Map.Name;
+        return CommandResult.Success();
+    }
+
+    /// <summary>ตัวทำอาชีพเสริม: อยู่แคมป์ = เดินไปฟาร์มหิ่งห้อย (30 วิ) · อยู่ฟาร์ม = ทำ 1 ชิ้นต่อคำสั่ง · ที่อื่น = ให้กลับแคมป์ก่อน</summary>
+    CommandResult LifeWork(LifeWorkCmd c)
+    {
+        if (Map == Camp)
+        {
+            AutoOn = false;
+            LifeJob = c.Skill;
+            if (_arriveAt == null || _arriveMap != LifeFarm) { _arriveAt = _clock.UtcNow + TimeSpan.FromSeconds(30); _arriveMap = LifeFarm; }
+            return CommandResult.Success("เดินไปฟาร์มหิ่งห้อย") with { LifeState = "walk" };
+        }
+        if (Map != LifeFarm) return CommandResult.Success("กลับแคมป์ก่อน") with { LifeState = "need-camp" };
+        LifeJob = c.Skill;
+        AutoOn = false;
+        _lifeWorks[c.Skill] = _lifeWorks.GetValueOrDefault(c.Skill) + 1;
+        if (_lifeWorks[c.Skill] % 3 == 0) LifeLv[c.Skill] = LifeLv.GetValueOrDefault(c.Skill, 1) + 1;
+        var need = c.Skill == "cook" && CookNeed is { } n && LifeLv.GetValueOrDefault(n.Skill) < n.Lv ? n : null;
+        if (need == null && Season?.Current is { } st && st.Kind == c.Skill)
+        {
+            var have = st.Have + 1;
+            Season = Season with { Steps = Season.Steps.Select(s => s.No == st.No ? s with { Have = have, Done = have >= s.Need, Claimable = have >= s.Need } : s).ToList() };
+        }
+        return CommandResult.Success(need == null ? "ทำอยู่" : "รอผักโต") with { LifeState = need == null ? "work" : "wait", LifeLevels = new Dictionary<string, int>(LifeLv), LifeNeed = need };
+    }
+
+    int _bossCalls;
+    CommandResult BossHuntResult(BossInfo hb)
+    {
+        AutoOn = true;
+        BossHunts++;
+        bool seen = BossVisible && !BossKilled && Map == (BossOnMap ?? hb.MapName);
+        bool walk = !seen && BossSpotWander && _bossCalls++ % 2 == 1;
+        return CommandResult.Success() with { BossSeen = seen, BossHpPercent = BossHp, Walking = walk, BossAtSpot = !seen && !walk };
+    }
+
+    static CommandResult Do(Action a)
+    {
+        a();
+        return CommandResult.Success();
+    }
+}

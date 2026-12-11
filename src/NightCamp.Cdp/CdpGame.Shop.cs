@@ -1,0 +1,693 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using NightCamp.Core;
+
+namespace NightCamp.Cdp;
+
+/// <summary>
+/// Free-AUTO helpers: walk to ลุงโกโก้ and trade, set the AUTO potion threshold, read map EXP% advice.
+/// Item rules are decided from the game's own item table (NC.ITEMS) and the job's weapon types.
+/// </summary>
+public sealed partial class CdpGame
+{
+    // ---------- AUTO potion threshold ----------
+
+    async Task<CommandResult> SetAutoPotion(SetAutoPotionCmd c, CancellationToken ct)
+    {
+        await CloseWindows(ct);
+        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
+        await Pause(ct);
+        var v = c.HpFraction.ToString("0.#", CultureInfo.InvariantCulture); // ตรงกับ data-hp ของเกม: 0 / 0.3 / 0.5 / 0.7
+        var sel = $"#sq .win[data-sq=auto] span[data-af][data-hp=\"{v}\"]";
+        bool ok = await ClickSelector(sel, ct);
+        await Pause(ct);
+        ok = ok && await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})?.classList.contains('on')", ct);
+        await CloseWindows(ct);
+        return ok ? CommandResult.Success() : CommandResult.Fail($"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO");
+    }
+
+    async Task<CommandResult> SetAutoSp(SetAutoSpPotionCmd c, CancellationToken ct)
+    {
+        await CloseWindows(ct);
+        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
+        await Pause(ct);
+        var v = c.SpFraction.ToString("0.#", CultureInfo.InvariantCulture); // 0 = ปิด / 0.2 / 0.4
+        var sel = $"#sq .win[data-sq=auto] span[data-af][data-sp=\"{v}\"]";
+        bool ok = await ClickSelector(sel, ct);
+        await Pause(ct);
+        ok = ok && await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})?.classList.contains('on')", ct);
+        await CloseWindows(ct);
+        return ok ? CommandResult.Success() : CommandResult.Fail(c.SpFraction > 0 ? $"ไม่เห็นตัวเลือก SP {c.SpFraction * 100:0}% ในหน้าต่าง AUTO" : "ไม่เห็นตัวเลือกปิดยาฟ้าในหน้าต่าง AUTO");
+    }
+
+    // ---------- หน้าต่าง AUTO ทั้งหน้า ----------
+
+    /// <summary>
+    /// ตั้งค่า AUTO ด้วยฟังก์ชันเดียวกับปุ่มในหน้าต่าง AUTO ของเกม (NC.Auto.press / setRange) กดเฉพาะค่าที่ไม่ตรง
+    /// เกมบันทึกเอง · ไม่เปิดหน้าต่าง ไม่แตะปุ่มเปิด/ปิด AUTO · คืนรายการที่เปลี่ยน (ว่าง = ตรงอยู่แล้ว)
+    /// </summary>
+    async Task<CommandResult> ApplyGameAuto(GameAutoConfig c, CancellationToken ct)
+    {
+        var want = JsonSerializer.Serialize(c);
+        var js = "((w) => { const A = window.NC && NC.Auto, S = A && A.set, g = NC.game; if (!A || !S || !A.press || !g || !g.player) return '!ไม่เจอระบบ AUTO ของเกม';" +
+            "const ch = []; const p = (d, name) => { A.press(g, Object.assign({ af: '' }, d)); ch.push(name); };" +
+            // ล่าบอส: จำรายการมอนที่ไม่ตีไว้ แล้วใส่มอนปกติทุกชนิด (บอสไม่อยู่ในรายการนี้ ใช้สวิตช์ตีบอสแทน) · จบล่าบอส: คืนรายการเดิม
+            "const SK = 'ncapp.offBeforeBoss'; let kept = null; try { kept = JSON.parse(localStorage.getItem(SK) || 'null'); } catch (e) {}" +
+            "if (w.BossOnly) { if (!Array.isArray(kept)) { kept = S.off.slice(); try { localStorage.setItem(SK, JSON.stringify(kept)); } catch (e) {} }" +
+            "  const B = NC.BOSSES || {}, all = Object.keys(NC.MONSTERS || {}).filter(t => !B[t]); if (all.some(t => !S.off.includes(t))) { S.off = [...new Set([...S.off, ...all])]; ch.push('ตีเฉพาะบอส'); } }" +
+            "else if (Array.isArray(kept)) { S.off = kept; try { localStorage.removeItem(SK); } catch (e) {} ch.push('คืนรายการมอนหลังล่าบอส'); }" +
+            "const tog = (cur, v, d, name) => { if (!!cur !== !!v) p(d, name + (v ? ' เปิด' : ' ปิด')); };" +
+            "tog(S.share, w.Share, { share: '1' }, 'ไม่แย่งมอนคนอื่น'); tog(S.group, w.Group, { group: '1' }, 'เกาะกลุ่มตี');" +
+            "tog(S.flee, w.Flee, { flee: '1' }, 'ถอยเมื่อเลือดน้อย'); tog(S.retaliate !== false, w.Retaliate, { back: '1' }, 'ตีสวนมอนที่รุม');" +
+            "tog(S.questIn, w.Quest, { quest: '1' }, 'ส่งเควสเมื่อครบ'); tog(S.rise !== false, w.Rise, { rise: '1' }, 'ล้มแล้วใช้ใบเกิดที่เดิม');" +
+            "tog(!!S.warpOut, w.WarpOut, { warpout: '1' }, 'HP ต่ำใช้ใบวาปกลับค่าย'); tog(!!S.stand, w.Stand, { stand: '1' }, 'ยืนตีอยู่กับที่');" +
+            "tog(!!S.rest, w.Rest, { rest: '1' }, 'นั่งพักเมื่อยาหมด'); tog(!!S.boss, w.Boss, { boss: '1' }, 'ตีบอสด้วย');" +
+            "const loot = !S.loot ? 'off' : S.lootWhen === 'near' ? 'near' : 'fight'; if (loot !== w.Loot) p({ lootw: w.Loot }, 'เก็บของ');" +
+            "const mode = !S.skills ? 'basic' : S.skillOnly ? 'only' : 'all'; if (mode !== w.Skills) p({ skills: w.Skills }, 'โหมดสกิล');" +
+            "const ks = A.barKeys ? A.barKeys(g.player) : ['q','e','r','f']; for (const k of ks) { const on = S.slots[k] !== false, v = !w.SkillOff.includes(k); if (on !== v) p({ slot: k }, 'สกิล ' + k.toUpperCase() + (v ? ' เปิด' : ' ปิด')); }" +
+            "if (S.range !== w.Range || (w.Range === 'near' && S.radius !== w.Radius)) { A.setRange(g, w.Range, w.Range === 'near' ? w.Radius : S.radius); ch.push('ระยะล่า'); }" +
+            "if (ch.length && A.saveSet) A.saveSet();" +
+            "if (w.AllMonsters && !w.BossOnly && (g.enemies || []).length) { const n = S.off.length; A.press(g, { af: '', all: 'on' });" +
+            // (ปุ่ม "เลือกทั้งหมด" ของเกมนับเฉพาะชนิดที่เกมจำได้ว่าเคยเห็นในแมปนี้: ชนิดที่อยู่ในแมปแต่ยังค้างในรายการไม่ตี กดเปิดทีละชนิด)
+            "for (const t of new Set(g.enemies.filter(e => e && e.type && !e.dummy && S.off.includes(e.type)).map(e => e.type))) A.press(g, { af: '', mon: t });" +
+            "if (S.off.length !== n) ch.push('มอนทั้งหมด'); }" +
+            "return ch.join(', '); })(" + want + ")";
+        var r = await EvalAsync<string>(js, ct) ?? "";
+        return r.StartsWith('!') ? CommandResult.Fail(r[1..]) : CommandResult.Success(r);
+    }
+
+    // ---------- shop trip ----------
+
+    async Task<string?> Zone(CancellationToken ct) =>
+        await EvalAsync<string>("(() => { const e = document.querySelector('#sq [data-f=zone]'); return e ? e.textContent.trim() : ''; })()", ct);
+
+    async Task<CommandResult> ShopTrip(ShopPlan plan, CancellationToken ct)
+    {
+        await StopQuestAuto(ct);
+        await CloseWindows(ct);
+        if (!_s.CampNames.Contains(await Zone(ct) ?? ""))
+        {
+            // Warp (works with AUTO on, from anywhere); walking would need AUTO off on a farm map.
+            var t = await Travel(new TravelCmd(plan.Camp, true, null, null), ct, warpOnly: true);
+            if (!t.Ok) return CommandResult.Fail("กลับแคมป์ไม่ได้: " + t.Detail);
+            bool arrived = false;
+            for (int i = 0; i < 60 && !arrived; i++)
+            {
+                await Task.Delay(1000, ct);
+                arrived = _s.CampNames.Contains(await Zone(ct) ?? "")
+                          && await EvalAsync<bool>("!!window.__nc?.game?.world?.shop", ct);
+            }
+            if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ");
+            await Task.Delay(1500, ct);
+        }
+        if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
+        // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
+        var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
+        if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)");
+
+        long gold0 = await SettledGold(ct);
+        var (gear, mats, unsold) = await SellByFilter(plan, ct);
+        // ใบชุบ: ขายส่วนที่เกินจำนวนที่ให้มีในตัว (ล็อกไว้ในกระเป๋า = ขายไม่ได้ ฝากคลังแทนตอนท้าย)
+        var leafSale = plan.KeepReviveLeaves > 0 ? await SellDownTo("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
+        // ขายทั้งหมดเงินเข้าช้ากว่าตอนกด: รอเงินนิ่งก่อนค่อยอ่าน (เคยอ่านเร็วไป ยอดขายขาด แล้วยอดจ่ายติดลบ)
+        long gold1 = await SettledGold(ct);
+        var bought = await BuyPotions(plan, ct);
+        long gold2 = await SettledGold(ct);
+        long spent = Math.Max(0, gold1 - gold2);
+        // ฝากคลังหลังปิดหน้าต่างร้าน และรอให้เซิร์ฟเวอร์ตอบการซื้อขายก่อน (ฝากทันทีหลังซื้อ = ไม่เคยเข้าคลังสักชิ้น)
+        if (plan.DepositKeptGear) { await CloseWindows(ct); await Task.Delay(1500, ct); }
+        var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
+        int matsDeposited = plan.DepositKeptGear ? await DepositMaterials(ct) : 0;
+        var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
+        await CloseWindows(ct);
+        var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
+        return CommandResult.Success(
+            (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (leaves != null ? " · " + leaves : "")
+            + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : ""));
+    }
+
+    async Task<long> Gold(CancellationToken ct) =>
+        (long)(await EvalAsync<double?>("window.__nc?.game?.player?.gold ?? null", ct) ?? 0);
+
+    /// <summary>เงินหลังซื้อขาย: รอจนตัวเลขไม่เปลี่ยน 2 ครั้งติด (สูงสุด ~4 วิ) เพราะเซิร์ฟเวอร์ตอบช้ากว่าการกด</summary>
+    async Task<long> SettledGold(CancellationToken ct)
+    {
+        long prev = await Gold(ct);
+        int same = 0;
+        for (int i = 0; i < 10 && same < 2; i++)
+        {
+            await Task.Delay(400, ct);
+            long cur = await Gold(ct);
+            same = cur == prev ? same + 1 : 0;
+            prev = cur;
+        }
+        return prev;
+    }
+
+    /// <summary>Steer with W/A/S/D toward a camp NPC (world.shop / world.forge); detours sideways when blocked.</summary>
+    async Task<bool> WalkTo(string npc, int near, CancellationToken ct)
+    {
+        string posJs = $$"""
+            (() => { const g = window.__nc?.game; const s = g?.world?.{{npc}}; if (!g || !s) return '';
+              return JSON.stringify({ x: g.player.x, y: g.player.y, tx: s.x, ty: s.y }); })()
+            """;
+        async Task<(double x, double y, double dx, double dy)?> Pos()
+        {
+            var js = await EvalAsync<string>(posJs, ct);
+            if (string.IsNullOrEmpty(js)) return null;
+            var p = JsonDocument.Parse(js).RootElement;
+            double x = p.GetProperty("x").GetDouble(), y = p.GetProperty("y").GetDouble();
+            return (x, y, p.GetProperty("tx").GetDouble() - x, p.GetProperty("ty").GetDouble() - y);
+        }
+        int side = 0, fails = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            if (await Pos() is not { } a) return false;
+            if (Math.Sqrt(a.dx * a.dx + a.dy * a.dy) < near) return true;
+            var keys = new List<string>();
+            if (Math.Abs(a.dx) > 25) keys.Add(a.dx < 0 ? "a" : "d");
+            if (Math.Abs(a.dy) > 25) keys.Add(a.dy < 0 ? "w" : "s");
+            await HoldKeys(keys, 300, ct);
+            if (await Pos() is not { } b) return false;
+            if (Math.Abs(b.x - a.x) + Math.Abs(b.y - a.y) >= 6) { fails = 0; continue; }
+            // Blocked: detour perpendicular to the main direction, longer each time, switching side every 2 fails.
+            if (++fails > 12) return false;
+            if (fails % 2 == 0) side ^= 1;
+            bool horizontal = Math.Abs(a.dx) >= Math.Abs(a.dy);
+            var det = horizontal ? (side == 1 ? "s" : "w") : (side == 1 ? "d" : "a");
+            await HoldKeys([det], 300 + 250 * fails, ct);
+        }
+        return false;
+    }
+
+    async Task HoldKeys(IReadOnlyList<string> keys, int ms, CancellationToken ct)
+    {
+        await EnsureInputAllowed(ct);
+        foreach (var k in keys)
+            await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyDown", key = k, code = "Key" + k.ToUpperInvariant(), windowsVirtualKeyCode = (int)char.ToUpperInvariant(k[0]), text = k }, ct);
+        try { await Task.Delay(ms, ct); }
+        finally
+        {
+            foreach (var k in keys)
+                await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyUp", key = k, code = "Key" + k.ToUpperInvariant(), windowsVirtualKeyCode = (int)char.ToUpperInvariant(k[0]) }, CancellationToken.None);
+        }
+    }
+
+    async Task<bool> ShopOpen(CancellationToken ct) =>
+        await EvalAsync<bool>("(() => { const w = document.querySelector('#sq .win[data-sq=shop]'); return !!w && !w.closest('[hidden]') && w.getBoundingClientRect().width > 0; })()", ct);
+
+    async Task<bool> OpenShop(CancellationToken ct)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            await Key("b", ct);
+            for (int j = 0; j < 6; j++)
+            {
+                await Task.Delay(400, ct);
+                if (await ShopOpen(ct)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Scrolls the element into view inside its list, then clicks its centre.</summary>
+    async Task<bool> ClickScroll(string selector, CancellationToken ct)
+    {
+        var js = $$"""
+            (() => { const e = [...document.querySelectorAll({{JsonSerializer.Serialize(selector)}})].find(e => !e.closest('[hidden]'));
+              if (!e) return ''; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); if (r.width < 1) return '';
+              return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()
+            """;
+        var pt = await EvalAsync<string>(js, ct);
+        if (string.IsNullOrEmpty(pt)) return false;
+        await Task.Delay(120, ct);
+        pt = await EvalAsync<string>(js, ct); // position after scrolling settled
+        return await ClickAt(pt, ct);
+    }
+
+    const string SellPlanJs = """
+        ((cfg) => {
+          const N = window.NC, pl = window.__nc.game.player, I = N.ITEMS;
+          const mine = new Set(N.jobWeaponTypes(pl.job));
+          const w = document.querySelector('#sq .win[data-sq=shop]');
+          const gear = [], mats = [];
+          for (const b of w.querySelectorAll('[data-sellg]')) {
+            const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
+            const d = I[it.id]; if (!d) continue;
+            // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
+            if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
+            const row = (b.closest('.it') || b.parentElement).innerText || '';
+            if (d.slot === 'weapon') {
+              if (!mine.has(d.wtype)) { if (cfg.offClass) gear.push(u); continue; }
+              if (cfg.wrongElem && (d.element || 'neutral') !== cfg.elem) gear.push(u);
+              continue;
+            }
+            const rows = +((row.match(/ออปชัน\s*(\d+)/) || [])[1] || 0);
+            if (cfg.keepLuck && /โชค\s*ท็อป/.test(row)) continue;
+            if (rows < cfg.armorRows) gear.push(u);
+          }
+          if (cfg.mats) for (const b of w.querySelectorAll('[data-sellm]')) {
+            // ห้ามขายเด็ดขาด (ไม่ขึ้นกับการตั้งค่า): กล่องรูน/รูน/การ์ด/กล่องสุ่ม และหินออฟทุกแบบ (รวมผูกตัว) หินเจาะออฟ หินขัด
+            const k = b.dataset.sellm; if (!k.startsWith('m:mat_') || /rune|card|box|chest/i.test(k)) continue;
+            if (/^m:mat_(opt_stone|drill_stone|polish)(_|$)/.test(k)) continue;
+            if (cfg.keep.includes(k.slice(2))) continue; mats.push(k);
+          }
+          return JSON.stringify({ gear, mats });
+        })
+        """;
+
+    async Task<(int gear, int mats, List<string> unsold)> SellByFilter(ShopPlan plan, CancellationToken ct)
+    {
+        await ClickSelector("#sq .win[data-sq=shop] [data-tab=sell]", ct);
+        await Task.Delay(600, ct);
+        // ตัวกรองหน้าขายของเกมจำค่าที่กดค้างไว้ (เช่นกด "อุปกรณ์" เอง) = แถววัสดุไม่ขึ้นเลย ขายแต่อุปกรณ์จนกระเป๋าเต็ม
+        // กลับเป็น "ทั้งหมด" และ "ทุกหมวด" ก่อนทุกครั้ง
+        if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Task.Delay(300, ct);
+        if (await ClickSelector("#sq .win[data-sq=shop] [data-mcat='']", ct)) await Task.Delay(300, ct);
+        var cfg = JsonSerializer.Serialize(new
+        {
+            offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
+            armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
+            mats = plan.SellMaterials, keep = plan.KeepMaterialIds,
+        });
+        var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);
+        if (string.IsNullOrEmpty(js)) return (0, 0, []);
+        var doc = JsonDocument.Parse(js).RootElement;
+        int g = 0, m = 0;
+        var unsold = new List<string>();
+        foreach (var u in doc.GetProperty("gear").EnumerateArray().Select(e => e.GetString()!))
+        {
+            var sel = $"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]";
+            if (!await ClickScroll(sel, ct)) continue;
+            await Task.Delay(350, ct);
+            if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) g++;
+        }
+        var matKeys = doc.GetProperty("mats").EnumerateArray().Select(e => e.GetString()!).ToList();
+        // ปุ่ม "ขายวัสดุทั้งหมด" ของเกม: ใช้เฉพาะเมื่อวัสดุที่ขายได้ทุกชิ้นในรายการเป็นของที่เราจะขายอยู่แล้ว
+        // (ไม่มีกล่องรูน/การ์ด/ของที่ตั้งให้เก็บ) ไม่งั้นขายทีละชนิดแบบเดิม
+        if (matKeys.Count > 1 && await SellAllMaterialsIfSafe(matKeys, ct) is { } all)
+        {
+            m += all;
+            matKeys.Clear();
+        }
+        foreach (var k in matKeys)
+        {
+            var sel = $"#sq .win[data-sq=shop] [data-sellm=\"{k}\"]";
+            if (!await ClickScroll(sel, ct)) { unsold.Add(k[2..]); continue; } // opens the amount row (defaults to all)
+            await Task.Delay(400, ct);
+            await ClickScroll("#sq .win[data-sq=shop] [data-q=all]", ct);
+            await Task.Delay(250, ct);
+            if (!await ClickScroll(sel, ct)) continue; // confirm
+            await Task.Delay(450, ct);
+            if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) m++;
+            else unsold.Add(k[2..]);
+        }
+        return (g, m, unsold);
+    }
+
+    async Task<int?> SellAllMaterialsIfSafe(List<string> wanted, CancellationToken ct)
+    {
+        // แถววัสดุที่ปุ่มขายทั้งหมดของเกมจะขาย: m: ที่ไม่ใช่ของขายมือเท่านั้น (หินออฟ/หินขัด/การ์ดวิชา) · ไม่นับแถวยา (p:) ปุ่มนี้ไม่ขายยา
+        const string RowsJs = """
+            [...document.querySelectorAll('#sq .win[data-sq=shop] [data-sellm]')].map(b => b.dataset.sellm)
+              .filter(k => k.startsWith('m:') && !(window.NC && NC.SellHand && NC.SellHand.is(k.slice(2))))
+            """;
+        var js = $$"""
+            (() => {
+              const w = document.querySelector('#sq .win[data-sq=shop]'); if (!w) return null;
+              const want = new Set({{JsonSerializer.Serialize(wanted)}});
+              const all = {{RowsJs}};
+              if (!all.length || all.some(k => !want.has(k))) return null;
+              const btn = w.querySelector('[data-sellall]');
+              return btn && !btn.disabled ? all.length : null;
+            })()
+            """;
+        var n = await EvalAsync<int?>(js, ct);
+        if (n is not > 0) return null;
+        // ปุ่มของเกมกดสองครั้ง: ครั้งแรกขึ้น "กดอีกครั้ง" ครั้งที่สองขายจริง (ภายใน 3 วิ)
+        if (!await ClickScroll("#sq .win[data-sq=shop] [data-sellall]", ct)) return null;
+        await Task.Delay(400, ct);
+        if (!await ClickScroll("#sq .win[data-sq=shop] [data-sellall]", ct)) return null;
+        await Task.Delay(900, ct);
+        int left = await EvalAsync<int>($"({RowsJs}).length", ct);
+        // ขายไม่ออกสักชนิด = ให้ขายทีละชนิดต่อ (เดิมนับว่าขายแล้วและข้ามไป)
+        return n.Value - left > 0 ? n.Value - left : null;
+    }
+
+    static readonly Dictionary<string, (string key, int price)> PotionKeys = new()
+    {
+        ["red"] = ("potions", 5), ["red_m"] = ("potionsM", 16), ["red_l"] = ("potionsL", 38),
+        ["blue"] = ("spPotions", 3), ["blue_m"] = ("spPotionsM", 9), ["blue_l"] = ("spPotionsL", 22),
+    };
+
+    async Task<int> PotionCount(string id, CancellationToken ct) =>
+        (int)(await EvalAsync<double?>($"window.__nc?.game?.player?.{PotionKeys[id].key} ?? null", ct) ?? 0);
+
+    /// <summary>ลำดับที่ต้ม/ซื้อ: ยาสำรอง (นับเฉพาะขนาดนั้น) ก่อน แล้วค่อยยาหลัก (นับทุกขนาดรวม)</summary>
+    static IEnumerable<(string id, int count, bool sizeOnly)> PotionJobs(ShopPlan plan) =>
+        plan.Reserve.Select(kv => (kv.Key, kv.Value, true)).Concat(plan.Buy.Select(kv => (kv.Key, kv.Value, false)));
+
+    /// <summary>ยาสีเดียวกันทุกขนาดรวมกัน (ยาแดงเล็ก+กลาง+ใหญ่) · ใช้เทียบกับ "ให้ครบ" ที่ตั้งไว้</summary>
+    async Task<int> ColorTotal(string id, CancellationToken ct)
+    {
+        int sum = 0;
+        foreach (var k in PotionKeys.Keys.Where(k => k.StartsWith(id.StartsWith("blue") ? "blue" : "red")))
+            sum += await PotionCount(k, ct);
+        return sum;
+    }
+
+    /// <summary>
+    /// ต้มยาด้วยระบบต้มยาของเกม (NC.Brew = หน้า "งานฝีมือ · ต้มยา": ต้มได้ทุกที่ที่ไม่ได้สู้อยู่ / ข้างลุงโกโก้)
+    /// ต้มรอบละไม่เกิน 10 หม้อ (100 ขวด เท่าปุ่มในเกม) จนครบจำนวนที่ตั้ง · ต้มเท่าที่วัสดุและเงินพอ
+    /// ข้ามถ้าเกมบอกว่าขายวัสดุแล้วซื้อคุ้มกว่า (วัสดุเลเวลสูงราคาดี) · ที่ยังขาดไปซื้อต่อใน BuyPotions
+    /// </summary>
+    async Task<string?> BrewPotions(ShopPlan plan, CancellationToken ct)
+    {
+        var parts = new List<string>();
+        foreach (var (id, count, sizeOnly) in PotionJobs(plan))
+        {
+            if (!PotionKeys.ContainsKey(id) || count <= 0) continue;
+            // นับยาสีนี้ทุกขนาดรวมกัน: มีครบแล้วไม่ต้ม · ขาดเท่าไหร่ต้มขนาดที่เลือกเท่านั้น (ยาสำรอง: นับเฉพาะขนาดนั้น)
+            int have = await PotionCount(id, ct), start = have, total = sizeOnly ? have : await ColorTotal(id, ct);
+            if (total >= count) continue;
+            long gold0 = await Gold(ct);
+            string? why = null;
+            for (int round = 0; round < 10 && total < count; round++)
+            {
+                long gold = await Gold(ct);
+                long reserve = Math.Min(plan.GoldReserve, gold / 10);
+                int batches = Math.Min(10, (count - total + 9) / 10);
+                var js = $$"""
+                    ((id, want, reserve) => {
+                      const g = window.__nc && window.__nc.game, B = NC.Brew, p = g && g.player;
+                      if (!g || !B || !B.plan || !B.brew) return '!เกมไม่มีระบบต้มยา';
+                      const st = NC.CraftGo && NC.CraftGo.state ? NC.CraftGo.state(g) : { ok: true };
+                      if (!st.ok && !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(g))) return '!' + (st.why || 'ต้มยาตอนนี้ไม่ได้');
+                      let last = null;
+                      for (let n = want; n >= 1; n--) {
+                        const P = B.plan(p, id, n); last = P;
+                        if (!P) return '!ไม่รู้จักยา ' + id;
+                        if (P.save < 0) return '!ขายวัสดุแล้วซื้อคุ้มกว่า';
+                        if (P.ok && (p.coins ?? p.gold ?? 0) - P.coins >= reserve) { B.brew(g, id, n); return String(n); }
+                      }
+                      return '!' + (last && last.short > 0 ? 'วัสดุมอนไม่พอ' : 'เงินไม่พอ');
+                    })({{JsonSerializer.Serialize(id)}}, {{batches}}, {{reserve}})
+                    """;
+                var r = await EvalAsync<string>(js, ct) ?? "!";
+                if (r.StartsWith('!')) { why = r[1..]; break; }
+                // ออนไลน์เซิร์ฟเวอร์เป็นคนต้ม: รอจนจำนวนยาเพิ่ม
+                int now = have;
+                for (int i = 0; i < 16 && now <= have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
+                if (now <= have) { why = "เกมไม่ตอบรับการต้ม"; break; }
+                total += now - have;
+                have = now;
+            }
+            if (have > start) parts.Add($"ต้ม {id} +{have - start} จ่าย {gold0 - await Gold(ct):N0}");
+            else if (why != null && total < count) parts.Add($"ไม่ได้ต้ม {id} ({why})");
+        }
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    async Task<string> BuyPotions(ShopPlan plan, CancellationToken ct)
+    {
+        await ClickSelector("#sq .win[data-sq=shop] [data-tab=buy]", ct);
+        await Task.Delay(600, ct);
+        var parts = new List<string>();
+        foreach (var (id, count, sizeOnly) in PotionJobs(plan))
+        {
+            if (!PotionKeys.TryGetValue(id, out var info) || count <= 0) continue;
+            // ให้ครบ: นับยาสีนี้ทุกขนาดรวมกัน แล้วซื้อขนาดที่เลือกเฉพาะส่วนที่ขาด (ยาสำรอง: นับเฉพาะขนาดนั้น)
+            int have = await PotionCount(id, ct), start = have, target = count, total = sizeOnly ? have : await ColorTotal(id, ct);
+            // มีในคลังก่อน: เบิกมาใช้ ไม่ซื้อใหม่
+            int taken = total < target ? await TakeStoredPotions(id, target - total, ct) : 0;
+            if (taken > 0) { parts.Add($"{id} เบิกจากคลัง {taken}"); total += taken; have += taken; start = have; }
+            for (int round = 0; round < 12 && total < target; round++)
+            {
+                long gold = await Gold(ct);
+                // เงินสำรองไม่เกิน 10% ของที่มี: ตัวเงินน้อยยังซื้อยาได้ (ยาสำคัญกว่าเงินเก็บ)
+                long reserve = Math.Min(plan.GoldReserve, gold / 10);
+                int n = (int)Math.Min(Math.Min(100, target - total), (gold - reserve) / info.price);
+                if (n <= 0) break;
+                if (!await ClickScroll($"#sq [data-cart=\"{id}\"]", ct)) break;
+                await Task.Delay(400, ct);
+                var input = $"#sq [data-inp=\"cart:{id}\"]";
+                if (!await ClickScroll(input, ct)) break;
+                await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "rawKeyDown", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
+                await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyUp", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
+                await _cdp.SendAsync("Input.insertText", new { text = n.ToString(CultureInfo.InvariantCulture) }, ct);
+                await Task.Delay(300, ct);
+                if (!await ClickScroll("#sq [data-cgo=\"1\"]", ct)) break;
+                await Task.Delay(800, ct);
+                int now = await PotionCount(id, ct);
+                if (now <= have) break; // purchase did not go through
+                total += now - have;
+                have = now;
+            }
+            if (have > start) parts.Add($"{id} +{have - start}");
+        }
+        return parts.Count == 0 ? "ไม่ได้ซื้อ" : string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// ฝากอุปกรณ์ทุกชิ้นที่เหลือในกระเป๋าหลังขาย (= ของที่ตัวกรองให้เก็บ เช่นของ Lv 99 ที่ยังใส่ไม่ได้) เข้าคลังลุงโกโก้
+    /// ด้วยคำสั่งเดียวกับปุ่ม "ฝากคลัง" บนการ์ดของ (gb:put ของเกม → เซิร์ฟเวอร์) ทีละชิ้น
+    /// ไม่ฝากของที่ใส่อยู่และของในชุดสลับอาวุธ · ชิ้นที่ยังไม่ออกจากกระเป๋าส่งซ้ำอีกรอบ (เกมกันส่งซ้ำ 5 วิ)
+    /// คืนจำนวนชิ้นที่ออกจากกระเป๋า + เหตุผลจากเกมถ้าฝากไม่ครบ
+    /// (เดิมฝากผ่าน NC.QUIBag.deposit ทันทีหลังซื้อยา แล้วรอแค่ 5 วิ = ไม่เคยเข้าคลังสักชิ้น)
+    /// </summary>
+    async Task<(int n, string? note)> DepositGear(CancellationToken ct)
+    {
+        // ข้อความที่เกมแจ้ง (toast) ระหว่างฝาก รวมคำปฏิเสธของเซิร์ฟเวอร์ที่ตอบกลับทีหลัง
+        const string Listen = """
+            (() => { const g = window.__nc && window.__nc.game; if (!g || g.__ncDep) return; const own = Object.prototype.hasOwnProperty.call(g, 'toast'), ot = g.toast;
+              window.__ncDepSaid = []; g.__ncDep = { own, ot };
+              g.toast = function (t) { try { window.__ncDepSaid.push(String(t)); } catch (e) {} return ot && ot.apply(this, arguments); }; })()
+            """;
+        const string Unlisten = """
+            (() => { const g = window.__nc && window.__nc.game, d = g && g.__ncDep; if (d) { if (d.own) g.toast = d.ot; else delete g.toast; delete g.__ncDep; }
+              const s = [...new Set(window.__ncDepSaid || [])]; window.__ncDepSaid = null; return s.slice(0, 3).join(' / '); })()
+            """;
+        const string Put = """
+            ((only) => { const g = window.__nc && window.__nc.game, p = g && g.player, W = NC.GEAR, S = NC.Shop;
+              if (!p || !W || !NC.invAct || !S) return JSON.stringify({ err: 'ไม่เจอระบบคลังของเกม' });
+              if (!(S.canStock || S.canTrade)(g)) return JSON.stringify({ err: 'ไม่ได้ยืนใกล้ลุงโกโก้' });
+              const sets = new Set([].concat(...(Array.isArray(p.wsets) ? p.wsets : []).map(x => x ? [x.weapon, x.shield] : [])).filter(Boolean));
+              const worn = W.wornUids ? W.wornUids(p) : new Set();
+              const room = W.storeCap(p) - W.store(p).length;
+              let us = W.bag(p).filter(c => !sets.has(c.id) && !sets.has(c.u) && !worn.has(c.u)).map(c => c.u);
+              if (only) us = us.filter(u => only.includes(u));
+              us = us.slice(0, Math.max(0, room));
+              for (const u of us) { try { NC.invAct(g, 'gb:put:' + u); } catch (e) { (window.__ncDepSaid || []).push(String(e && e.message || e)); } }
+              return JSON.stringify({ us, full: room <= 0 });
+            })
+            """;
+        const string Left = "((us) => { const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && p.bag ? p.bag.filter(c => us.includes(c.u)).map(c => c.u) : us; })";
+
+        await EvalAsync<object>(Listen, ct);
+        string? note = null;
+        int moved = 0;
+        try
+        {
+            List<long>? only = null;
+            for (int round = 0; round < 2; round++)
+            {
+                var js = await EvalAsync<string>($"{Put}({(only == null ? "null" : JsonSerializer.Serialize(only))})", ct);
+                if (string.IsNullOrEmpty(js)) { note = "อ่านกระเป๋าไม่ได้"; break; }
+                var r = JsonDocument.Parse(js).RootElement;
+                if (r.TryGetProperty("err", out var err)) { note = err.GetString(); break; }
+                if (r.GetProperty("full").GetBoolean()) { note = "คลังเต็ม"; break; }
+                var sent = r.GetProperty("us").EnumerateArray().Select(e => e.GetInt64()).ToList();
+                if (sent.Count == 0) break;
+                // เซิร์ฟเวอร์ย้ายของให้ตอนส่งกระเป๋า/คลังรอบถัดไป: รอจนออกครบ (สูงสุด ~8 วิ)
+                var left = sent;
+                for (int i = 0; i < 16 && left.Count > 0; i++)
+                {
+                    await Task.Delay(500, ct);
+                    left = await EvalAsync<List<long>>($"{Left}({JsonSerializer.Serialize(sent)})", ct) ?? left;
+                }
+                moved += sent.Count - left.Count;
+                if (left.Count == 0) break;
+                only = left;
+                if (round == 0) await Task.Delay(1000, ct); // ให้พ้นช่วงกันส่งซ้ำ 5 วิของเกมก่อนส่งรอบสอง
+                else note = $"ค้าง {left.Count} ชิ้น";
+            }
+        }
+        finally
+        {
+            var said = await EvalAsync<string>(Unlisten, CancellationToken.None);
+            if (!string.IsNullOrEmpty(said) && (note != null || moved == 0)) note = note != null ? $"{note} · เกม: {said}" : "เกม: " + said;
+        }
+        return (moved, note);
+    }
+
+    /// <summary>ฝากวัสดุทั้งหมด (ของดรอป การ์ดมอน ของอาชีพเสริม เมล็ด) เข้าคลังลุงโกโก้: คำสั่งเดียวกับปุ่ม "ฝากวัสดุทั้งหมด"
+    /// (เกมเป็นคนเลือก: อาหารกับของที่ล็อกไว้ไม่ฝาก · ยาอยู่ที่เดิม) · คืนจำนวนชนิดที่ออกจากกระเป๋า</summary>
+    async Task<int> DepositMaterials(CancellationToken ct)
+    {
+        const string Kinds = "(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && p.mats ? Object.keys(p.mats).filter(k => p.mats[k] > 0).length : -1; })()";
+        int before = (int)(await EvalAsync<double?>(Kinds, ct) ?? -1);
+        if (before <= 0) return 0;
+        if (!await EvalAsync<bool>("!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('putall'))", ct)) return 0;
+        int after = before;
+        for (int i = 0; i < 10 && after >= before; i++)
+        {
+            await Task.Delay(500, ct);
+            after = (int)(await EvalAsync<double?>(Kinds, ct) ?? before);
+        }
+        return Math.Max(0, before - after);
+    }
+
+    /// <summary>ขายของชิ้นนี้ที่ร้านลุงโกโก้ให้เหลือในตัว keep ชิ้น (คำสั่งเดียวกับปุ่มขายของเกม) · null = ไม่เกิน/ล็อกไว้/ขายไม่ได้</summary>
+    async Task<string?> SellDownTo(string id, string name, int keep, CancellationToken ct)
+    {
+        string key = JsonSerializer.Serialize(id);
+        string Bag = $"(() => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return (p && p.mats && p.mats[{key}]) || 0; }})()";
+        int bag = (int)(await EvalAsync<double?>(Bag, ct) ?? 0), n = bag - keep;
+        if (n <= 0) return null;
+        var r = await EvalAsync<string>($$"""
+            (() => { const id = {{key}}, en = NC.invEntryAt && NC.invEntryAt('m:' + id), Q = NC.QUIBag;
+              if (!en || !Q || !Q.sellGoods || en.locked || (NC.invLocked && NC.invLocked(id))) return 'no';
+              if (!(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return 'no';
+              en.sell = {{n}}; Q.sellGoods([en]); return 'ok'; })()
+            """, ct);
+        if (r != "ok") return null;
+        int now = bag;
+        for (int i = 0; i < 10 && now >= bag; i++)
+        {
+            await Task.Delay(500, ct);
+            now = (int)(await EvalAsync<double?>(Bag, ct) ?? bag);
+        }
+        return now < bag ? $"{name} {bag - now} ใบ (เหลือในตัว {now})" : null;
+    }
+
+    /// <summary>ของชิ้นนี้ให้มีในกระเป๋าพอดี keep: เกินฝากคลังลุงโกโก้ ขาดเบิกจากคลังมาเติม · null = พอดีอยู่แล้ว/ทำไม่ได้</summary>
+    async Task<string?> KeepInBag(string id, string name, int keep, CancellationToken ct)
+    {
+        string key = JsonSerializer.Serialize(id);
+        string Count = $"(() => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return p ? [(p.mats && p.mats[{key}]) || 0, (p.matStore && p.matStore[{key}]) || 0] : null; }})()";
+        if (await EvalAsync<int[]>(Count, ct) is not [var bag, var stored]) return null;
+        int n = bag > keep ? bag - keep : Math.Min(stored, keep - bag);
+        if (n <= 0) return null;
+        string kind = bag > keep ? "put" : "take";
+        if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('{kind}', {key}, {n}))", ct))
+            return $"{name}: ยืนไม่ถึงคลังลุงโกโก้";
+        int now = bag;
+        for (int i = 0; i < 10 && now == bag; i++)
+        {
+            await Task.Delay(500, ct);
+            now = (await EvalAsync<int[]>(Count, ct) is [var b, _]) ? b : bag;
+        }
+        return now == bag ? $"{name}: คลังไม่ตอบ"
+            : kind == "put" ? $"{name} ฝากคลัง {bag - now} (เหลือในตัว {now})" : $"{name} เบิกจากคลัง {now - bag} (ในตัว {now})";
+    }
+
+    /// <summary>ยาที่ฝากไว้ในคลังลุงโกโก้: เบิกมาใช้ก่อนซื้อใหม่ (คืนจำนวนที่เบิกได้)</summary>
+    async Task<int> TakeStoredPotions(string id, int want, CancellationToken ct)
+    {
+        string key = JsonSerializer.Serialize(id);
+        int stored = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return (p && p.potStore && p.potStore[{key}]) || 0; }})()", ct) ?? 0);
+        int n = Math.Min(stored, want);
+        if (n <= 0) return 0;
+        int have = await PotionCount(id, ct);
+        if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.MatStore.send('take', {key}, {n}))", ct)) return 0;
+        int now = have;
+        for (int i = 0; i < 10 && now <= have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
+        return Math.Max(0, now - have);
+    }
+
+    // ---------- repair at ป๋าหมูหริ่ง ----------
+
+    async Task<int?> MinDurability(CancellationToken ct) =>
+        (int?)await EvalAsync<double?>("""
+            (() => { try { const d = JSON.parse(NC.DurUI.sig().split('|')[0]); const v = Object.values(d); return v.length ? Math.min(...v) : null; } catch (e) { return null; } })()
+            """, ct);
+
+    async Task<string?> RepairIfWorn(int belowPercent, CancellationToken ct)
+    {
+        if (await MinDurability(ct) is not { } min || min >= belowPercent) return null;
+        if (!await WalkTo("forge", 110, ct)) return $"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่งไม่ถึง";
+        await Key("y", ct);
+        await Pause(ct);
+        if (!await ClickSelector("#sq .win[data-sq=craft] [data-cgo=repair]", ct)) { await CloseWindows(ct); return "เปิดหน้าซ่อมของไม่ได้"; }
+        await Pause(ct);
+        bool clicked = await ClickSelector("#sq .win[data-sq=craft] [data-durfix]", ct);
+        await Task.Delay(1500, ct);
+        var after = await MinDurability(ct);
+        await CloseWindows(ct);
+        return clicked && after > min ? $"ซ่อมของ {min}% → {after}%" : $"ซ่อมของไม่สำเร็จ (ความทน {min}%)";
+    }
+
+    // ---------- map advice ----------
+
+    static readonly Regex ExpHere = new(@"EXP\s*ที่นี่\s*(\d+)\s*%");
+    static readonly Regex BestLv = new(@"Lv\s*(\d+)\s*[–-]\s*(\d+)");
+
+    public async Task<MapAdvice?> ReadMapAdviceAsync(MapRef target, CancellationToken ct)
+    {
+        try
+        {
+            await CloseWindows(ct);
+            await Key("m", ct);
+            await Pause(ct);
+            int? targetExp = null;
+            if (await ClickRegex("^" + Regex.Escape(target.Region) + "$", ct, "#sq .tabs .tab"))
+            {
+                await Pause(ct);
+                var d = await SelectPinDetail(target.Name, ct);
+                var m = d != null ? ExpHere.Match(d) : Match.Empty;
+                if (m.Success) targetExp = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            }
+            if (!await ClickSelector("#sq .win[data-sq=map] [data-go=best]", ct)) { await CloseWindows(ct); return null; }
+            await Pause(ct);
+            var rows = await EvalAsync<string>("""
+                JSON.stringify([...document.querySelectorAll('#sq [data-best]')].map(e => e.innerText.split('\n').map(s => s.trim()).filter(Boolean)))
+                """, ct) ?? "[]";
+            var raw = new List<(string name, int? lo, int? hi, int exp)>();
+            foreach (var r in JsonDocument.Parse(rows).RootElement.EnumerateArray())
+            {
+                var lines = r.EnumerateArray().Select(x => x.GetString() ?? "").ToList();
+                if (lines.Count < 2) continue;
+                var all = string.Join(" ", lines);
+                var lv = BestLv.Match(all);
+                var ex = Regex.Match(all, @"EXP\s*(\d+)\s*%");
+                if (!ex.Success) continue;
+                raw.Add((lines[0], lv.Success ? int.Parse(lv.Groups[1].Value) : null, lv.Success ? int.Parse(lv.Groups[2].Value) : null,
+                    int.Parse(ex.Groups[1].Value)));
+            }
+            // The list has no region: find each name among the region maps' pins (dungeon floors have no pin).
+            var tabs = await EvalAsync<string>("""
+                JSON.stringify([...new Set([...document.querySelectorAll('#sq .win[data-sq=map] [data-r]')].map(e => e.textContent.trim()).filter(t => t && !t.startsWith('ไป')))])
+                """, ct) ?? "[]";
+            var pinRegion = new Dictionary<string, (string region, bool dungeon)>();
+            var catalog = new List<MapInfo>();
+            foreach (var region in JsonSerializer.Deserialize<List<string>>(tabs) ?? [])
+            {
+                if (!await ClickRegex("^" + Regex.Escape(region) + "$", ct, "#sq .tabs .tab")) continue;
+                await Pause(ct);
+                var pj = await EvalAsync<string>("""
+                    JSON.stringify([...document.querySelectorAll('#mw-pins .mw-pin')].map(e => [e.querySelector('.mw-tag b')?.textContent.trim() || '', e.textContent]))
+                    """, ct) ?? "[]";
+                foreach (var pin in JsonDocument.Parse(pj).RootElement.EnumerateArray())
+                {
+                    var n = pin[0].GetString() ?? ""; var txt = pin[1].GetString() ?? "";
+                    if (n.Length == 0) continue;
+                    bool d = txt.Contains("ดันเจี้ยน");
+                    pinRegion.TryAdd(n, (region, d));
+                    var lvm = BestLv.Match(txt);
+                    if (!d && lvm.Success) catalog.Add(new MapInfo(region, n, int.Parse(lvm.Groups[1].Value), int.Parse(lvm.Groups[2].Value)));
+                }
+            }
+            await CloseWindows(ct);
+            var cands = raw.Select(r =>
+            {
+                bool found = pinRegion.TryGetValue(r.name, out var pin);
+                string? note = !found ? "ชั้นในดันเจี้ยน/ไม่มีหมุด" : pin.dungeon ? "ดันเจี้ยน" : null;
+                return new MapCandidate(r.name, found ? pin.region : "", r.lo, r.hi, r.exp, found && !pin.dungeon, note);
+            }).ToList();
+            return new MapAdvice(targetExp, cands, catalog);
+        }
+        catch (InputBlockedException) { return null; }
+        catch (CdpException) { return null; }
+    }
+}

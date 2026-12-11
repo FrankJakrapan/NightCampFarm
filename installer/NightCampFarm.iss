@@ -1,0 +1,72 @@
+﻿; Night Camp Farm installer (Inno Setup 6)
+; Build: publish the standalone app into D:\NightCampFarm\release\NightCampFarm first, then
+;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\NightCampFarm.iss
+; Installs per user (no admin): the app keeps its data in a "data" folder next to the exe,
+; so it must live somewhere the user can write, not C:\Program Files.
+
+#define AppName "Night Camp Farm"
+; เลขเวอร์ชัน: installer\release.ps1 ส่งเลขจาก Directory.Build.props มาให้ (/DAppVersion=x.y.z)
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
+#define AppExe "NightCamp.App.exe"
+#define Payload "..\..\release\NightCampFarm"
+
+[Setup]
+AppId={{6C1E7F7A-3B5D-4E0B-9C2A-8F41D2B7A913}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=Night Camp Farm
+DefaultDirName={autopf}\NightCampFarm
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+SetupIconFile=..\src\NightCamp.App\app.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+OutputDir=..\..\release
+OutputBaseFilename=NightCampFarm-Setup
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[Files]
+Source: "{#Payload}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\maps.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\วิธีใช้.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+; วิธีใช้เป็น .md: เปิดด้วย Notepad ตรง ๆ (เครื่องที่ไม่มีโปรแกรมเปิด .md จะได้ไม่ขึ้นถามหาโปรแกรม)
+Name: "{autoprograms}\วิธีใช้ {#AppName}"; Filename: "{win}\notepad.exe"; Parameters: """{app}\วิธีใช้.md"""
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+; เปิดเบราว์เซอร์เกมของแอปให้เล่นเอง (ตั้งค่าเกม/ล็อกอินอยู่ในโปรไฟล์นี้ตลอด) แอปเกาะหน้าต่างนี้ตอนกดเริ่มฟาร์ม
+Name: "{autoprograms}\เล่น Night Camp"; Filename: "{app}\{#AppExe}"; Parameters: "--play"; WorkingDir: "{app}"
+Name: "{autodesktop}\เล่น Night Camp"; Filename: "{app}\{#AppExe}"; Parameters: "--play"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[InstallDelete]
+; ลงทับเวอร์ชันที่ยังเป็น .txt
+Type: files; Name: "{app}\วิธีใช้.txt"
+
+[Run]
+Filename: "{win}\notepad.exe"; Parameters: """{app}\วิธีใช้.md"""; Description: "เปิดวิธีใช้"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// การตั้งค่า บันทึก และการล็อกอินเกมอยู่ใน {app}\data: ถามก่อนลบ (ติดตั้งใหม่ทีหลังจะได้ไม่ต้องตั้งค่าใหม่)
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and DirExists(ExpandConstant('{app}\data')) then
+    if UninstallSilent or
+       (MsgBox('ลบการตั้งค่า บันทึก และการล็อกอินเกมของ Night Camp Farm ด้วยไหม?' + #13#10#13#10 +
+               'เลือก No ถ้าจะติดตั้งกลับมาใช้ใหม่โดยไม่ต้องตั้งค่าใหม่', mbConfirmation, MB_YESNO) = IDYES) then
+      DelTree(ExpandConstant('{app}'), True, True, True);
+end;

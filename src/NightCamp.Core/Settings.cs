@@ -1,0 +1,306 @@
+using System.Text.Json;
+
+namespace NightCamp.Core;
+
+public sealed class LogOptions
+{
+    public long MaxFileBytes { get; set; } = 1024 * 1024;
+    public int MaxDays { get; set; } = 7;
+    public long MaxTotalBytes { get; set; } = 10 * 1024 * 1024;
+    /// <summary>Same problem repeated within this window is folded into one "repeat" record.</summary>
+    public int RepeatFlushMinutes { get; set; } = 15;
+}
+
+public sealed class AppSettings
+{
+    public string Server { get; set; } = "Stardust";
+    public string CharacterName { get; set; } = "";
+    /// <summary>ตัวละครช่องที่เท่าไหร่บนหน้าเลือกตัว (1 = ซ้ายสุด) · 0 = หาจากชื่อ</summary>
+    public int CharacterSlot { get; set; } = 1;
+
+    public MapRef MainMap { get; set; } = new() { Region = "แดนใต้สีแดง", Name = "ห้องสูบน้ำเหมืองท่วม" };
+    /// <summary>In-game coordinate of the main spot, kept for reference/restoring the Premium farm point.</summary>
+    public string MainSpot { get; set; } = "(1035, 593)";
+
+    public bool BackupEnabled { get; set; } = true;
+    public List<MapRef> BackupMaps { get; set; } =
+    [
+        new() { Region = "แดนใต้สีแดง", Name = "เหมืองลึกผลึกส้ม" },
+        new() { Region = "แดนใต้สีแดง", Name = "โถงหินจีโอด" },
+    ];
+    public int BackupMinutes { get; set; } = 40;
+
+    /// <summary>ล่าบอส: บอสที่เลือกเกิดเมื่อไหร่ไปตี (ไล่ตามลำดับ) ไม่มีตัวไหนเกิดก็ฟาร์มแมปหลัก</summary>
+    public bool BossHuntOn { get; set; }
+    public List<BossPick> BossPicks { get; set; } = [];
+    /// <summary>ตายไว (ภายใน BossQuickDeathSeconds วิหลังถึงแมปบอส) ติดกันกี่ครั้งแล้วข้ามบอสตัวนั้นไปถึงรอบเกิดหน้า</summary>
+    public int BossQuickDeaths { get; set; } = 5;
+    public int BossQuickDeathSeconds { get; set; } = 60;
+    /// <summary>ตายกับบอสตัวเดียวรวมกี่ครั้งในรอบเกิดเดียว (ไม่ว่าเร็วหรือช้า) แล้วข้าม กันตายวนทั้งรอบ</summary>
+    public int BossMaxDeaths { get; set; } = 8;
+    /// <summary>ถึงแมปบอสแล้วไม่เห็นบอสเลยกี่นาที (หรือเห็นแล้วหายไป 90 วิ) = บอสแชนแนลนี้ถูกล้มแล้ว/ไม่อยู่ ข้ามไปตัวถัดไป</summary>
+    public int BossLostMinutes { get; set; } = 5;
+    /// <summary>ถึงจุดเกิดบอสแล้วไม่เห็นบอสกี่วิ = บอสถูกล้มไปแล้ว กลับไปฟาร์มเลย (รอให้มอนรอบจุดเกิดโหลดก่อน)</summary>
+    public int BossSpotGiveUpSeconds { get; set; } = 20;
+    /// <summary>ล่าบอส: วาร์ปแต่ละครั้งห่างกันอย่างน้อยกี่วิ (ถึงแมปแล้วอ่านข้อมูลมอนก่อน · กันวาร์ปรัว ๆ ดูผิดปกติ)</summary>
+    public int BossWarpGapSeconds { get; set; } = 10;
+    /// <summary>
+    /// จำกัดช่วงเลเวลมอน (LevelBelow/LevelAbove): แมปสำรองที่เกินช่วงจะข้าม · แมปหลักเกินช่วง = ไปฟาร์มแมปสำรองที่อยู่ในช่วงแทน
+    /// · ปิด = ไปได้ทุกเลเวล (ฟาร์มกับปาร์ตี้ที่ไปแมปเลเวลสูงได้)
+    /// </summary>
+    public bool LevelRangeOn { get; set; } = true;
+    public int LevelBelow { get; set; } = 9;
+    public int LevelAbove { get; set; } = 2;
+
+    /// <summary>HUD zone names that mean "at camp".</summary>
+    public List<string> CampNames { get; set; } = ["ลานกองไฟ", "ค่ายกลางป่า", "ลานตลาด", "ลานกิลด์", "ลานฝึก", "ลานนัดพบ", "เนินดูดาว"];
+    /// <summary>อยู่แคมป์/ระหว่างทางโดย AUTO ปิด รอเท่านี้ก่อนสั่งเดินทาง (เผื่อ Premium กำลังขายของแล้ววาร์ปกลับเอง)</summary>
+    public int CampIdleGraceSeconds { get; set; } = 120;
+    public int RouteIdleGraceSeconds { get; set; } = 45;
+    /// <summary>บันทึกเลเวล/EXP/เงิน/น้ำหนัก/ยา ลง log ทุกกี่นาที</summary>
+    public int ProgressLogMinutes { get; set; } = 15;
+
+    public bool AllowWarp { get; set; } = true;
+    public bool AutoLogin { get; set; } = true;
+    /// <summary>Switch the Premium "warp to saved spot" off on backup maps and back on at main.</summary>
+    public bool ManagePremiumWarpBack { get; set; } = true;
+
+    public int TickSeconds { get; set; } = 3;
+    /// <summary>No EXP/gold/weight change for this long while AUTO is on = stuck.</summary>
+    public int StuckMinutes { get; set; } = 5;
+    /// <summary>AUTO on at camp (selling/resting) is tolerated this long.</summary>
+    public int CampAutoMaxMinutes { get; set; } = 10;
+    /// <summary>AUTO on at an unrelated map (Premium travelling) is tolerated this long.</summary>
+    public int OffTargetGraceSeconds { get; set; } = 90;
+    /// <summary>Do not leave for a farm map below this HP%; rest first (arriving weak got the character killed in testing).</summary>
+    public int MinTravelHpPercent { get; set; } = 70;
+    /// <summary>ตายครบกี่ครั้งภายใน DeathWindowMinutes ถึงจะเลิกไปแมปนั้น</summary>
+    /// <summary>ระหว่างเดินทาง ถ้า HP ต่ำกว่านี้และ AUTO ปิด จะเปิด AUTO ให้สู้กลับ</summary>
+    public int FightBackHpPercent { get; set; } = 80;
+    /// <summary>
+    /// เปิด = ระหว่างเดินทาง (ไปแมปฟาร์ม/ไปหาบอส) ถ้าเลือดน้อยจะหยุดเปิด AUTO สู้มอนจนเลือดกลับมาก่อนแล้วค่อยเดินต่อ
+    /// ปิด (ค่าเริ่มต้น) = ไม่หยุดสู้ กินยาแดงตามที่ตั้งไว้แล้วเดินต่อให้ถึงเร็วที่สุด
+    /// </summary>
+    public bool TravelFightBack { get; set; }
+    /// <summary>HP ต่ำกว่านี้ (%) กินยาแดงเอง ทั้งตอนเดินทางและฟาร์ม · 0 = ปิด</summary>
+    public int PotionHpPercent { get; set; } = 45;
+    public int PotionCooldownSeconds { get; set; } = 2;
+    /// <summary>ยาแดงรวมต่ำกว่านี้ = กลับไปซื้อยา · 0 = ปิด</summary>
+    public int MinRedPotions { get; set; } = 40;
+    public int ShopRetryMinutes { get; set; } = 10;
+    public int MaxDeaths { get; set; } = 3;
+    public int DeathWindowMinutes { get; set; } = 60;
+    /// <summary>หลังเลิกแมปหลักเพราะตายซ้ำ จะอยู่แมปสำรองนานเท่านี้</summary>
+    public int MainUnsafeHours { get; set; } = 3;
+    public int MaxAttemptsPerStep { get; set; } = 3;
+    public int StepCooldownMinutes { get; set; } = 5;
+
+    // ---------- ร้านลุงโกโก้ (ใช้ AUTO ฟรี ไม่พึ่ง Premium) ----------
+    /// <summary>true = สั่ง Premium "ไปร้านเลย" แบบเดิม · false = แอปเดินไปขาย/ซื้อยาที่ลุงโกโก้เอง</summary>
+    public bool UsePremiumShop { get; set; } = false;
+    public MapRef CampMap { get; set; } = new() { Region = "ป่ากองไฟ", Name = "ค่ายกลางป่า" };
+    /// <summary>กระเป๋าหนักถึงกี่ % ให้กลับไปขายของ</summary>
+    public int ShopWeightPercent { get; set; } = 80;
+    /// <summary>ซื้อยาเพิ่มที่ลุงโกโก้ (เหมือน AUTO Premium ของเกม)</summary>
+    public bool BuyPotions { get; set; } = true;
+    /// <summary>ต้มยาเองก่อนขายของ (วัสดุมอนถูกสุด 2 ชิ้น + เงินครึ่งราคา ต่อ 10 ขวด) · วัสดุไม่พอค่อยซื้อส่วนที่ขาด</summary>
+    public bool BrewPotions { get; set; } = true;
+
+    // ---------- ใบคูณ (ร้านเพชร): ใช้ใบใหม่เมื่อใบเดิมหมดเวลา ----------
+    public bool UseExpBoost { get; set; }
+    public bool UseJobBoost { get; set; }
+    public bool UseDropBoost { get; set; }
+    public bool UseBoost(string kind) => kind switch { "exp" => UseExpBoost, "job" => UseJobBoost, "drop" => UseDropBoost, _ => false };
+    public void SetBoost(string kind, bool on) { if (kind == "exp") UseExpBoost = on; else if (kind == "job") UseJobBoost = on; else if (kind == "drop") UseDropBoost = on; }
+
+    // ---------- ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม ----------
+    public bool ChannelHop { get; set; } = true;
+    /// <summary>มีคนอื่นในแมปฟาร์มตั้งแต่กี่คน</summary>
+    public int HopMinOthers { get; set; } = 1;
+    /// <summary>เจอต่อเนื่องนานกี่วินาทีถึงย้าย (คนเดินผ่านไม่นับ)</summary>
+    public int HopAfterSeconds { get; set; } = 60;
+    /// <summary>กลับฐานแล้วรอกี่วินาทีก่อนย้าย (ให้พ้นการต่อสู้)</summary>
+    public int HopWaitAtCampSeconds { get; set; } = 60;
+    /// <summary>ย้ายแล้ว/ไปดูแล้วไม่มี CH ว่าง รออย่างน้อยกี่นาทีก่อนย้ายอีก (เกมให้ย้ายห่างกัน 5 นาที)</summary>
+    public int HopCooldownMinutes { get; set; } = 10;
+    /// <summary>ยาแดงให้ครบกี่ขวด (ขนาดที่เลือก)</summary>
+    public int BuyRedTo { get; set; } = 100;
+    /// <summary>เก็บยาแดงใหญ่สำรองไว้ด้วย (นอกจากยาขนาดหลัก): เกมกินยาขนาดหลักตามปกติ เลือดต่ำกว่า 30% เกมหยิบยาใหญ่เอง</summary>
+    public bool RedReserveOn { get; set; } = true;
+    /// <summary>จำนวนยาแดงใหญ่สำรอง (ไม่นับรวมตอนเช็กว่าต้องกลับไปซื้อยา)</summary>
+    public int RedReserveLarge { get; set; } = 30;
+    /// <summary>ยาฟ้าให้ครบกี่ขวด · 0 = ไม่ซื้อ</summary>
+    public int BuyBlueTo { get; set; } = 100;
+    /// <summary>ยาฟ้ารวมต่ำกว่านี้ = กลับไปซื้อ</summary>
+    public int MinBluePotions { get; set; } = 15;
+    /// <summary>เหลือเงินไว้อย่างน้อยเท่านี้หลังซื้อยา</summary>
+    public int GoldReserve { get; set; } = 5000;
+    /// <summary>หลังขาย ฝากของที่เหลือเข้าคลังแคมป์ทั้งหมด: อุปกรณ์ที่ไม่ได้ใส่ + วัสดุ (ของดรอป การ์ดมอน ของอาชีพเสริม เมล็ด) · คลังไม่คิดน้ำหนัก
+    /// ตอนจะใช้ (ทำอาหาร ปลูกผัก ยา) แอปเบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อใหม่</summary>
+    public bool DepositKeptGear { get; set; } = true;
+    public int RepairBelowPercent { get; set; } = 50; // 0 = ไม่ซ่อม
+    /// <summary>ใบชุบในตัวให้เหลือเท่านี้ ที่เกินขายตอนเข้าร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) · ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
+    public int KeepReviveLeaves { get; set; } = 100;
+
+    // ---------- ตัวกรองการขาย ----------
+    public bool SellMonsterMaterials { get; set; } = true;
+    /// <summary>วัตถุดิบที่ไม่ขายแม้ขึ้นต้นด้วย mat_ (หินออฟ หินขัดเกรด)</summary>
+    public List<string> KeepMaterialIds { get; set; } = ["mat_opt_stone", "mat_polish"];
+    /// <summary>ขายอาวุธที่อาชีพเราใส่ไม่ได้ทั้งหมด</summary>
+    public bool SellOffClassWeapons { get; set; } = true;
+    /// <summary>ขายอาวุธสายเราที่ไม่ใช่ธาตุ KeepWeaponElement</summary>
+    public bool SellWrongElementWeapons { get; set; } = true;
+    /// <summary>fire water earth wind poison holy shadow ghost undead neutral</summary>
+    public string KeepWeaponElement { get; set; } = "fire";
+    /// <summary>ชุด/เครื่องประดับ: เก็บชิ้นที่มีออปชันตั้งแต่กี่แถว (ต่ำกว่านี้ขาย) · 0 = ไม่ขายชุดเลย · 5 = ขายชุดทั้งหมด</summary>
+    public int KeepArmorMinRows { get; set; } = 2;
+    public bool KeepLuckTop { get; set; } = true;
+    /// <summary>ค่าเดิม (ก่อนมีตารางชนิด×ระดับ): ใช้ตั้งค่าเริ่มของ KeepGearKinds เท่านั้น</summary>
+    public bool KeepLegendArmor { get; set; } = true;
+    /// <summary>
+    /// อุปกรณ์ "ชนิด|ระดับ" ที่ไม่ขายเลย เช่น "hat|legend" (ชนิด = ช่องใส่ในเกม · ระดับ = common rare epic legend fashion)
+    /// null = ยังไม่เคยตั้ง: เก็บชุดระดับตำนานทุกชนิดตาม KeepLegendArmor เดิม
+    /// </summary>
+    public List<string>? KeepGearKinds { get; set; }
+
+    /// <summary>ชนิดอุปกรณ์ในเกม (ช่องใส่) เรียงตามตารางในหน้าตัวกรองการขาย</summary>
+    public static readonly (string Id, string Name)[] GearSlots =
+    [
+        ("weapon", "อาวุธ"), ("shield", "โล่"), ("hat", "หมวก"), ("glasses", "แว่น"), ("hair", "ทรงผม"), ("top", "เสื้อ"),
+        ("pants", "กางเกง+รองเท้า"), ("robe", "ชุดยาว"), ("cape", "ผ้าคลุม"), ("acc", "เครื่องประดับ"), ("tool", "เครื่องมือ"),
+    ];
+    /// <summary>ระดับของอุปกรณ์ (ต่ำไปสูง แล้วแฟชั่น)</summary>
+    public static readonly (string Id, string Name)[] GearGrades =
+        [("common", "ธรรมดา"), ("rare", "หายาก"), ("epic", "มหากาพย์"), ("legend", "ตำนาน"), ("fashion", "แฟชั่น")];
+
+    /// <summary>"ชนิด|ระดับ" ที่ไม่ขาย (แปลงค่าเดิม "เก็บชุดระดับตำนาน" ให้ถ้ายังไม่เคยตั้งตาราง)</summary>
+    public List<string> GearKeepKinds() => KeepGearKinds
+        ?? (KeepLegendArmor ? GearSlots.Where(s => s.Id != "weapon").Select(s => s.Id + "|legend").ToList() : []);
+
+    // ---------- ยา ----------
+    /// <summary>smart = คำนวณขนาดยา+จุดกินจาก HP สูงสุดและ VIT · small / medium / large = บังคับขนาด</summary>
+    public string PotionPlan { get; set; } = "smart"; // smart|small|medium|large
+    /// <summary>แผนอัตโนมัติไม่ใช้ขนาดยาที่ฟื้นเกินที่ขาดจนเสียเปล่าเกินนี้ (%)</summary>
+    public int MaxPotionWastePercent { get; set; } = 10;
+    /// <summary>ฟาร์มแล้วใช้ยาแดงเกินนี้ต่อนาที = มอนเก่งเกิน เปลืองเงิน → ย้ายไปแมปมอนเวลต่ำลง (0 = ปิด)</summary>
+    public double MaxPotionsPerMinute { get; set; } = 6;
+    /// <summary>แมปที่ง่ายลง: มอนเวลต่ำกว่าเวลตัวละครได้ไม่เกินนี้</summary>
+    public int EasierMapMaxLevelBelow { get; set; } = 10;
+    /// <summary>ฟาร์มแมปละกี่นาทีถึงเอาผลวัด EXP/ชม. ไปเทียบกับแมปอื่น</summary>
+    public int MapTrialMinutes { get; set; } = 20;
+    /// <summary>แมปที่ตายซ้ำ/เปลืองยาเกิน/ทางไปอันตราย พักกี่นาทีก่อนกลับไปลองใหม่</summary>
+    public int MapRestMinutes { get; set; } = 35;
+    /// <summary>ปุ่มทดสอบ EXP: ลองฟาร์มกี่แมป แมปละกี่นาที</summary>
+    public int ExpTestMaps { get; set; } = 10;
+    public double ExpTestMinutes { get; set; } = 3;
+    public string SpPotionPlan { get; set; } = "smart";
+    /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
+    public int AutoHpPercent { get; set; } = 70;
+    /// <summary>"ดื่มยาฟ้าเมื่อ SP ต่ำกว่า" ใน AUTO ของเกม: 0 = ปิด / 20 / 40</summary>
+    public int AutoSpPercent { get; set; } = 40;
+
+    // ----- หน้าต่าง AUTO ของเกม (แอปไปตั้งในเกมให้ ตัวเลือกเดียวกับในเกม) -----
+    /// <summary>ให้แอปตั้งหน้าต่าง AUTO ของเกมตามค่าด้านล่าง</summary>
+    public bool ManageGameAuto { get; set; } = true;
+    /// <summary>มอนสเตอร์: ตีทุกชนิดในแมป (กด "ทั้งหมด" ทุกครั้งที่ถึงแมป) · false = ตามที่เลือกในเกม</summary>
+    public bool AutoAllMonsters { get; set; } = true;
+    /// <summary>"ตีบอสด้วย" ในหน้าต่าง AUTO ของเกม ตอนฟาร์มปกติ · false = ไม่ตีบอสที่เกิดในแมป (บอสที่เลือกในแท็บล่าบอส แอปล็อกเป้าให้ตีอยู่ดี)</summary>
+    public bool AutoBoss { get; set; }
+    /// <summary>ใช้ทุกสกิล (all) · ไม่ตีธรรมดา รอสกิลอย่างเดียว (only) · ตีธรรมดาอย่างเดียว (basic)</summary>
+    public string AutoSkillMode { get; set; } = "all";
+    /// <summary>ช่องสกิลที่ไม่ให้ AUTO กด เช่น "f", "2:q"</summary>
+    public List<string> AutoSkillOff { get; set; } = [];
+    /// <summary>ระยะล่า: map = ทั้งแมพ · near = รัศมีรอบตัว</summary>
+    public string AutoRange { get; set; } = "map";
+    /// <summary>รัศมีล่า (หน่วยของเกม 200–2000)</summary>
+    public int AutoRadius { get; set; } = 1300;
+    public bool AutoNoSteal { get; set; }
+    public bool AutoGroup { get; set; }
+    public bool AutoFlee { get; set; }
+    public bool AutoRetaliate { get; set; } = true;
+    public bool AutoQuest { get; set; }
+    public bool AutoRise { get; set; }
+    public bool AutoWarpOut { get; set; }
+    public bool AutoStand { get; set; }
+    public bool AutoRest { get; set; }
+    /// <summary>เก็บของ: fight = ตีก่อนแล้วเก็บ · near = เก็บทันที · off = ไม่เก็บ</summary>
+    public string AutoLoot { get; set; } = "near";
+    /// <summary>ตั้ง "ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกมให้ตรงแผนเอง</summary>
+    public bool ManageGameAutoPotion { get; set; } = true;
+
+    // ---------- เลือกแมปเองตาม EXP% ของเกม ----------
+    public bool AutoPickMap { get; set; } = false;
+    /// <summary>แมปที่ฟาร์มอยู่ให้ EXP ต่ำกว่านี้ (%) = หาแมปใหม่</summary>
+    public int MapMinExpPercent { get; set; } = 70;
+    /// <summary>แมปใหม่ต้องให้ EXP อย่างน้อยเท่านี้ (%)</summary>
+    public int MapTargetExpPercent { get; set; } = 80;
+    public int MapCheckMinutes { get; set; } = 30;
+
+    // ---------- Auto Season ----------
+    /// <summary>ไล่ทำเควส Season Pass ทีละข้อ (ข้อที่แอปทำได้ทำให้ ข้อที่ทำไม่ได้บอกให้ทำเองแล้วฟาร์มต่อ)</summary>
+    public bool SeasonOn { get; set; }
+    /// <summary>กดรับรางวัลฟรีให้เองเมื่อทำข้อเสร็จ</summary>
+    public bool SeasonClaim { get; set; } = true;
+    /// <summary>ข้อล้มบอส: เลือกบอสเลเวลสูงกว่าเราได้ไม่เกินเท่านี้</summary>
+    public int SeasonBossLvAbove { get; set; } = 5;
+    /// <summary>ตีบอสตัวเดิมไม่ลงครบกี่ครั้ง แล้วเลือดบอสยังเกิน SeasonBossGiveUpHp% = ข้ามตัวนั้น (ลองใหม่เมื่อเลเวลขึ้น)</summary>
+    public int SeasonBossTries { get; set; } = 10;
+    public int SeasonBossGiveUpHp { get; set; } = 50;
+
+    // ---------- ฝึกอาชีพเสริม ----------
+    /// <summary>ฝึกเลเวลอาชีพเสริมที่ฟาร์มหิ่งห้อยให้ถึงเป้าก่อน แล้วค่อยฟาร์มมอนตามปกติ (Auto Season ติดเลเวลก็ฝึกให้เองแม้ปิดอยู่)</summary>
+    public bool LifeTrainOn { get; set; }
+    /// <summary>เลเวลเป้าของแต่ละอาชีพ (0 = ไม่ฝึก)</summary>
+    public int LifeTrainFarm { get; set; } = 10;
+    public int LifeTrainMine { get; set; } = 6;
+    public int LifeTrainWood { get; set; }
+    public int LifeTrainFish { get; set; }
+
+    public int LifeTrainTarget(string skill) => skill switch
+    {
+        "farm" => LifeTrainFarm, "mine" => LifeTrainMine, "wood" => LifeTrainWood, "fish" => LifeTrainFish, _ => 0,
+    };
+
+    /// <summary>เปิดหน้าเกมนานเกิน BrowserRestartHours = ปิด-เปิดเบราว์เซอร์ใหม่ (ทำตอนยืนในแคมป์เท่านั้น) กันหน่วยความจำบวมจนเกมกระตุก/ค้าง</summary>
+    public bool BrowserRestartOn { get; set; } = true;
+    public int BrowserRestartHours { get; set; } = 5;
+
+    public int CdpPort { get; set; } = 9333;
+    /// <summary>โฟลเดอร์โปรไฟล์ Edge ที่ล็อกอินเกมไว้ (ว่าง = โปรไฟล์ของแอป)</summary>
+    public string? EdgeProfileDir { get; set; }
+    public string EdgePath { get; set; } = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+    public string GameUrl { get; set; } = "https://play.nightcamp.app";
+    public int MinViewportWidth { get; set; } = 700;
+
+    public string TimeZoneId { get; set; } = TimeZoneInfo.Local.Id;
+
+    public LogOptions Log { get; set; } = new();
+
+    public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static AppSettings Load(string path)
+    {
+        if (!File.Exists(path)) return new AppSettings();
+        return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
+    }
+
+    public void Save(string path) => AtomicFile.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+}
+
+public static class AtomicFile
+{
+    /// <summary>Write to a temp file, flush to disk, then replace the target in one rename.</summary>
+    public static void WriteAllText(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var sw = new StreamWriter(fs, new System.Text.UTF8Encoding(false)))
+        {
+            sw.Write(content);
+            sw.Flush();
+            fs.Flush(true);
+        }
+        File.Move(tmp, path, overwrite: true);
+    }
+}
