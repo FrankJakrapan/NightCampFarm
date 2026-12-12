@@ -29,6 +29,9 @@ public sealed record ItemOption(string Name, string? Sub, double Value, int Tier
 /// <summary>ราคาที่ผู้เล่นซื้อขายกันจริงในตลาดกลางช่วงไม่กี่วันล่าสุด (ทุกคะแนน ทุกออปของชื่อนี้รวมกัน)</summary>
 public sealed record MarketPrice(long Median, long Low, long High, long Last, int Sales);
 
+/// <summary>ของชื่อนี้ที่วางขายอยู่ในตลาดกลางตอนนี้: ราคาถูกสุดต่อชิ้น และกี่รายการ · Cheapest 0 = ไม่มีใครวางขาย</summary>
+public sealed record MarketAsk(long Cheapest, int Listings);
+
 /// <summary>อุปกรณ์หนึ่งชิ้นในกระเป๋าหรือคลัง</summary>
 public sealed record BagItem
 {
@@ -155,6 +158,8 @@ public sealed record BagFilter
     public int Stars { get; init; }
     public string Text { get; init; } = "";
     public bool UsableOnly { get; init; }
+    /// <summary>ซ่อนทุกชิ้นที่อาชีพเราใส่ได้ (ตรงข้ามกับ UsableOnly) ไว้เลือกขายของอาชีพอื่น</summary>
+    public bool HideUsable { get; init; }
     public bool HideBlocked { get; init; }
     /// <summary>score, price, market, level, rarity, element, name, stat:ชื่อค่า, opt:ชื่อออป</summary>
     public string Sort { get; init; } = "score";
@@ -169,6 +174,7 @@ public sealed record BagFilter
         && (Element == "" || i.Element == Element)
         && (Stars == 0 || i.Stars == Stars)
         && (!UsableOnly || i.Usable)
+        && (!HideUsable || !i.Usable)
         && (!HideBlocked || i.Blocked == null)
         && Words(Text).All(w => Has(i.Name, w) || Has(i.SlotName, w) || Has(i.WTypeName, w) || Has(i.ElementName, w)
                                 || i.Options.Any(o => Has(o.FullName, w)) || i.Stats.Any(s => Has(s.Label, w)));
@@ -200,6 +206,9 @@ public sealed record BagFilter
         return (Descending ? keyed.ThenByDescending(x => x.k) : keyed.ThenBy(x => x.k)).ThenBy(x => x.i.Name, StringComparer.Ordinal).Select(x => x.i).ToList();
     }
 
+    /// <summary>เอาของชื่อเดียวกันมาไว้ติดกัน · ในกลุ่มคงลำดับที่เรียงมา และกลุ่มไหนมีชิ้นที่มาก่อน กลุ่มนั้นอยู่ก่อน</summary>
+    public static List<List<T>> ByName<T>(IEnumerable<T> sorted, Func<T, string> name) => sorted.GroupBy(name).Select(g => g.ToList()).ToList();
+
     static string[] Words(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     static bool Has(string? s, string w) => s != null && s.Contains(w, StringComparison.CurrentCultureIgnoreCase);
 }
@@ -217,18 +226,56 @@ public sealed record SellPick(long U, string Id, string Name, string Character, 
 /// <summary>ผลการขายของในลิสต์: ขายได้ชิ้นไหน ชิ้นไหนไม่ได้เพราะอะไร · Gone = ไม่อยู่ในกระเป๋าหรือคลังแล้ว</summary>
 public sealed record PickSale(IReadOnlyList<long> Sold, IReadOnlyList<long> Gone, IReadOnlyDictionary<long, string> Failed, long Gold);
 
+/// <summary>ขายของในลิสต์ไปถึงไหน · Picks = รอบนี้จะขายอะไรบ้าง (ส่งตอนเริ่ม) · Now = กำลังขายชิ้นนี้ · Done = จบไปหนึ่งรายการ (Sold = ขายออก) · End = ปิดร้านแล้ว จบรอบ</summary>
+public sealed record SellProgress(IReadOnlyList<SellPick>? Picks = null, SellPick? Now = null, SellPick? Done = null, bool Sold = false, bool End = false);
+
+/// <summary>นับความคืบหน้าไว้โชว์เป็นหลอด · เพิ่มของเข้ามาระหว่างขายได้ (จำนวนทั้งหมดเพิ่มตาม)</summary>
+public sealed class SaleTally
+{
+    readonly Dictionary<long, SellPick> _all = [];
+    readonly HashSet<long> _done = [], _sold = [];
+    public int Total => _all.Count;
+    public int Done => _done.Count;
+    public int Sold => _sold.Count;
+    /// <summary>ราคาที่ลุงโกโก้ให้ของที่ขายออกไปแล้ว</summary>
+    public long Gold { get; private set; }
+    public string Now { get; private set; } = "";
+    /// <summary>ถึงลุงโกโก้และเริ่มขายแล้ว</summary>
+    public bool Started { get; private set; }
+    public double Percent => Total == 0 ? 0 : 100.0 * Done / Total;
+    public bool IsSold(long u) => _sold.Contains(u);
+
+    public void Add(IEnumerable<SellPick> picks) { foreach (var p in picks) _all[p.U] = p; }
+    /// <summary>ผู้ใช้เอาออกจากลิสต์ก่อนถึงคิว</summary>
+    public void Drop(IEnumerable<long> us) { foreach (var u in us) if (!_done.Contains(u)) _all.Remove(u); }
+    public IEnumerable<long> Waiting => _all.Keys.Where(u => !_done.Contains(u));
+
+    public void Apply(SellProgress p)
+    {
+        Started = true;
+        if (p.Picks != null) Add(p.Picks);
+        if (p.Now != null) Now = p.Now.Label;
+        if (p.Done is not { } d) return;
+        _all[d.U] = d;
+        _done.Add(d.U);
+        if (p.Sold && _sold.Add(d.U)) Gold += d.Price;
+    }
+}
+
 /// <summary>ขายเมื่อไหร่: ยังไม่สั่ง · ไปขายเลย · ขายตอนตัวละครอยู่แคมป์รอบหน้า</summary>
 public enum SellWhen { NotYet, Now, NextTrip }
 
 /// <summary>ลิสต์ของที่จะขายให้ลุงโกโก้ · ผู้ใช้แก้จากหน้าจอ engine อ่านตอนทำงาน (คนละเธรด) เก็บลงไฟล์ทุกครั้งที่เปลี่ยน</summary>
 public sealed class SellList
 {
-    sealed record Data(SellWhen When, List<SellPick> Picks, Dictionary<long, string> Notes);
+    sealed record Data(SellWhen When, List<SellPick> Picks, Dictionary<long, string> Notes, List<long>? Ordered = null);
 
     readonly object _gate = new();
     readonly string? _path;
     readonly Dictionary<long, SellPick> _picks = [];
     readonly Dictionary<long, string> _notes = [];
+    /// <summary>ชิ้นที่ผู้ใช้ยืนยันสั่งขายแล้ว · ที่เลือกเพิ่มทีหลังยังไม่ขายจนกว่าจะกดยืนยัน</summary>
+    readonly HashSet<long> _ordered = [];
     SellWhen _when;
 
     public SellList(string? path = null)
@@ -242,6 +289,8 @@ public sealed class SellList
             foreach (var n in d.Notes ?? []) _notes[n.Key] = n.Value;
             // ปิดแอปไปแล้วเปิดใหม่: ไม่พาตัวละครไปขายเองทันที ให้กดสั่งใหม่
             _when = d.When == SellWhen.NextTrip ? SellWhen.NextTrip : SellWhen.NotYet;
+            if (_when != SellWhen.NotYet) _ordered.UnionWith((d.Ordered ?? [.. _picks.Keys]).Where(_picks.ContainsKey));
+            if (_ordered.Count == 0) _when = SellWhen.NotYet;
         }
         catch (JsonException) { }
     }
@@ -251,14 +300,22 @@ public sealed class SellList
 
     public SellWhen When { get { lock (_gate) return _when; } }
     public IReadOnlyList<SellPick> Picks { get { lock (_gate) return _picks.Values.ToList(); } }
+    /// <summary>ของที่ยืนยันสั่งขายแล้ว (engine ขายเฉพาะพวกนี้)</summary>
+    public IReadOnlyList<SellPick> Ordered { get { lock (_gate) return _picks.Values.Where(p => _ordered.Contains(p.U)).ToList(); } }
+    public bool IsOrdered(long u) { lock (_gate) return _ordered.Contains(u); }
     public bool Has(long u) { lock (_gate) return _picks.ContainsKey(u); }
     /// <summary>ขายรอบก่อนไม่ได้เพราะอะไร</summary>
     public string? NoteOf(long u) { lock (_gate) return _notes.GetValueOrDefault(u); }
 
-    public void Add(IEnumerable<SellPick> picks) => Edit(() => { foreach (var p in picks) { _picks[p.U] = p; _notes.Remove(p.U); } });
-    public void Remove(IEnumerable<long> us) => Edit(() => { foreach (var u in us) { _picks.Remove(u); _notes.Remove(u); } });
-    public void Clear() => Edit(() => { _picks.Clear(); _notes.Clear(); });
-    public void Order(SellWhen when) => Edit(() => _when = when);
+    public void Add(IEnumerable<SellPick> picks) => Edit(() => { foreach (var p in picks) if (!_ordered.Contains(p.U)) { _picks[p.U] = p; _notes.Remove(p.U); } });
+    public void Remove(IEnumerable<long> us) => Edit(() => { foreach (var u in us) { _picks.Remove(u); _notes.Remove(u); _ordered.Remove(u); } });
+    public void Clear() => Edit(() => { _picks.Clear(); _notes.Clear(); _ordered.Clear(); });
+    /// <summary>สั่งขายทุกชิ้นที่อยู่ในลิสต์ตอนนี้ · กดซ้ำระหว่างขาย = ขายชิ้นที่เลือกเพิ่มต่อด้วย · NotYet = เลิกขายชิ้นที่ยังไม่ได้ขาย</summary>
+    public void Order(SellWhen when) => Edit(() =>
+    {
+        _when = when;
+        if (when == SellWhen.NotYet) _ordered.Clear(); else _ordered.UnionWith(_picks.Keys);
+    });
 
     /// <summary>อ่านกระเป๋าใหม่แล้ว: ชิ้นของตัวนี้ที่ไม่อยู่แล้ว หรือขายไม่ได้แล้ว (ใส่/ล็อก) เอาออกจากลิสต์ · คืนจำนวนที่เอาออก</summary>
     public int Sync(BagSnapshot bag)
@@ -269,20 +326,21 @@ public sealed class SellList
         if (drop.Count > 0) Remove(drop);
         // จำนวนวัตถุดิบเปลี่ยนได้: ยังไม่สั่งขาย = ตามของจริง · สั่งแล้ว = ลดได้ แต่ไม่เพิ่มเกินที่ผู้ใช้ยืนยันไว้
         var now = bag.Materials.ToDictionary(m => m.U);
-        var ordered = When != SellWhen.NotYet;
         var fresh = Picks.Where(p => p.Material && p.Character == bag.Character && now.ContainsKey(p.U))
-            .Select(p => (p, m: now[p.U])).Where(x => ordered ? x.m.Count < x.p.Count : x.m.Count != x.p.Count || x.m.Quote != x.p.Price)
+            .Select(p => (p, m: now[p.U])).Where(x => IsOrdered(x.p.U) ? x.m.Count < x.p.Count : x.m.Count != x.p.Count || x.m.Quote != x.p.Price)
             .Select(x => x.p with { Count = x.m.Count, Price = x.m.Quote }).ToList();
         if (fresh.Count > 0) Edit(() => { foreach (var p in fresh) if (_picks.ContainsKey(p.U)) _picks[p.U] = p; });
         return drop.Count;
     }
 
-    /// <summary>ขายเสร็จรอบหนึ่ง: ที่ขายได้หรือไม่อยู่แล้วเอาออก ที่ขายไม่ได้ค้างไว้พร้อมเหตุผล และไม่ไปขายซ้ำเองจนกว่าจะกดใหม่</summary>
+    /// <summary>
+    /// ขายเสร็จรอบหนึ่ง: ที่ขายได้หรือไม่อยู่แล้วเอาออก ที่ขายไม่ได้ค้างไว้พร้อมเหตุผล และไม่ไปขายซ้ำเองจนกว่าจะกดใหม่
+    /// ชิ้นที่ผู้ใช้สั่งเพิ่มระหว่างขายไม่อยู่ในผลรอบนี้ ยังสั่งค้างไว้ = ไปขายต่อ
+    /// </summary>
     public void Apply(PickSale r) => Edit(() =>
     {
-        foreach (var u in r.Sold.Concat(r.Gone)) { _picks.Remove(u); _notes.Remove(u); }
-        foreach (var (u, why) in r.Failed) if (_picks.ContainsKey(u)) _notes[u] = why;
-        _when = SellWhen.NotYet;
+        foreach (var u in r.Sold.Concat(r.Gone)) { _picks.Remove(u); _notes.Remove(u); _ordered.Remove(u); }
+        foreach (var (u, why) in r.Failed) { _ordered.Remove(u); if (_picks.ContainsKey(u)) _notes[u] = why; }
     });
 
     void Edit(Action change)
@@ -290,8 +348,8 @@ public sealed class SellList
         lock (_gate)
         {
             change();
-            if (_picks.Count == 0) _when = SellWhen.NotYet;
-            if (_path != null) AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new Data(_when, [.. _picks.Values], new(_notes))));
+            if (_ordered.Count == 0) _when = SellWhen.NotYet;
+            if (_path != null) AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new Data(_when, [.. _picks.Values], new(_notes), [.. _ordered])));
         }
         Changed?.Invoke();
     }

@@ -47,6 +47,7 @@ public sealed class SellListTests : IDisposable
         Assert.Equal([1, 4, 5], Ids(new() { WType = "dagger" }));
         Assert.Equal([2], Ids(new() { Element = "water" }));
         Assert.Equal([1, 2, 3, 5], Ids(new() { UsableOnly = true }));
+        Assert.Equal([4], Ids(new() { HideUsable = true }));
         Assert.Equal([1, 2, 3, 4], Ids(new() { HideBlocked = true }));
         Assert.Equal([4], Ids(new() { Text = "มีด ดิน" })); // ทุกคำต้องตรง หาในออปด้วย
     }
@@ -143,6 +144,14 @@ public sealed class SellListTests : IDisposable
         Assert.Equal(ItemAdvice.Sell, J(Item(1, "ก", 30), new(9000, 1, 1, 1, 2))); // ซื้อขายแค่ 2 ครั้ง ยังไม่เชื่อราคา
     }
 
+    [Fact]
+    public void ByName_PutsSameNamesTogether_AndKeepsTheSortInsideAndBetweenGroups()
+    {
+        BagItem[] items = [Item(1, "ข", 30), Item(2, "ก", 10), Item(3, "ข", 5), Item(4, "ค", 20), Item(5, "ก", 40)];
+        var groups = BagFilter.ByName(new BagFilter { Sort = "score", Descending = false }.Apply(items), i => i.Name);
+        Assert.Equal([[3L, 1], [2, 5], [4]], groups.Select(g => g.Select(i => i.U).ToArray()).ToArray());
+    }
+
     // ---------- ลิสต์ ----------
 
     [Fact]
@@ -184,7 +193,81 @@ public sealed class SellListTests : IDisposable
         Assert.Equal(1, changes);
     }
 
+    [Fact]
+    public void PickedWhileSelling_IsNotSoldUntilConfirmed_ThenStaysOrderedAfterTheRound()
+    {
+        _list.Add([Pick(1), Pick(2)]);
+        _list.Order(SellWhen.Now);
+        _list.Add([Pick(3), Pick(4)]);
+        Assert.Equal([1L, 2L], _list.Ordered.Select(p => p.U)); // เลือกเพิ่มเฉย ๆ ยังไม่ขาย
+        _list.Order(SellWhen.Now);
+        _list.Add([Pick(5)]);
+        _list.Remove([4]); // เปลี่ยนใจ
+        _list.Apply(new([1], [], new Dictionary<long, string> { [2] = "ขายไม่ออก" }, 100));
+        Assert.Equal([3L], _list.Ordered.Select(p => p.U)); // ที่ขายไม่ออกไม่วนขายซ้ำเอง
+        Assert.Equal(SellWhen.Now, _list.When);
+        _list.Apply(new([3], [], new Dictionary<long, string>(), 100));
+        Assert.Equal(SellWhen.NotYet, _list.When);
+        Assert.Equal([2L, 5L], _list.Picks.Select(p => p.U).Order());
+    }
+
+    [Fact]
+    public void OrderedMaterial_IsNotReplacedByAnotherClick_AndCancelStopsTheRest()
+    {
+        _list.Add([Pick(Mat("mat_a", 5))]);
+        _list.Order(SellWhen.Now);
+        _list.Add([Pick(Mat("mat_a", 50))]);
+        Assert.Equal(5, Assert.Single(_list.Ordered).Count);
+        _list.Order(SellWhen.NotYet);
+        Assert.Empty(_list.Ordered);
+        Assert.Single(_list.Picks);
+    }
+
+    [Fact]
+    public void NextTrip_RemembersWhichPicksWereConfirmed()
+    {
+        var path = Path.Combine(_dir, "sell-list.json");
+        var a = new SellList(path);
+        a.Add([Pick(1)]);
+        a.Order(SellWhen.NextTrip);
+        a.Add([Pick(2)]);
+        var b = new SellList(path);
+        Assert.Equal([1L], b.Ordered.Select(p => p.U));
+        Assert.Equal(2, b.Picks.Count);
+    }
+
+    [Fact]
+    public void Tally_GrowsWhenMoreIsOrdered_AndCountsWhatSold()
+    {
+        var t = new SaleTally();
+        Assert.False(t.Started);
+        t.Apply(new(Picks: [Pick(1), Pick(2)]));
+        t.Apply(new(Now: Pick(1)));
+        t.Apply(new(Done: Pick(1), Sold: true));
+        Assert.Equal(50, t.Percent);
+        t.Add([Pick(3), Pick(4)]);
+        Assert.Equal(25, t.Percent);
+        t.Drop([1, 4]); // ขายไปแล้วเอาออกไม่ได้
+        t.Apply(new(Done: Pick(2)));
+        Assert.Equal((3, 2, 1), (t.Total, t.Done, t.Sold));
+        Assert.Equal([3L], t.Waiting);
+        Assert.Equal(Pick(1).Price, t.Gold);
+        Assert.True(t.IsSold(1));
+        Assert.False(t.IsSold(2));
+    }
+
     // ---------- engine ----------
+
+    [Fact]
+    public async Task Engine_SellsOnlyConfirmedPicks()
+    {
+        _list.Add([Pick(1)]);
+        _list.Order(SellWhen.Now);
+        _list.Add([Pick(2)]);
+        await Run(TimeSpan.FromMinutes(3));
+        Assert.Equal([1L], Assert.Single(SellCommands).Picks.Select(p => p.U));
+        Assert.Equal([2L], _list.Picks.Select(p => p.U));
+    }
 
     async Task Run(TimeSpan d, Action<Engine>? setup = null)
     {

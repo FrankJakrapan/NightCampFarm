@@ -395,6 +395,30 @@
         <!-- header -->
         <Border DockPanel.Dock="Top" Padding="20,10" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,0,3">
             <DockPanel>
+                <!-- ความคืบหน้าตอนขายของในลิสต์ เห็นได้จากทุกแท็บ -->
+                <DockPanel x:Name="SaleBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="TxtSale" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtSalePct" DockPanel.Dock="Right" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                    <ProgressBar x:Name="PbSale" Height="10" Margin="14,0" VerticalAlignment="Center" Maximum="100" AutomationProperties.Name="ความคืบหน้าการขาย">
+                        <ProgressBar.Template>
+                            <ControlTemplate TargetType="ProgressBar">
+                                <Grid>
+                                    <Border x:Name="PART_Track" Background="{DynamicResource SegBg}" CornerRadius="5"/>
+                                    <Border x:Name="PART_Indicator" Background="{DynamicResource Accent}" CornerRadius="5" HorizontalAlignment="Left"/>
+                                    <Border x:Name="Wait" Background="{DynamicResource Accent}" CornerRadius="5" Opacity="0.2" Visibility="Collapsed"/>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsIndeterminate" Value="True">
+                                        <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+                                        <Setter TargetName="Wait" Property="Visibility" Value="Visible"/>
+                                        <Trigger.EnterActions><BeginStoryboard x:Name="Pulse"><Storyboard><DoubleAnimation Storyboard.TargetName="Wait" Storyboard.TargetProperty="Opacity" From="0.2" To="0.7" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                        <Trigger.ExitActions><StopStoryboard BeginStoryboardName="Pulse"/></Trigger.ExitActions>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ProgressBar.Template>
+                    </ProgressBar>
+                </DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="🔥 Night Camp Farm" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TitleInk}" VerticalAlignment="Center" Effect="{StaticResource NumShadow}"/>
                     <Border Background="{DynamicResource SegBg}" CornerRadius="9" Padding="3" Margin="16,0,0,0" VerticalAlignment="Center"
@@ -1757,19 +1781,23 @@
                                     <TextBlock Text="เรียงตาม" Style="{StaticResource Unit}" Margin="4,0,8,8"/>
                                     <ComboBox x:Name="CbBagSort" Width="160" Margin="0,0,6,8" MaxDropDownHeight="420" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="เรียงตาม"/>
                                     <Button x:Name="BtnBagDir" Content="น้อย → มาก" Click="BagDir_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,14,8"/>
+                                    <CheckBox x:Name="CbBagGroup" Content="จัดกลุ่มตามชื่อ" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center" ToolTip="ของชื่อเดียวกันอยู่ติดกัน · ในกลุ่มเรียงตามที่เลือกไว้"/>
                                     <Grid Width="170" Margin="0,0,14,8">
                                         <TextBox x:Name="TbBagSearch" TextChanged="BagSearch_Changed" AutomationProperties.Name="ค้นหาชื่อหรือออป"/>
                                         <TextBlock x:Name="TxtBagSearchHint" Text="ค้นหาชื่อหรือออป" Style="{StaticResource Label}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
                                     </Grid>
                                     <CheckBox x:Name="CbBagUsable" Content="อาชีพเราใส่ได้" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="CbBagNotOurs" Content="ซ่อนของอาชีพเรา" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center" ToolTip="ซ่อนทุกชิ้นที่อาชีพเราใส่ได้ เหลือแต่อาวุธของอาชีพอื่น (เสื้อ กางเกง หมวก เครื่องประดับ โล่ นับว่าใส่ได้ทุกอาชีพ จึงถูกซ่อนด้วย)"/>
                                     <CheckBox x:Name="CbBagHide" Content="ซ่อนของที่ขายไม่ได้" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center"/>
+                                    <Button x:Name="BtnLockAll" Content="🔒 ล็อกอุปกรณ์ทั้งหมด" Click="LockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
+                                    <Button x:Name="BtnUnlockAll" Content="🔓 ปลดล็อกอุปกรณ์ทั้งหมด" Click="UnlockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,0,8" ToolTip="ปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
                                 </WrapPanel>
                             </StackPanel>
                             <Border x:Name="BagHead" DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="4,2,12,6">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="34"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
-                                        <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="122"/><ColumnDefinition Width="106"/>
+                                        <ColumnDefinition Width="34"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
+                                        <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="128"/><ColumnDefinition Width="106"/>
                                     </Grid.ColumnDefinitions>
                                     <CheckBox x:Name="CbBagAll" Click="BagAll_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" ToolTip="เลือกทุกชิ้นที่แสดงอยู่" AutomationProperties.Name="เลือกทุกชิ้นที่แสดงอยู่"/>
                                     <TextBlock Grid.Column="1" x:Name="TxtBagCount" Text="ของ" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
@@ -1778,7 +1806,7 @@
                                     <TextBlock Grid.Column="4" Text="ค่าสถานะ (ช่วง)" ToolTip="ในวงเล็บคือช่วงที่สุ่มได้" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="5" Text="ออป" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="6" Text="ลุงโกโก้" Style="{StaticResource Label}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="7" Text="ตลาดกลาง" Style="{StaticResource Label}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center" ToolTip="ราคากลางที่ผู้เล่นซื้อขายกันจริงช่วง 7 วันล่าสุด รวมทุกคะแนนและทุกออปของชื่อนี้"/>
+                                    <TextBlock Grid.Column="7" Text="ตลาดกลาง" Style="{StaticResource Label}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center" ToolTip="ต่ำสุด = ราคาถูกสุดที่วางขายอยู่ตอนตรวจ · กลาง = ราคากลางที่ผู้เล่นซื้อขายกันจริงช่วง 7 วันล่าสุด · นับทุกคะแนนและทุกออปรวมกัน"/>
                                     <TextBlock Grid.Column="8" Text="ประเมิน" Style="{StaticResource Label}" FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center"/>
                                 </Grid>
                             </Border>
@@ -1795,9 +1823,19 @@
                                             <Setter Property="Template">
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
-                                                        <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="4,6,12,6"><ContentPresenter/></Border>
+                                                        <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="4,6,12,6">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="Head" DockPanel.Dock="Top" Text="{Binding GroupHead}" Foreground="{DynamicResource InfoText}" FontSize="13.5" FontWeight="SemiBold" Margin="2,2,0,6"/>
+                                                                <Grid>
+                                                                    <Border x:Name="Side" Width="3" CornerRadius="1.5" Background="{DynamicResource InfoText}" HorizontalAlignment="Left" Margin="-4,0,0,0" Visibility="Collapsed"/>
+                                                                    <ContentPresenter/>
+                                                                </Grid>
+                                                            </DockPanel>
+                                                        </Border>
                                                         <ControlTemplate.Triggers>
                                                             <DataTrigger Binding="{Binding Picked}" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding GroupHead}" Value=""><Setter TargetName="Head" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Grouped}" Value="True"><Setter TargetName="Side" Property="Visibility" Value="Visible"/></DataTrigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
                                                 </Setter.Value>
@@ -1808,14 +1846,20 @@
                                         <DataTemplate>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="34"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
-                                                    <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="122"/><ColumnDefinition Width="106"/>
+                                                    <ColumnDefinition Width="34"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
+                                                    <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="128"/><ColumnDefinition Width="106"/>
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox IsChecked="{Binding Picked, Mode=OneWay}" IsEnabled="{Binding CanPick}" Click="BagPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding PickName}"/>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                                                    <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
-                                                    <TextBlock Text="{Binding Kind}" Style="{StaticResource Label}" FontSize="12.5"/>
-                                                </StackPanel>
+                                                <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <!-- ภาพในเกมวาดมาบนพื้นเข้ม: ใช้พื้นเข้มทั้งสองธีม -->
+                                                    <Border DockPanel.Dock="Left" Width="46" Height="46" CornerRadius="8" Background="{DynamicResource HeaderBg}" Padding="3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                        <Image Source="{Binding Icon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding Kind}" Style="{StaticResource Label}" FontSize="12.5"/>
+                                                    </StackPanel>
+                                                </DockPanel>
                                                 <TextBlock Grid.Column="2" Text="{Binding Where}" FontSize="13.5" VerticalAlignment="Center"/>
                                                 <StackPanel Grid.Column="3" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Score}" Foreground="{Binding ScoreBrush}" FontSize="20" FontWeight="Bold"/>
@@ -1848,7 +1892,14 @@
                                                     <TextBlock Text="{Binding PriceSub}" Style="{StaticResource Label}" FontSize="12" TextAlignment="Right"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="7" VerticalAlignment="Center" ToolTip="{Binding MarketTip}">
-                                                    <TextBlock Text="{Binding Market}" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Right"/>
+                                                    <DockPanel>
+                                                        <TextBlock Text="ต่ำสุด" Style="{StaticResource Label}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding Ask}" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Right"/>
+                                                    </DockPanel>
+                                                    <DockPanel>
+                                                        <TextBlock Text="กลาง" Style="{StaticResource Label}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding Market}" FontSize="14.5" TextAlignment="Right"/>
+                                                    </DockPanel>
                                                     <TextBlock Text="{Binding MarketSub}" Style="{StaticResource Label}" FontSize="12" TextAlignment="Right"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="8" VerticalAlignment="Center" Margin="14,0,0,0" ToolTip="{Binding Why}">
