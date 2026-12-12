@@ -148,6 +148,8 @@ public sealed class Engine
         _obsMapId = obs.MapId;
         if (obs.Level is { } olv) _obsLevel = olv;
         if (obs.Screen == GameScreen.InGame && !obs.IsDead) { _lastAlive = obs; _lastAliveAt = now; }
+        if (obs.Screen == GameScreen.InGame && IsCamp(obs.MapName)) { _campWarpBlockedUntil = null; _campWarpFails = 0; }
+        if (await MaybeRecoverPageAsync(obs, now, ct) is { } rp) return rp;
         bool walkArrived = State.WalkTo is { } wtn && (obs.MapName == wtn || State.WalkToId != null && obs.MapId == State.WalkToId);
         if (State.WalkTo is { } wt0 && (walkArrived || State.WalkSinceUtc is not { } ws0 || now - ws0 > TimeSpan.FromMinutes(30)))
         {
@@ -238,12 +240,15 @@ public sealed class Engine
             }
             else if (now < p.ExpectByUtc)
             {
-                return Report(obs, $"รอผล: {p.Title}", null);
+                if (p.Key != "walk-camp" || !WalkHomeStalled(obs, now)) return Report(obs, $"รอผล: {p.Title}", null);
+                State.Pending = null;
+                Failed(p.Key, p.Title, $"เดินไม่คืบ ติดอยู่ที่ {obs.MapName}", now);
             }
             else
             {
                 State.Pending = null;
-                Failed(p.Key, p.Title, $"ไม่เห็นผลบนจอภายในเวลา ({ExpectText(p)})", now);
+                if (p.Key == "warp-camp" && CampWarpFailed("กดวาร์ปแล้วไม่ไป", LowRed(obs), now)) State.Attempts.Remove(p.Key);
+                else Failed(p.Key, p.Title, $"ไม่เห็นผลบนจอภายในเวลา ({ExpectText(p)})", now);
             }
         }
 
@@ -267,8 +272,16 @@ public sealed class Engine
             {
                 _safeWarpAt = now;
                 var wc = new WarpToCampCmd(_s.CampMap);
-                var wr = await _game.ExecuteAsync(wc, ct);
-                _log.Write("safe_warp", new { map = obs.MapName, step = State.StuckStep, ok = wr.Ok });
+                var wr = CampWarpBlocked(now) ? CommandResult.Fail(_campWarpWhy) : await _game.ExecuteAsync(wc, ct);
+                _log.Write("safe_warp", new { map = obs.MapName, step = State.StuckStep, ok = wr.Ok, detail = wr.Detail });
+                if (!wr.Ok)
+                {
+                    // วาร์ปออกไม่ได้: เปิด AUTO สู้ ดีกว่ายืนเฉยให้มอนตี
+                    var ac = new SetAutoCmd(true);
+                    var ar = await _game.ExecuteAsync(ac, ct);
+                    _log.Write("safe_auto", new { map = obs.MapName, ok = ar.Ok, detail = ar.Detail });
+                    return Report(obs, $"ค้างที่ขั้น \"{State.StuckStep}\" · วาร์ปกลับแคมป์ไม่ได้ เปิด AUTO สู้ไว้ก่อน รอลองใหม่ {ToLocal(cd):HH:mm}", ac);
+                }
                 return Report(obs, $"ค้างที่ขั้น \"{State.StuckStep}\" · ไม่ยืนในแมปมอนโดยไม่มี AUTO: วาร์ปกลับแคมป์ รอลองใหม่ {ToLocal(cd):HH:mm}", wc);
             }
             return Report(obs, $"ค้างที่ขั้น \"{State.StuckStep}\" ({State.StuckReason}) · ลองใหม่ {ToLocal(cd):HH:mm}", null);
@@ -366,6 +379,20 @@ public sealed class Engine
             State.Attempts.Remove(key);
             return Report(obs, $"{plan} · ไม่มีปุ่มวาร์ปไป {ftc.Map.Name} จากที่นี่ กลับแคมป์ก่อน", cmd);
         }
+        if (!res.Ok && (cmd is WarpToCampCmd || res.CampUnreachable))
+        {
+            if (cmd is ShopTripCmd)
+            {
+                // ไม่ได้ไปถึงร้านเลย: ไม่นับเป็นรอบซื้อ ถึงแคมป์เมื่อไหร่ซื้อได้ทันที
+                State.LastShopUtc = null; State.RedAtShop = null; State.ShopAfterCheck = false;
+            }
+            var warpWhy = res.Detail == FailCodes.NoGold ? "เงินไม่พอค่าวาร์ป" : res.Detail ?? "วาร์ปไม่ได้";
+            if (CampWarpFailed(warpWhy, res.Detail == FailCodes.NoGold || LowRed(obs), now))
+            {
+                State.Attempts.Remove(key);
+                return Report(obs, $"{plan} · {warpWhy} จะเดินกลับแคมป์แทน", cmd);
+            }
+        }
         if (!res.Ok)
         {
             // ทดสอบ EXP: แมปที่วาร์ปไปไม่ได้/เวลไม่ถึง ข้ามทันที ไม่ต้องรอ 8 นาที
@@ -407,6 +434,11 @@ public sealed class Engine
         }
 
         if (cmd is TravelCmd) State.IdleSinceUtc = null;
+        if (cmd is WalkToCampCmd)
+        {
+            State.WalkTo = null; State.WalkToId = null; State.WalkSinceUtc = null;
+            _walkHomeMap = obs.MapName; _walkHomeAt = _clock.UtcNow;
+        }
         if (cmd is TravelCmd wtc && res.Walking)
         {
             State.WalkTo = wtc.Map.Name;
@@ -433,7 +465,7 @@ public sealed class Engine
             ExpectByUtc = _clock.UtcNow + (res.Walking ? TimeSpan.FromMinutes(8) : expect.Value.timeout), // เดินหลายแมปใช้เวลา
             Attempt = n,
         };
-        if (cmd is TravelCmd or WarpToCampCmd && State.Goal == FarmGoal.Main && State.BackupDeadlineUtc != null && State.MainReturnOrderedUtc == null)
+        if (cmd is TravelCmd or WarpToCampCmd or WalkToCampCmd && State.Goal == FarmGoal.Main && State.BackupDeadlineUtc != null && State.MainReturnOrderedUtc == null)
         {
             State.MainReturnOrderedUtc = _clock.UtcNow;
             _log.Write("main_return_ordered", new { map = Target.Name });
@@ -561,6 +593,7 @@ public sealed class Engine
         if (ShopReason(o) is { } why
             && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes)))
         {
+            if (!_s.UsePremiumShop && !IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp($"{why} · กลับแคมป์ไปหาลุงโกโก้", now);
             if (_s.UsePremiumShop)
                 return ($"{why} · ให้ Premium ไปร้าน", new BuySuppliesCmd(),
                     ("shop", ExpectKind.RedAtLeast, Math.Max(1, _s.MinRedPotions).ToString(), TimeSpan.FromSeconds(120)));
@@ -571,8 +604,7 @@ public sealed class Engine
         if (LowRed(o))
         {
             if (!IsCamp(o.MapName))
-                return ($"ยาแดงเหลือ {RedLeft(o)} (ต่ำกว่า {_s.MinRedPotions}) · วาร์ปกลับแคมป์ (AUTO ยังสู้อยู่)", new WarpToCampCmd(_s.CampMap),
-                    ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+                return ToCamp($"ยาแดงเหลือ {RedLeft(o)} (ต่ำกว่า {_s.MinRedPotions}) · วาร์ปกลับแคมป์ (AUTO ยังสู้อยู่)", now);
             var retry = State.LastShopUtc is { } lsu ? ToLocal(lsu + TimeSpan.FromMinutes(_s.ShopRetryMinutes)).ToString("HH:mm") : "เร็ว ๆ นี้";
             return ($"ยาแดงเหลือ {RedLeft(o)} · ไม่ออกไปฟาร์มจนกว่าจะซื้อยาได้ (ลองซื้อใหม่ {retry})", null, null);
         }
@@ -583,8 +615,7 @@ public sealed class Engine
             if (now < restUntil)
             {
                 if (!IsCamp(o.MapName))
-                    return ($"พักหลังตายซ้ำ · วาร์ปกลับแคมป์", new WarpToCampCmd(_s.CampMap),
-                        ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+                    return ToCamp($"พักหลังตายซ้ำ · วาร์ปกลับแคมป์", now);
                 return ($"พักที่แคมป์ ({State.RestReason}) · กลับไปฟาร์มเอง {ToLocal(restUntil):HH:mm}", null, null);
             }
             State.RestUntilUtc = null;
@@ -605,8 +636,7 @@ public sealed class Engine
         if (AutoStoppedByWeight(o) is { } heavyPct)
         {
             if (!IsCamp(o.MapName))
-                return ($"กระเป๋าหนัก {heavyPct}% (ตั้งแต่ 90% AUTO ของเกมหยุด) · วาร์ปกลับแคมป์", new WarpToCampCmd(_s.CampMap),
-                    ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+                return ToCamp($"กระเป๋าหนัก {heavyPct}% (ตั้งแต่ 90% AUTO ของเกมหยุด) · วาร์ปกลับแคมป์", now);
             var retry = State.LastShopUtc is { } lsh ? ToLocal(lsh + TimeSpan.FromMinutes(_s.ShopRetryMinutes)).ToString("HH:mm") : "เร็ว ๆ นี้";
             _log.Problem("too-heavy", $"กระเป๋าหนัก {heavyPct}% · ตั้งแต่ 90% AUTO ของเกมหยุด ไม่ออกไปฟาร์ม · ลองไปขายใหม่ {retry} (ถ้ายังหนัก ขายหรือฝากคลังเอง)");
             return ($"กระเป๋าหนัก {heavyPct}% · รอที่แคมป์ ลองไปขายใหม่ {retry}", null, null);
@@ -709,8 +739,7 @@ public sealed class Engine
                 return ($"{goalText} · ย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปไปเลย", Travel(o, target) with { FromField = true },
                     ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
             }
-            return ($"{goalText} · จะย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปกลับแคมป์ก่อน", new WarpToCampCmd(_s.CampMap),
-                ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+            return ToCamp($"{goalText} · จะย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปกลับแคมป์ก่อน", now);
         }
         if (o.AutoOn)
         {
@@ -722,21 +751,88 @@ public sealed class Engine
                 // Free AUTO never travels by itself: AUTO on at a map that is not ours means we fought back on the way.
                 // Leave right away by warp (AUTO keeps fighting until it lands) instead of standing there taking hits.
                 if (!_s.UsePremiumShop && State.FightBacks.Count > 0 && now - State.FightBacks[^1] < TimeSpan.FromMinutes(2))
-                    return ($"{goalText} · AUTO สู้อยู่ที่ {o.MapName} (ทางผ่าน) · วาร์ปกลับแคมป์", new WarpToCampCmd(_s.CampMap),
-                        ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+                    return ToCamp($"{goalText} · AUTO สู้อยู่ที่ {o.MapName} (ทางผ่าน) · วาร์ปกลับแคมป์", now);
                 if (_s.TravelFightBack && o.HpPercent is { } fhp && fhp < _s.FightBackHpPercent)
                     return ($"{goalText} · AUTO สู้อยู่ที่ {o.MapName} HP {fhp:0}% รอให้ปลอดภัยก่อน", null, null);
                 if (waited < TimeSpan.FromSeconds(_s.OffTargetGraceSeconds))
                     return ($"{goalText} · AUTO อยู่ {o.MapName} (อาจกำลังเดินทาง) รอ", null, null);
             }
             // Never switch AUTO off out there (a fight with AUTO off costs EXP and gold): warp to camp instead.
-            return ($"{goalText} · AUTO เปิดอยู่ที่ {o.MapName} ซึ่งไม่ใช่เป้าหมาย · วาร์ปกลับแคมป์ก่อน", new WarpToCampCmd(_s.CampMap),
-                ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+            return ToCamp($"{goalText} · AUTO เปิดอยู่ที่ {o.MapName} ซึ่งไม่ใช่เป้าหมาย · วาร์ปกลับแคมป์ก่อน", now);
         }
         State.OffTargetSinceUtc = null;
         if (!IsKnownFarmMap(o.MapName) && IdleWait(now, _s.UsePremiumShop ? _s.RouteIdleGraceSeconds : 3) is { } left2)
             return ($"{goalText} · อยู่ {o.MapName} AUTO ปิด รอ {left2:0} วิ (เผื่อ Premium กำลังพากลับ)", null, null);
         return TravelOrRest(o, target, $"{goalText} · อยู่ {o.MapName ?? "?"} ต้องไป {target.Name}");
+    }
+
+    // ---------- กลับแคมป์ ----------
+
+    DateTimeOffset? _campWarpBlockedUntil;
+    int _campWarpFails;
+    string _campWarpWhy = "";
+    string? _walkHomeMap;
+    DateTimeOffset _walkHomeAt;
+
+    bool CampWarpBlocked(DateTimeOffset now) => _campWarpBlockedUntil is { } u && now < u;
+
+    /// <summary>กลับแคมป์: วาร์ปตามปกติ · วาร์ปไม่ได้อยู่ (เงินไม่พอ/กดแล้วไม่ไป) = เดินกลับ</summary>
+    (string plan, GameCommand? cmd, (string key, ExpectKind kind, string? arg, TimeSpan timeout)? expect) ToCamp(string plan, DateTimeOffset now) =>
+        CampWarpBlocked(now)
+            ? ($"{plan} · {_campWarpWhy} เดินกลับแทน", new WalkToCampCmd(_s.CampMap), ("walk-camp", ExpectKind.AtCamp, null, TimeSpan.FromMinutes(8)))
+            : (plan, new WarpToCampCmd(_s.CampMap), ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
+
+    /// <summary>
+    /// วาร์ปกลับแคมป์ไม่สำเร็จ · true = เลิกวาร์ปไว้ 5 นาที ใช้เดินแทน (urgent: ยาใกล้หมด/เงินไม่พอ = ทันที · ไม่งั้นหลังพลาด 2 ครั้ง)
+    /// (เคยกดวาร์ปซ้ำทั้งที่เงินไม่พอ แล้วพักรอ 5 นาทีกลางแมปมอนจนยาหมดแล้วตาย)
+    /// </summary>
+    bool CampWarpFailed(string why, bool urgent, DateTimeOffset now)
+    {
+        if (!urgent && ++_campWarpFails < 2) return false;
+        _campWarpWhy = why;
+        _campWarpBlockedUntil = now + TimeSpan.FromMinutes(5);
+        _log.Write("camp_warp_blocked", new { why, until = _campWarpBlockedUntil });
+        return true;
+    }
+
+    /// <summary>เดินกลับแคมป์แล้วอยู่แมปเดิมนานเกิน 90 วิ = ติด (AUTO ปิดอยู่ ยืนนานไม่ได้)</summary>
+    bool WalkHomeStalled(Observation o, DateTimeOffset now)
+    {
+        if (o.Screen != GameScreen.InGame || o.MapName != _walkHomeMap) { _walkHomeMap = o.MapName; _walkHomeAt = now; return false; }
+        return now - _walkHomeAt > TimeSpan.FromSeconds(90);
+    }
+
+    // ---------- หน้าเกมค้าง ----------
+
+    DateTimeOffset? _pageBadSince, _pageFixAt;
+    int _pageFixes;
+
+    /// <summary>
+    /// หน้าเกมไม่ตอบเกิน 2 นาที = ปิด-เปิดเบราว์เซอร์ใหม่ · ค้างหน้าโหลดเกิน 5 นาที = รีโหลดก่อน ไม่หายค่อยเปิดใหม่
+    /// แก้แล้วไม่หายเว้นนานขึ้นเรื่อย ๆ (10 → 20 → 40 → 60 นาที) ไม่ปิด-เปิดถี่ · พักแอปอยู่ = ไม่แตะ
+    /// (หน้าต่างถูกย่อ/ซ่อน ไม่ใช่หน้าเกมค้าง ไม่นับ · หน้าที่ไม่รู้จัก = ยังไม่กดอะไรเหมือนเดิม)
+    /// </summary>
+    async Task<TickReport?> MaybeRecoverPageAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        bool stuckScreen = o.Screen == GameScreen.Loading;
+        if (!o.Unreadable && !stuckScreen)
+        {
+            _pageBadSince = null; // อ่านหน้าได้แล้ว (รวมถึงตอนถูกย่อ): เริ่มนับใหม่
+            if (o.Screen != GameScreen.Blocked) { _pageFixAt = null; _pageFixes = 0; }
+            return null;
+        }
+        if (ObserveOnly) { _pageBadSince = null; return null; }
+        _pageBadSince ??= now;
+        var bad = now - _pageBadSince.Value;
+        var wait = TimeSpan.FromMinutes(Math.Min(60, 5 * Math.Pow(2, _pageFixes)));
+        if (bad < TimeSpan.FromMinutes(o.Unreadable ? 2 : 5) || _pageFixAt is { } last && now - last < wait) return null;
+        _pageFixAt = now;
+        GameCommand cmd = o.Unreadable || _pageFixes > 0 ? new RestartBrowserCmd() : new ReloadPageCmd();
+        _pageFixes++;
+        if (State.Pending is { } p) { State.Attempts.Remove(p.Key); State.Pending = null; }
+        var r = await _game.ExecuteAsync(cmd, ct);
+        _log.Write("page_recover", new { screen = o.Screen.ToString(), reason = o.BlockReason, minutes = Math.Round(bad.TotalMinutes, 1), action = cmd.Title, ok = r.Ok, detail = r.Detail });
+        return Report(o, $"หน้าเกมค้างมา {bad.TotalMinutes:0} นาที · {cmd.Title}" + (r.Ok ? "" : $" (ไม่สำเร็จ: {r.Detail})"), cmd);
     }
 
     double? IdleWait(DateTimeOffset now, int graceSeconds)
@@ -883,7 +979,7 @@ public sealed class Engine
         // shop...) drinks nothing, which killed the character. Then the app drinks at the plan's point itself;
         // while AUTO farms the app is only a backup a bit lower.
         double planAt = (PotionPlan?.Best.DrinkAt ?? 0.7) * 100;
-        bool autoFarming = o.AutoOn && !o.WindowOpen && State.Pending?.Key is not ("travel" or "warp-camp" or "shop");
+        bool autoFarming = o.AutoOn && !o.WindowOpen && State.Pending?.Key is not ("travel" or "warp-camp" or "walk-camp" or "shop");
         double limit = autoFarming ? Math.Min(_s.PotionHpPercent, planAt - 10) : Math.Max(_s.PotionHpPercent, planAt);
         if (hp >= limit) return null;
         if (IsCamp(o.MapName)) return null; // safe zone: handled before leaving (TravelOrRest)
@@ -1320,7 +1416,7 @@ public sealed class Engine
         var cur = tq[State.TestIndex];
         if (State.AutoMain?.Name != cur.Name) State.AutoMain = new MapRef { Region = cur.Region, Name = cur.Name };
 
-        if (State.TestMeasureSinceUtc != null && (IsCamp(o.MapName) || State.Pending?.Key is "warp-camp" or "travel"))
+        if (State.TestMeasureSinceUtc != null && (IsCamp(o.MapName) || State.Pending?.Key is "warp-camp" or "walk-camp" or "travel"))
             State.TestMeasureSinceUtc = null; // left the map: start the minute again on arrival
         if (State.TestMeasureSinceUtc is not { } since)
         {
@@ -2111,7 +2207,8 @@ public sealed class Engine
         {
             State.StuckStep = key;
             State.StuckReason = reason;
-            State.CooldownUntilUtc = now + TimeSpan.FromMinutes(_s.StepCooldownMinutes);
+            // กลับแคมป์ไม่ได้ = ยังยืนอยู่กลางมอน: พักสั้น ๆ แล้วลองใหม่ ไม่รอเต็มเวลา
+            State.CooldownUntilUtc = now + (key is "warp-camp" or "walk-camp" ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(_s.StepCooldownMinutes));
             State.Attempts.Remove(key);
             _log.Write("recover_fail", new { step = key, title, reason, attempts = n, retry_at = State.CooldownUntilUtc });
         }

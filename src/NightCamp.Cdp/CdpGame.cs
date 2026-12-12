@@ -137,16 +137,18 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     public async Task<Observation> ObserveAsync(CancellationToken ct)
     {
-        string? minimized = await WindowStateProblemAsync(ct);
+        string? minimized;
         JsonElement o;
         try
         {
+            minimized = await WindowStateProblemAsync(ct);
             var json = await EvalAsync<string>(ObserveJs, ct);
             o = JsonDocument.Parse(json!).RootElement;
         }
-        catch (Exception ex) when (ex is CdpException or JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentNullException || IsDeadLink(ex, ct))
         {
-            return new Observation { Screen = GameScreen.Blocked, BlockReason = "อ่านหน้าเกมไม่ได้: " + ex.Message };
+            var why = ex is OperationCanceledException ? "หน้าเกมไม่ตอบ" : ex.Message;
+            return new Observation { Screen = GameScreen.Blocked, Unreadable = true, BlockReason = "อ่านหน้าเกมไม่ได้: " + why };
         }
 
         string? Str(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -330,6 +332,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
                 ChangeChannelCmd c => await ChangeChannel(c, ct),
                 UseBoostCmd c => await UseBoost(c, ct),
+                WalkToCampCmd c => await WalkToCamp(c, ct),
                 WarpToCampCmd c => await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true),
                 // แมปที่รู้รหัส (แมปบอส/ชั้นดันเจี้ยน): ใช้ระบบเส้นทางของเกมตรง ๆ วาร์ปตรงได้ก็วาร์ป ไม่ได้ก็วาร์ปจุดใกล้สุดแล้วเดิน
                 TravelCmd { Map.Id: { Length: > 0 } } c => await TravelById(c, ct),
@@ -340,7 +343,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         }
         catch (InputBlockedException ex) { return CommandResult.Fail("หยุดกด: " + ex.Message); }
         catch (CdpException ex) { return CommandResult.Fail("CDP: " + ex.Message); }
+        catch (Exception ex) when (IsDeadLink(ex, ct)) { return CommandResult.Fail("หน้าเกมไม่ตอบ"); }
     }
+
+    /// <summary>ช่องเชื่อมกับหน้าเกมตาย/ไม่ตอบในเวลา (ไม่ใช่ผู้ใช้กดหยุด)</summary>
+    static bool IsDeadLink(Exception ex, CancellationToken ct) => !ct.IsCancellationRequested
+        && ex is CdpException or OperationCanceledException or System.Net.WebSockets.WebSocketException or HttpRequestException or ObjectDisposedException;
 
     /// <summary>
     /// แอปอ่านจอเกมจากข้อความภาษาไทย: เบราว์เซอร์ใหม่ที่ตั้งภาษาอังกฤษไว้ให้สลับเกมเป็นไทยก่อน (เกมจำไว้เอง)
@@ -537,6 +545,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     {
         await StopQuestAuto(ct);
         await CloseWindows(ct);
+        // เงินไม่พอค่าวาร์ป: ปุ่มวาร์ปกดได้แต่ไม่ไปไหน แอปเคยรอ/กดซ้ำจนยาหมดแล้วตาย · อ่านราคาไม่ได้ = ลองวาร์ปตามเดิม
+        if (warpOnly && await EvalAsync<bool>($$"""
+            (name => { try { const p = window.__nc.game.player, id = Object.keys(NC.MAPS).find(k => NC.MAPS[k].name === name), w = id && NC.MapWin.kit.warpOf(id);
+              return !!w && typeof w.cost === 'number' && (p.coins ?? p.gold ?? Infinity) < w.cost; } catch (e) { return false; } })({{JsonSerializer.Serialize(c.Map.Name)}})
+            """, ct)) return CommandResult.Fail(FailCodes.NoGold);
         var startZone = await Zone(ct);
         await Key("m", ct);
         await MapPause(ct);
@@ -622,7 +635,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     /// แล้วสั่งระบบนำทางของเกม (เหมือนกด "นำทางไปที่นี่") เดินต่อ · ถ้าจุดที่ยืนอยู่ใกล้กว่าก็เดินจากตรงนี้เลย
     /// ระหว่างเดินแอปยังกินยาและเปิด AUTO สู้กลับเองตามปกติ · ไปถึงครั้งแรกแล้ว ครั้งต่อไปวาร์ปตรงได้
     /// </summary>
-    async Task<CommandResult> WalkRoute(TravelCmd c, CancellationToken ct)
+    async Task<CommandResult> WalkRoute(TravelCmd c, CancellationToken ct, bool autoOnArrival = true)
     {
         var json = await EvalAsync<string>($$"""
             ((name, allowWarp) => {
@@ -690,6 +703,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (!started || !await EvalAsync<bool>("!!(window.NC && NC.Travel && NC.Travel.on)", ct))
             return CommandResult.Fail($"{how} แต่เริ่มเดินไม่ได้ (ระบบนำทางของเกมไม่ทำงาน)");
         // ก้าวเข้าแมปเป้าหมายปุ๊บเปิด AUTO ในเกมทันที ไม่รอแอปเห็นรอบถัดไป (เคยยืนเฉยให้มอนรุมจนตายตอนถึง)
+        if (!autoOnArrival)
+        {
+            // กลับแคมป์: ไม่เปิด AUTO ตอนถึง และเลิกเฝ้าแมปฟาร์มที่ค้างจากรอบก่อน (ไม่งั้นเปิด AUTO กลางทางแล้วหยุดเดิน)
+            await EvalAsync<bool>("(() => { if (window.__ncWalkWatch) clearInterval(window.__ncWalkWatch); window.__ncWalkWatch = null; return true; })()", ct);
+            return CommandResult.Success(how) with { Walking = true };
+        }
         await ArriveWatch(plan.To, null, null, 0, ct);
         return CommandResult.Success($"ยังไม่เคยไป {c.Map.Name}: {how}") with { Walking = true };
     }
@@ -743,6 +762,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         }
         await MapPause(ct);
         return await ClickInView($"#sq [data-warp=\"{mapId}\"]:not([disabled])", ct) ? null : "ไม่เห็นปุ่มวาร์ป";
+    }
+
+    async Task<CommandResult> WalkToCamp(WalkToCampCmd c, CancellationToken ct)
+    {
+        await StopQuestAuto(ct);
+        await CloseWindows(ct);
+        return await WalkRoute(new TravelCmd(c.Camp, false, null, null), ct, autoOnArrival: false);
     }
 
     async Task<CommandResult> TravelById(TravelCmd c, CancellationToken ct)

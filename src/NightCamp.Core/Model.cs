@@ -20,6 +20,8 @@ public sealed record Observation
     public GameScreen Screen { get; init; }
     /// <summary>Why input must not be sent (minimized, hidden tab, wrong size, page missing).</summary>
     public string? BlockReason { get; init; }
+    /// <summary>หน้าเกมไม่ตอบ (ค้าง/แครช/ช่องเชื่อมหลุด) ไม่ใช่แค่ถูกย่อหรือซ่อน: นานเกินกำหนด แอปปิด-เปิดเบราว์เซอร์ใหม่</summary>
+    public bool Unreadable { get; init; }
     public string? MapName { get; init; }
     /// <summary>รหัสแมปในเกม (window.__nc.game.mapId) · null = อ่านไม่ได้</summary>
     public string? MapId { get; init; }
@@ -212,7 +214,7 @@ public sealed record SubmitLoginCmd() : GameCommand("กดแท็บเข้
 public sealed record OpenServerListCmd() : GameCommand("เปิดหน้าเลือกเซิร์ฟเวอร์");
 public sealed record NextCharacterCmd() : GameCommand("กด → เลือกตัวละครถัดไป");
 /// <summary>เซิร์ฟเวอร์รีสตาร์ท/ต่อไม่ได้นาน: รีโหลดหน้าเกม (ตัวละครออฟไลน์อยู่แล้ว)</summary>
-public sealed record ReloadPageCmd() : GameCommand("รีโหลดหน้าเกม (ต่อเซิร์ฟเวอร์ไม่ได้นาน)");
+public sealed record ReloadPageCmd() : GameCommand("รีโหลดหน้าเกม");
 /// <summary>ปิดเบราว์เซอร์เกมแล้วเปิดใหม่ (เปิดนานจนหน่วยความจำบวม) · สั่งเฉพาะตอนตัวละครยืนในแคมป์</summary>
 public sealed record RestartBrowserCmd() : GameCommand("ปิด-เปิดเบราว์เซอร์เกมใหม่");
 public sealed record EnterGameCmd(string Character) : GameCommand($"กดเข้าเล่นด้วย {Character}");
@@ -255,6 +257,8 @@ public sealed record UseBoostCmd(string Kind, string ItemId) : GameCommand($"ใ
 /// <summary>มีคนอื่นในแมปฟาร์ม: วาร์ปกลับฐาน รอให้พ้นการต่อสู้ แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร (แอปพากลับไปฟาร์มต่อเอง)</summary>
 public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSeconds) : GameCommand($"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH ที่ {FarmMap.Name} ไม่มีคน");
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
+/// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
+public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
 public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
 
 public sealed class ShopPlan
@@ -330,6 +334,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public string? LandedMap { get; init; }
     /// <summary>แมปที่ยังไม่เคยไป: วาร์ปไปจุดใกล้สุดแล้วกำลังเดินต่อด้วยระบบนำทางของเกม (ใช้เวลาหลายนาที)</summary>
     public bool Walking { get; init; }
+    /// <summary>ไปร้านไม่สำเร็จเพราะกลับไม่ถึงแคมป์ (ยังยืนอยู่ในแมปมอน)</summary>
+    public bool CampUnreachable { get; init; }
     /// <summary>ตามตีบอส: เห็นบอสในแมปนี้</summary>
     public bool BossSeen { get; init; }
     /// <summary>ตามตีบอส: เลือดบอสที่เห็น (%)</summary>
@@ -357,6 +363,8 @@ public static class FailCodes
     public const string MapNotFound = "map-not-found";
     /// <summary>แมปยังไม่เคยไป ไม่มีปุ่มวาร์ป</summary>
     public const string NoWarp = "no-warp";
+    /// <summary>เงินไม่พอค่าวาร์ป</summary>
+    public const string NoGold = "no-gold";
 }
 
 public interface IGame
