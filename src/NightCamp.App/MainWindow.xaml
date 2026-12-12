@@ -441,7 +441,7 @@
                                 </CheckBox>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
                                     <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox x:Name="TbBoostExpN" Tag="exp" Width="60" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
+                                    <TextBox x:Name="TbBoostExpN" Tag="exp" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
                                     <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
                                 </StackPanel>
                                 </StackPanel>
@@ -454,7 +454,7 @@
                                 </CheckBox>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
                                     <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox x:Name="TbBoostJobN" Tag="job" Width="60" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
+                                    <TextBox x:Name="TbBoostJobN" Tag="job" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
                                     <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
                                 </StackPanel>
                                 </StackPanel>
@@ -467,7 +467,7 @@
                                 </CheckBox>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
                                     <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox x:Name="TbBoostDropN" Tag="drop" Width="60" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
+                                    <TextBox x:Name="TbBoostDropN" Tag="drop" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
                                     <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
                                 </StackPanel>
                                 </StackPanel>
