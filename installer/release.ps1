@@ -3,8 +3,8 @@
 #   1) เพิ่มเลข <Version> ใน Directory.Build.props (ฟีเจอร์ใหม่: 1.1.0 · แก้บั๊ก: 1.0.1)
 #   2) เขียน installer\patchnotes\<เลข>.md  บรรทัดแรก = เรื่องของเวอร์ชันนี้สั้น ๆ (ใช้ตั้งชื่อโฟลเดอร์) บรรทัดต่อไป = รายละเอียด
 #   3) pwsh installer\release.ps1          (-SkipTests = ไม่รันเทส · -NoGit = ไม่ขึ้น GitHub)
-#   ออกเสร็จแล้ว: commit โค้ดทั้งหมดบน branch งาน (อยู่ master = แตก release/v<เลข> ให้) เป็น "v<เลข> - <เรื่อง>" → rebase บน master ล่าสุด
-#   → master เลื่อนตามแบบ fast-forward ติดแท็ก v<เลข> push ขึ้น GitHub และทำหน้า Release แนบตัวติดตั้ง
+#   ก่อน build: commit โค้ดทั้งหมดบน branch งาน (อยู่ master = แตก release/v<เลข> ให้) เป็น "v<เลข> - <เรื่อง>" → rebase บน master ล่าสุด
+#   → master เลื่อนตามแบบ fast-forward (ตัวติดตั้งจึงตรงกับแท็ก) · ออกเสร็จแล้ว ติดแท็ก v<เลข> push ขึ้น GitHub และทำหน้า Release แนบตัวติดตั้ง
 param([string]$Out = 'D:\NightCampFarm-ตัวแจก', [switch]$SkipTests, [switch]$NoGit)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -27,6 +27,29 @@ if ($old) { throw "มีเวอร์ชัน $ver แล้ว ($($old[0].N
 if (-not $NoGit -and (Test-Path (Join-Path $root '.git'))) {
   git -C $root rev-parse -q --verify "refs/tags/v$ver" | Out-Null
   if (-not $LASTEXITCODE) { throw "มีแท็ก v$ver ใน git แล้ว · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
+}
+
+# git ก่อน build (ตัวติดตั้งต้องตรงกับแท็ก: เคย build ก่อนแล้วค่อย rebase = งานที่ทีมรวมบน GitHub เข้าแท็กแต่ไม่อยู่ในตัวติดตั้ง)
+# ทำงานบน branch แยก: commit บน branch → rebase บน master ล่าสุดจาก GitHub → master เลื่อนตาม (fast-forward) · อยู่ master อยู่แล้ว = แตก release/v<เลข> ให้ก่อน
+$git = -not $NoGit -and (Test-Path (Join-Path $root '.git'))
+if ($git) {
+  Push-Location $root
+  try {
+    $main = 'master'
+    $branch = (git branch --show-current).Trim()
+    if (-not $branch) { throw 'git ไม่ได้อยู่บน branch (detached HEAD)' }
+    if ($branch -eq $main) { $branch = "release/v$ver"; git switch -q -c $branch; if ($LASTEXITCODE) { throw "แตก branch $branch ไม่ผ่าน" } }
+    git add -A; if ($LASTEXITCODE) { throw 'git add ไม่ผ่าน' }
+    git diff --cached --quiet
+    if ($LASTEXITCODE) { git commit -q -m $name; if ($LASTEXITCODE) { throw 'git commit ไม่ผ่าน' } }
+    git fetch -q origin $main; if ($LASTEXITCODE) { throw 'ดึง master จาก GitHub ไม่ผ่าน' }
+    $incoming = @(git log --format='%h %an: %s' "HEAD..origin/$main")
+    git rebase -q "origin/$main"; if ($LASTEXITCODE) { git rebase --abort; throw "rebase $branch บน origin/$main ไม่ผ่าน (โค้ดชนกัน) · แก้เองแล้วรันใหม่" }
+    git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
+    git merge -q --ff-only $branch; if ($LASTEXITCODE) { throw "รวม $branch เข้า $main แบบ fast-forward ไม่ได้" }
+    git branch -q -d $branch
+    if ($incoming) { "  รวมงานจาก GitHub ที่ยังไม่มีในเครื่อง (อยู่ในตัวติดตั้งนี้ด้วย · ใส่ใน patch note):"; $incoming | ForEach-Object { "    $_" } }
+  } finally { Pop-Location }
 }
 
 Push-Location $root
@@ -62,24 +85,10 @@ Move-Item $tmpZip $zip
 "  โฟลเดอร์: $dest"
 "  zip:     $zip"
 
-# GitHub: 1 เวอร์ชัน = 1 commit + แท็ก + หน้า Release (แนบตัวติดตั้ง)
-# ทำงานบน branch แยก: commit บน branch → rebase บน master ล่าสุด → master เลื่อนตาม (fast-forward) → push master + แท็ก
-# (อยู่ master อยู่แล้ว = แตก branch release/v<เลข> ให้ก่อน)
-if (-not $NoGit -and (Test-Path (Join-Path $root '.git'))) {
+# GitHub: 1 เวอร์ชัน = 1 commit + แท็ก + หน้า Release (แนบตัวติดตั้ง) · commit/rebase ทำไว้ก่อน build แล้ว (ด้านบน)
+if ($git) {
   Push-Location $root
   try {
-    $main = 'master'
-    $branch = (git branch --show-current).Trim()
-    if (-not $branch) { throw 'git ไม่ได้อยู่บน branch (detached HEAD)' }
-    if ($branch -eq $main) { $branch = "release/v$ver"; git switch -q -c $branch; if ($LASTEXITCODE) { throw "แตก branch $branch ไม่ผ่าน" } }
-    git add -A; if ($LASTEXITCODE) { throw 'git add ไม่ผ่าน' }
-    git diff --cached --quiet
-    if ($LASTEXITCODE) { git commit -q -m $name; if ($LASTEXITCODE) { throw 'git commit ไม่ผ่าน' } }
-    git fetch -q origin $main; if ($LASTEXITCODE) { throw 'ดึง master จาก GitHub ไม่ผ่าน' }
-    git rebase -q "origin/$main"; if ($LASTEXITCODE) { git rebase --abort; throw "rebase $branch บน origin/$main ไม่ผ่าน (โค้ดชนกัน) · แก้เองแล้วรันใหม่" }
-    git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
-    git merge -q --ff-only $branch; if ($LASTEXITCODE) { throw "รวม $branch เข้า $main แบบ fast-forward ไม่ได้" }
-    git branch -q -d $branch
     git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
     git push -q origin $main "v$ver"; if ($LASTEXITCODE) { throw 'push ขึ้น GitHub ไม่ผ่าน' }
     $body = [IO.Path]::GetTempFileName()
