@@ -123,6 +123,9 @@ public sealed partial class CdpGame
         var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
         int matsDeposited = plan.DepositKeptGear ? await DepositMaterials(ct) : 0;
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
+        // ไม่ได้ตั้งให้ซื้อยาฟ้า (ใช้ HP แทน SP) = ยาฟ้าในตัวฝากคลังให้หมด ไม่ให้เกมหยิบกิน/ถ่วงกระเป๋า
+        var blues = !PotionJobs(plan).Any(j => j.id.StartsWith("blue")) ? await StoreAllPotions("blue", "ยาฟ้า", ct) : null;
+        if (blues != null) leaves = leaves == null ? blues : leaves + " · " + blues;
         await CloseWindows(ct);
         return CommandResult.Success(
             (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (leaves != null ? " · " + leaves : "")
@@ -662,6 +665,26 @@ public sealed partial class CdpGame
         }
         return now == bag ? $"{name}: คลังไม่ตอบ"
             : kind == "put" ? $"{name} ฝากคลัง {bag - now} (เหลือในตัว {now})" : $"{name} เบิกจากคลัง {now - bag} (ในตัว {now})";
+    }
+
+    /// <summary>ฝากยาสีนี้ทุกขนาดในตัวเข้าคลังลุงโกโก้ (คำสั่งเดียวกับปุ่มฝากคลังของเกม) · null = ไม่มีในตัว</summary>
+    async Task<string?> StoreAllPotions(string color, string name, CancellationToken ct)
+    {
+        int stored = 0;
+        bool noReply = false;
+        foreach (var id in PotionKeys.Keys.Where(k => k.StartsWith(color)))
+        {
+            int have = await PotionCount(id, ct);
+            if (have <= 0) continue;
+            string key = JsonSerializer.Serialize(id);
+            if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('put', {key}, {have}))", ct))
+                return $"{name}: ยืนไม่ถึงคลังลุงโกโก้";
+            int now = have;
+            for (int i = 0; i < 10 && now == have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
+            if (now == have) noReply = true;
+            stored += have - now;
+        }
+        return stored > 0 ? $"{name} ฝากคลัง {stored} ขวด" : noReply ? $"{name}: คลังไม่ตอบ" : null;
     }
 
     /// <summary>ยาที่ฝากไว้ในคลังลุงโกโก้: เบิกมาใช้ก่อนซื้อใหม่ (คืนจำนวนที่เบิกได้)</summary>
