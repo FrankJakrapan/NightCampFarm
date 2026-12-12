@@ -12,7 +12,7 @@ public sealed class SimulationTests : IDisposable
     readonly ManualClock _clock = new(Start);
     readonly FakeWorld _w;
     // Legacy (Premium) behaviour for the original scenarios; free-AUTO tests switch these on.
-    readonly AppSettings _s = new() { TimeZoneId = "UTC", UsePremiumShop = true, AutoPickMap = false, ManageGameAutoPotion = false, ManageGameAuto = false, MaxDeaths = 2, BackupMinutes = 35, CharacterName = "Rush Bullet", CharacterSlot = 0 };
+    readonly AppSettings _s = new() { MainMap = TestMaps.Main, BackupMaps = TestMaps.Backups, TimeZoneId = "UTC", UsePremiumShop = true, AutoPickMap = false, ManageGameAutoPotion = false, ManageGameAuto = false, MaxDeaths = 2, BackupMinutes = 35, CharacterName = "Rush Bullet", CharacterSlot = 0 };
 
     string StatePath => Path.Combine(_dir, "state.json");
     string LogDir => Path.Combine(_dir, "logs");

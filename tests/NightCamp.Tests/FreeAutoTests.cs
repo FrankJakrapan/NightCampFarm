@@ -10,7 +10,7 @@ public sealed class FreeAutoTests : IDisposable
     static readonly DateTimeOffset Start = new(2026, 12, 8, 23, 0, 0, TimeSpan.Zero);
     readonly ManualClock _clock = new(Start);
     readonly FakeWorld _w;
-    readonly AppSettings _s = new() { TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, AutoPickMap = true, MaxDeaths = 2 };
+    readonly AppSettings _s = new() { TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups, AutoPickMap = true, MaxDeaths = 2 };
 
     const string Canyon = "ใจกลางหุบผา";
     const string Oasis = "โอเอซิสแห้งขอด";
@@ -1048,7 +1048,7 @@ public sealed class TravelPotionTests
         var dir = Path.Combine(Path.GetTempPath(), "ncm-pot-" + Guid.NewGuid().ToString("N")[..6]);
         var clock = new ManualClock(new DateTimeOffset(2026, 12, 8, 23, 0, 0, TimeSpan.Zero));
         var w = new FakeWorld(clock) { Map = "ปากเหมืองลึก", AutoOn = false, Hp = 640, Vit = 38 }; // 65%: above the old 45% line
-        var s = new AppSettings { TimeZoneId = "UTC", AutoPickMap = false };
+        var s = new AppSettings { MainMap = TestMaps.Main, BackupMaps = TestMaps.Backups, TimeZoneId = "UTC", AutoPickMap = false };
         using (var log = new EventLog(Path.Combine(dir, "logs"), clock, s.Log, "t"))
         {
             var e = new Engine(w, clock, s, new StateStore(Path.Combine(dir, "state.json")), log);

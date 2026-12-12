@@ -2054,7 +2054,7 @@ public sealed class Engine
             _log.Write("death_guard", new { action = "main_unsafe", until = State.MainUnsafeUntilUtc });
             SetGoal(FarmGoal.Backup, $"ตาย {_s.MaxDeaths} ครั้งใน {_s.DeathWindowMinutes} นาทีระหว่างรอบหลัก", now);
         }
-        else if (State.Goal == FarmGoal.Backup && State.BackupIndex % _s.BackupMaps.Count + 1 < _s.BackupMaps.Count)
+        else if (State.Goal == FarmGoal.Backup && _s.BackupMaps.Count > 0 && State.BackupIndex % _s.BackupMaps.Count + 1 < _s.BackupMaps.Count)
         {
             State.BackupIndex++;
             EndFarm("ตายซ้ำ เปลี่ยนแมปสำรอง");

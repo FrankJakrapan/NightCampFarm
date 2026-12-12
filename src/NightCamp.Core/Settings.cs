@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NightCamp.Core;
 
@@ -18,16 +19,14 @@ public sealed class AppSettings
     /// <summary>ตัวละครช่องที่เท่าไหร่บนหน้าเลือกตัว (1 = ซ้ายสุด) · 0 = หาจากชื่อ</summary>
     public int CharacterSlot { get; set; } = 1;
 
-    public MapRef MainMap { get; set; } = new() { Region = "แดนใต้สีแดง", Name = "ห้องสูบน้ำเหมืองท่วม" };
+    /// <summary>แมปหลัก · ว่าง = ผู้ใช้ยังไม่ได้เลือก (ไม่ใส่แมปตั้งต้นให้ เพราะเลเวลตัวละครแต่ละคนไม่เท่ากัน)</summary>
+    public MapRef MainMap { get; set; } = new();
+    [JsonIgnore] public bool HasMainMap => !string.IsNullOrWhiteSpace(MainMap?.Name);
     /// <summary>In-game coordinate of the main spot, kept for reference/restoring the Premium farm point.</summary>
     public string MainSpot { get; set; } = "(1035, 593)";
 
     public bool BackupEnabled { get; set; } = true;
-    public List<MapRef> BackupMaps { get; set; } =
-    [
-        new() { Region = "แดนใต้สีแดง", Name = "เหมืองลึกผลึกส้ม" },
-        new() { Region = "แดนใต้สีแดง", Name = "โถงหินจีโอด" },
-    ];
+    public List<MapRef> BackupMaps { get; set; } = [];
     public int BackupMinutes { get; set; } = 40;
 
     /// <summary>ล่าบอส: บอสที่เลือกเกิดเมื่อไหร่ไปตี (ไล่ตามลำดับ) ไม่มีตัวไหนเกิดก็ฟาร์มแมปหลัก</summary>
