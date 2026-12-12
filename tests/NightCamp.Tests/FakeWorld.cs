@@ -108,6 +108,16 @@ public sealed class FakeWorld : IGame
     public void AmbushOnTheWay(string map, DateTimeOffset at) => AtTime(at, () => { AmbushMap = map; _arriveDetour = map; });
     string? _arriveDetour;
     public int RestPresses { get; private set; }
+    /// <summary>เงินไม่พอค่าวาร์ป: เกมจริงตอบได้ตั้งแต่ก่อนกด</summary>
+    public bool NoGoldForWarp { get; set; }
+    /// <summary>กดวาร์ปได้แต่ไม่ไปไหน</summary>
+    public bool WarpDoesNothing { get; set; }
+    /// <summary>เริ่มเดินกลับแคมป์แล้วติดอยู่ที่เดิม</summary>
+    public bool WalkHomeStuck { get; set; }
+    /// <summary>หน้าเกมไม่ตอบจนกว่าจะปิด-เปิดเบราว์เซอร์ใหม่</summary>
+    public bool PageHung { get; set; }
+    public bool RestartFixesPage { get; set; } = true;
+    public int Reloads { get; private set; }
 
     // ---- free AUTO (no Premium) ----
     public int? Vit { get; set; }
@@ -202,6 +212,7 @@ public sealed class FakeWorld : IGame
     public Task<Observation> ObserveAsync(CancellationToken ct)
     {
         Simulate();
+        if (PageHung) return Task.FromResult(new Observation { Screen = GameScreen.Blocked, Unreadable = true, BlockReason = "อ่านหน้าเกมไม่ได้: หน้าเกมไม่ตอบ" });
         var o = Screen switch
         {
             GameScreen.InGame or GameScreen.Summary => new Observation
@@ -267,11 +278,21 @@ public sealed class FakeWorld : IGame
             LifeStopCmd => Do(() => { if (LifeJob != null) LifeStops++; LifeJob = null; }),
             CloseWindowsCmd => CommandResult.Success(),
             // ปิด-เปิดเบราว์เซอร์: ตัวละครยังอยู่ที่เดิม หน้าเกมกลับมาที่หน้าเลือกตัว
-            RestartBrowserCmd => Do(() => { BrowserRestarts++; PageLoadedAt = now; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
+            RestartBrowserCmd => Do(() => { BrowserRestarts++; PageHung &= !RestartFixesPage; PageLoadedAt = now; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
             ReturnToCampCmd when Screen == GameScreen.Dead => Do(() => { Screen = GameScreen.InGame; Map = Camp; Hp = RespawnHp; }),
             BuySuppliesCmd when Screen == GameScreen.InGame && ShopWorks => Do(() => { RedPotions = 150; Map = Camp; Weight = 0; }),
             DrinkPotionCmd when Screen == GameScreen.InGame && RedPotions > 0 => Do(() => { RedPotions--; Hp = Math.Min(981, Hp + 400); }),
             RestCmd when Screen == GameScreen.InGame => Do(() => { _resting = true; RestPresses++; }),
+            ReloadPageCmd => Do(() => { Reloads++; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
+            WarpToCampCmd when NoGoldForWarp => CommandResult.Fail(FailCodes.NoGold),
+            WarpToCampCmd when WarpDoesNothing => CommandResult.Success(),
+            ShopTripCmd when Map != Camp && NoGoldForWarp => CommandResult.Fail(FailCodes.NoGold) with { CampUnreachable = true },
+            ShopTripCmd when Map != Camp && WarpDoesNothing => CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ") with { CampUnreachable = true },
+            WalkToCampCmd when Screen == GameScreen.InGame => Do(() =>
+            {
+                AutoOn = false; _resting = false;
+                if (!WalkHomeStuck) { _arriveAt = now + TimeSpan.FromSeconds(60); _arriveMap = Camp; }
+            }) with { Walking = true },
             WarpToCampCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }),
             SetAutoPotionCmd c when Screen == GameScreen.InGame => Do(() => AutoHp = c.HpFraction),
             UseBoostCmd c when Screen == GameScreen.InGame && BoostHave != null => Do(() =>

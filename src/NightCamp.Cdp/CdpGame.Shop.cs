@@ -13,8 +13,27 @@ public sealed partial class CdpGame
 {
     // ---------- AUTO potion threshold ----------
 
+    /// <summary>
+    /// ตั้งจุดกินยาผ่านฟังก์ชันเดียวกับปุ่มในหน้าต่าง AUTO (แบบเดียวกับ ApplyGameAuto) ไม่ต้องเปิดหน้าต่าง
+    /// นับว่าสำเร็จเมื่อค่าใน NC.Auto.set เปลี่ยนเป็นค่าที่สั่งจริง · กดแล้วไม่มีอะไรเปลี่ยน = อาจตั้งไว้แล้ว: สลับไปค่าอื่นแล้วกดกลับเพื่อยืนยัน
+    /// false = เกมไม่รับ ให้ไปกดในหน้าต่าง AUTO แทน
+    /// </summary>
+    Task<bool> PressAutoPotion(string attr, double want, double other, CancellationToken ct) =>
+        EvalAsync<bool>(AutoPotionJs + string.Create(CultureInfo.InvariantCulture, $"('{attr}', {want:0.#}, {other:0.#})"), ct);
+
+    const string AutoPotionJs = """
+        ((attr, want, other) => { const A = window.NC && NC.Auto, g = window.NC && NC.game;
+          if (!A || !A.set || !A.press || !g || !g.player) return false;
+          const is = (x, v) => (typeof x === 'number' || typeof x === 'string' && x !== '') && (Math.abs(+x - v) < 0.001 || v > 0 && Math.abs(+x - v * 100) < 0.1);
+          const press = v => { const before = Object.assign({}, A.set); A.press(g, { af: '', [attr]: String(v) });
+            return Object.keys(A.set).find(k => A.set[k] !== before[k] && is(A.set[k], v)); };
+          try { let k = press(want); if (!k && press(other)) k = press(want);
+            if (!k) return false; if (A.saveSet) A.saveSet(); return true; } catch (e) { return false; } })
+        """;
+
     async Task<CommandResult> SetAutoPotion(SetAutoPotionCmd c, CancellationToken ct)
     {
+        if (await PressAutoPotion("hp", c.HpFraction, c.HpFraction == 0.5 ? 0.7 : 0.5, ct)) return CommandResult.Success();
         await CloseWindows(ct);
         if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
         await Pause(ct);
@@ -29,6 +48,7 @@ public sealed partial class CdpGame
 
     async Task<CommandResult> SetAutoSp(SetAutoSpPotionCmd c, CancellationToken ct)
     {
+        if (await PressAutoPotion("sp", c.SpFraction, c.SpFraction == 0.2 ? 0.4 : 0.2, ct)) return CommandResult.Success();
         await CloseWindows(ct);
         if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
         await Pause(ct);
@@ -90,7 +110,7 @@ public sealed partial class CdpGame
         {
             // Warp (works with AUTO on, from anywhere); walking would need AUTO off on a farm map.
             var t = await Travel(new TravelCmd(plan.Camp, true, null, null), ct, warpOnly: true);
-            if (!t.Ok) return CommandResult.Fail("กลับแคมป์ไม่ได้: " + t.Detail);
+            if (!t.Ok) return CommandResult.Fail(t.Detail == FailCodes.NoGold ? FailCodes.NoGold : "กลับแคมป์ไม่ได้: " + t.Detail) with { CampUnreachable = true };
             bool arrived = false;
             for (int i = 0; i < 60 && !arrived; i++)
             {
@@ -98,7 +118,7 @@ public sealed partial class CdpGame
                 arrived = _s.CampNames.Contains(await Zone(ct) ?? "")
                           && await EvalAsync<bool>("!!window.__nc?.game?.world?.shop", ct);
             }
-            if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ");
+            if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ") with { CampUnreachable = true };
             await Task.Delay(1500, ct);
         }
         // ต้มยาที่ป้าหมีหม้อดำ ซ่อมของที่ป๋าหมูหริ่ง (ตามบทบาท NPC ของเกม) แล้วค่อยไปลุงโกโก้
@@ -401,12 +421,10 @@ public sealed partial class CdpGame
                 await Pause(ct);
                 atForge = true;
             }
-            long gold0 = await Gold(ct);
+            long gold0 = await Gold(ct), reserve = ShopBudget.KeepForPotions(gold0, plan.GoldReserve);
             string? why = null;
             for (int round = 0; round < 10 && total < count; round++)
             {
-                long gold = await Gold(ct);
-                long reserve = Math.Min(plan.GoldReserve, gold / 10);
                 int batches = Math.Min(10, (count - total + 9) / 10);
                 var js = $$"""
                     ((id, want, reserve) => {
@@ -464,6 +482,7 @@ public sealed partial class CdpGame
         await ClickSelector("#sq .win[data-sq=shop] [data-tab=buy]", ct);
         await Task.Delay(600, ct);
         var parts = new List<string>();
+        long reserve = ShopBudget.KeepForPotions(await Gold(ct), plan.GoldReserve);
         foreach (var (id, count, sizeOnly) in PotionJobs(plan))
         {
             if (!PotionKeys.TryGetValue(id, out var info) || count <= 0) continue;
@@ -474,10 +493,7 @@ public sealed partial class CdpGame
             if (taken > 0) { parts.Add($"{id} เบิกจากคลัง {taken}"); total += taken; have += taken; start = have; }
             for (int round = 0; round < 12 && total < target; round++)
             {
-                long gold = await Gold(ct);
-                // เงินสำรองไม่เกิน 10% ของที่มี: ตัวเงินน้อยยังซื้อยาได้ (ยาสำคัญกว่าเงินเก็บ)
-                long reserve = Math.Min(plan.GoldReserve, gold / 10);
-                int n = (int)Math.Min(Math.Min(100, target - total), (gold - reserve) / info.price);
+                int n = ShopBudget.Affordable(await Gold(ct), reserve, info.price, Math.Min(100, target - total));
                 if (n <= 0) break;
                 if (!await CartBuy(id, n, ct)) break;
                 int now = await PotionCount(id, ct);
@@ -510,7 +526,7 @@ public sealed partial class CdpGame
 
     /// <summary>
     /// ขนนกไออุ่น (ร้านลุงโกโก้ 800 coins): หมดแรงตั้งแต่ Lv 20 เสีย EXP 1% ของหลอด · มีขนนก เกมใช้แทนอัตโนมัติ ไม่เสีย EXP
-    /// ซื้อให้มีในตัวครบ keep อัน · เหลือเงินสำรองแบบเดียวกับยา · null = มีครบแล้ว
+    /// ซื้อให้มีในตัวครบ keep อัน · เหลือเงินสำรองเต็มจำนวน (ยาและค่าวาร์ปสำคัญกว่า) · null = มีครบแล้ว
     /// </summary>
     async Task<string?> BuyFeathers(ShopPlan plan, CancellationToken ct)
     {
@@ -518,13 +534,13 @@ public sealed partial class CdpGame
         if (have >= plan.KeepFeathers) return null;
         int price = (int)(await EvalAsync<double?>("(window.NC?.Shop?.POTIONS || []).find(q => q.id === 'feather')?.price ?? null", ct) ?? 0);
         if (price <= 0) return "ไม่ได้ซื้อขนนก (ร้านไม่มีขาย)";
+        long reserve = ShopBudget.KeepForExtras(plan.GoldReserve);
+        if (ShopBudget.Affordable(await Gold(ct), reserve, price, 1) == 0) return $"ไม่ได้ซื้อขนนก (กันเงินไว้ {reserve:N0} สำหรับยาและค่าวาร์ป)";
         await ClickSelector("#sq .win[data-sq=shop] [data-tab=buy]", ct);
         await Task.Delay(600, ct);
         for (int round = 0; round < 3 && have < plan.KeepFeathers; round++)
         {
-            long gold = await Gold(ct);
-            long reserve = Math.Min(plan.GoldReserve, gold / 10);
-            int n = (int)Math.Min(plan.KeepFeathers - have, (gold - reserve) / price);
+            int n = ShopBudget.Affordable(await Gold(ct), reserve, price, plan.KeepFeathers - have);
             if (n <= 0) break;
             if (!await CartBuy("feather", n, ct)) break;
             int now = have;
