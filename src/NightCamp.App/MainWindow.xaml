@@ -1,6 +1,7 @@
 <Window x:Class="NightCamp.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:NightCamp.App"
         Title="Night Camp Farm" Icon="app.ico" Height="830" Width="1220" MinWidth="900" MinHeight="600"
         FontFamily="Leelawadee UI, Segoe UI" FontSize="15" UseLayoutRounding="True"
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Ink}">
@@ -88,7 +89,11 @@
                                 <Border x:Name="Track" CornerRadius="13" Background="{DynamicResource SwitchOff}" BorderThickness="2" BorderBrush="Transparent"/>
                                 <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="4,0,0,0"/>
                             </Grid>
-                            <ContentPresenter VerticalAlignment="Center"/>
+                            <ContentPresenter VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </DockPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
@@ -96,6 +101,7 @@
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="Thumb" Property="Margin" Value="0,0,4,0"/>
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -173,6 +179,91 @@
             <Setter Property="Padding" Value="16"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
             <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+        <!-- หน้าตั้งค่า: การ์ด หัวการ์ด กรอบปุ่มตัวเลือก ปุ่ม −/+ ลิงก์ข้ามหมวด และรายละเอียดที่พับไว้ -->
+        <Style x:Key="SetCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="18,16"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource H}">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="ChipBox" TargetType="Border">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Padding" Value="3"/>
+        </Style>
+        <!-- สีตัวหนังสือของ SegBtn มีไว้ใช้บนแถบหัวสีเข้ม บนการ์ดต้องใช้ Muted ไม่งั้นธีมสว่างอ่านไม่ออก -->
+        <Style x:Key="ChipBtn" TargetType="RadioButton" BasedOn="{StaticResource SegBtn}">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Padding" Value="11,5"/>
+        </Style>
+        <Style x:Key="StepBtn" TargetType="Button" BasedOn="{StaticResource Btn2}">
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="Padding" Value="0,4"/>
+            <Setter Property="Margin" Value="0"/>
+        </Style>
+        <Style x:Key="StepBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="80"/>
+            <Setter Property="Margin" Value="6,0"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="LinkBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource InfoText}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="T" Text="{TemplateBinding Content}" TextWrapping="Wrap" Background="Transparent" Padding="0,3"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Details" TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource InfoText}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" Cursor="Hand" HorizontalAlignment="Left"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" FocusVisualStyle="{x:Null}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                                            <TextBlock x:Name="A" Text="▸" Width="16" Margin="0,4"/>
+                                            <TextBlock x:Name="T" Text="{TemplateBinding Content}" Margin="0,4"/>
+                                        </StackPanel>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="A" Property="Text" Value="▾"/></Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline"/></Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="C" Margin="16,2,0,8" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True"><Setter TargetName="C" Property="Visibility" Value="Visible"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="Stat" TargetType="TextBlock">
             <Setter Property="FontSize" Value="15"/>
@@ -500,7 +591,7 @@
             <TabItem x:Name="TabSettings" Header="ตั้งค่า">
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="248"/>
+                        <ColumnDefinition x:Name="NavCol" Width="248"/>
                         <ColumnDefinition Width="12"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
@@ -514,7 +605,7 @@
                                     <TextBlock DockPanel.Dock="Left" Text="🗺" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="แมปและการฟาร์ม"/>
-                                        <TextBlock x:Name="NavMap" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavMap" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
@@ -523,7 +614,7 @@
                                     <TextBlock DockPanel.Dock="Left" Text="❤" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="การกินยา"/>
-                                        <TextBlock x:Name="NavPotion" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavPotion" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
@@ -532,16 +623,16 @@
                                     <TextBlock DockPanel.Dock="Left" Text="🛒" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="ร้านค้าและกระเป๋า"/>
-                                        <TextBlock x:Name="NavShop" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavShop" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanAuto" AutomationProperties.Name="⚙  AUTO ในเกม">
+                            <ListBoxItem Tag="PanAuto" AutomationProperties.Name="🤖  AUTO ในเกม">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="⚙" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="🤖" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="AUTO ในเกม"/>
-                                        <TextBlock x:Name="NavAuto" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavAuto" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
@@ -550,7 +641,7 @@
                                     <TextBlock DockPanel.Dock="Left" Text="🏷" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="ตัวกรองการขาย"/>
-                                        <TextBlock x:Name="NavSell" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavSell" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
@@ -559,7 +650,7 @@
                                     <TextBlock DockPanel.Dock="Left" Text="🎟" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="Auto Season"/>
-                                        <TextBlock x:Name="NavSeason" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavSeason" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
@@ -568,7 +659,7 @@
                                     <TextBlock DockPanel.Dock="Left" Text="⚙" FontSize="16" Width="28" Margin="0,1,0,0"/>
                                     <StackPanel>
                                         <TextBlock Text="ตัวละครและระบบ"/>
-                                        <TextBlock x:Name="NavSystem" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavSystem" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
@@ -580,51 +671,161 @@
                             <!-- แถบบันทึก (เห็นตลอด) -->
                             <Border DockPanel.Dock="Bottom" Padding="16,10" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0">
                                 <DockPanel>
-                                    <Button x:Name="BtnSave" DockPanel.Dock="Left" Content="💾 บันทึกการตั้งค่า" Click="SaveSettings_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}"/>
+                                    <Button x:Name="BtnSave" DockPanel.Dock="Left" Content="💾 บันทึกการตั้งค่า" Click="SaveSettings_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" ToolTip="Ctrl+S"/>
+                                    <Button x:Name="BtnDiscard" DockPanel.Dock="Left" Content="ยกเลิกการแก้ไข" Click="DiscardSettings_Click" Style="{StaticResource Btn2}" Visibility="Collapsed" ToolTip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
                                     <StackPanel VerticalAlignment="Center" Margin="6,0,0,0">
                                         <TextBlock x:Name="TxtDirty" Text="● มีการแก้ไขที่ยังไม่ได้บันทึก" Foreground="{DynamicResource DirtyText}" FontWeight="SemiBold" Visibility="Collapsed" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="TxtSaved" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtSaved" FontWeight="SemiBold" TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
 
-                            <!-- เนื้อหาหมวด (เลื่อนเฉพาะส่วนนี้) -->
+                            <!-- เนื้อหาหมวด (เลื่อนเฉพาะส่วนนี้) · การ์ดเรียง 2 คอลัมน์เมื่อกว้างพอ -->
                             <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <Grid Margin="30,24,30,22">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="640"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <Grid x:Name="SettingsContent">
+                                <Grid x:Name="SettingsContent" Margin="24,20,24,8" MaxWidth="1480">
 
                                     <!-- ===== แมปและการฟาร์ม ===== -->
                                     <StackPanel x:Name="PanMap">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="map" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="แมปและการฟาร์ม" Style="{StaticResource Title}" FontSize="26"/>
                                                 <TextBlock Text="แมปที่ตัวละครจะฟาร์ม และแผนสำรองเมื่อตายซ้ำ" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="🔎  หาแมปจากชื่อมอนหรือไอเทม" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,10"/>
-                                                <TextBox x:Name="TbMapSearch" TextChanged="MapSearch_Changed" AutomationProperties.Name="ค้นหามอน ไอเทม หรือชื่อแมป"/>
-                                                <TextBlock x:Name="TxtMapSearchNote" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                                           Text="พิมพ์ชื่อมอน ของที่ดรอป หรือชื่อแมป แล้วกดตั้งเป็นแมปหลัก/สำรองได้เลย"/>
-                                                <StackPanel x:Name="PnlMapSearch" Margin="0,4,0,0"/>
-                                            </StackPanel>
-                                        </Border>
-                                        <StackPanel Style="{StaticResource Field}">
-                                            <TextBlock Text="แมปหลัก" Style="{StaticResource FLabel}"/>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
-                                                <ComboBox x:Name="CbMainRegion" SelectionChanged="MainRegion_Changed" ToolTip="โซน"/>
-                                                <ComboBox x:Name="CbMainMap" Grid.Column="2" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="MainMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน"/>
-                                            </Grid>
-                                            <TextBlock x:Name="TxtMainMapInfo" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
-                                            <TextBlock x:Name="TxtMainMapWarn" Foreground="{DynamicResource BadText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
-                                            <TextBlock Text="เลือกโซนก่อน แล้วเลือกแมป · ตัวเลขคือเลเวลมอน · รวมดันเจี้ยนและหอคอยแล้ว (⛔ = ตอนนี้เข้าไม่ได้)" Style="{StaticResource Label}" Margin="0,5,0,0"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="CbWarp" Content="วาร์ปกลับแคมป์ได้ (20 เหรียญ) แทนการเดิน"/>
-
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="📍  แมปหลัก" Style="{StaticResource CardTitle}"/>
+                                                    <local:ResponsiveColumns MinColumnWidth="220" MaxColumns="2">
+                                                        <ComboBox x:Name="CbMainRegion" SelectionChanged="MainRegion_Changed" ToolTip="โซน" AutomationProperties.Name="โซน" Margin="0,0,0,8"/>
+                                                        <ComboBox x:Name="CbMainMap" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="MainMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน" AutomationProperties.Name="แมป" Margin="0,0,0,8"/>
+                                                    </local:ResponsiveColumns>
+                                                    <TextBlock x:Name="TxtMainMapInfo" Style="{StaticResource Label}" Margin="0,0,0,6" Visibility="Collapsed"/>
+                                                    <TextBlock x:Name="TxtMainMapWarn" Foreground="{DynamicResource BadText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
+                                                    <TextBlock Text="เลือกโซนก่อน แล้วเลือกแมป · ตัวเลขคือเลเวลมอน · ⛔ = ตอนนี้เข้าไม่ได้" Style="{StaticResource Label}" Margin="0,0,0,14"/>
+                                                    <CheckBox x:Name="CbWarp" Style="{StaticResource Switch}" AutomationProperties.Name="วาร์ปกลับแคมป์แทนการเดิน" Margin="0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="วาร์ปกลับแคมป์แทนการเดิน" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ครั้งละ 20 เหรียญ" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="🔎  หาแมปจากชื่อมอนหรือไอเทม" Style="{StaticResource CardTitle}"/>
+                                                    <TextBox x:Name="TbMapSearch" TextChanged="MapSearch_Changed" AutomationProperties.Name="ค้นหามอน ไอเทม หรือชื่อแมป"/>
+                                                    <TextBlock x:Name="TxtMapSearchNote" Style="{StaticResource Label}" Margin="0,8,0,0"
+                                                               Text="พิมพ์ชื่อมอน ของที่ดรอป หรือชื่อแมป แล้วกดตั้งเป็นแมปหลัก/สำรองได้เลย"/>
+                                                    <StackPanel x:Name="PnlMapSearch" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🛟  แมปสำรอง" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbBackup" Style="{StaticResource Switch}" AutomationProperties.Name="ใช้แมปสำรองเมื่อตายซ้ำ" Margin="0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ใช้แมปสำรองเมื่อตายซ้ำ" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ตายติดกันที่แมปหลัก → ไปฟาร์มแมปสำรองสักพัก แล้วกลับแมปหลัก" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <StackPanel x:Name="PanBackupDetail" Margin="0,16,0,-14" Visibility="{Binding IsChecked, ElementName=CbBackup, Converter={StaticResource BoolVis}}">
+                                                        <StackPanel Style="{StaticResource Field}">
+                                                            <TextBlock Text="รายการแมปสำรอง (ใช้จากบนลงล่าง)" Style="{StaticResource FLabel}"/>
+                                                            <ListBox x:Name="LstBackups" ItemContainerStyle="{StaticResource MapListItem}" MinHeight="44" MaxHeight="200" Background="{DynamicResource InputBg}" Foreground="{DynamicResource Ink}"
+                                                                     BorderBrush="{DynamicResource InputBorder}" BorderThickness="1"/>
+                                                        </StackPanel>
+                                                        <StackPanel Style="{StaticResource Field}">
+                                                            <TextBlock Text="เพิ่มแมปสำรอง" Style="{StaticResource FLabel}"/>
+                                                            <local:ResponsiveColumns MinColumnWidth="220" MaxColumns="2">
+                                                                <ComboBox x:Name="CbBackupRegion" SelectionChanged="BackupRegion_Changed" ToolTip="โซน" AutomationProperties.Name="โซน" Margin="0,0,0,8"/>
+                                                                <ComboBox x:Name="CbBackupMap" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="BackupMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน" AutomationProperties.Name="แมป" Margin="0,0,0,8"/>
+                                                            </local:ResponsiveColumns>
+                                                            <TextBlock x:Name="TxtBackupMapInfo" Style="{StaticResource Label}" Margin="0,0,0,6" Visibility="Collapsed"/>
+                                                            <TextBlock x:Name="TxtBackupMapWarn" Foreground="{DynamicResource BadText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
+                                                            <WrapPanel>
+                                                                <Button Content="＋ เพิ่ม" Click="AddBackup_Click" Style="{StaticResource Btn2}" Padding="14,5"/>
+                                                                <Button Content="ลบที่เลือก" Click="RemoveBackup_Click" Style="{StaticResource Btn2}" Padding="14,5"/>
+                                                            </WrapPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="ฟาร์มแมปสำรองนาน" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbBackupMin|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ฟาร์มแมปสำรองนาน"/>
+                                                                <TextBox x:Name="TbBackupMin" Style="{StaticResource StepBox}" AutomationProperties.Name="ฟาร์มแมปสำรองนาน"/>
+                                                                <Button Content="+" Tag="TbBackupMin|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ฟาร์มแมปสำรองนาน"/>
+                                                                <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <CheckBox x:Name="CbLvRange" Style="{StaticResource Switch}" AutomationProperties.Name="จำกัดช่วงเลเวลมอน" Margin="0,0,0,14">
+                                                            <StackPanel>
+                                                                <TextBlock Text="จำกัดช่วงเลเวลมอน" TextWrapping="Wrap"/>
+                                                                <TextBlock Text="แมปหลักเกินช่วง → ไปฟาร์มแมปสำรองแทน · ปิดได้ตอนฟาร์มกับปาร์ตี้" Style="{StaticResource Label}" FontSize="13"/>
+                                                            </StackPanel>
+                                                        </CheckBox>
+                                                        <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="2" IsEnabled="{Binding IsChecked, ElementName=CbLvRange}">
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="ต่ำกว่าเราได้ไม่เกิน" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbLvBelow|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ต่ำกว่าเราได้ไม่เกิน"/>
+                                                                    <TextBox x:Name="TbLvBelow" Style="{StaticResource StepBox}" AutomationProperties.Name="ต่ำกว่าเราได้ไม่เกิน"/>
+                                                                    <Button Content="+" Tag="TbLvBelow|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ต่ำกว่าเราได้ไม่เกิน"/>
+                                                                    <TextBlock Text="เวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="สูงกว่าเราได้ไม่เกิน" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbLvAbove|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด สูงกว่าเราได้ไม่เกิน"/>
+                                                                    <TextBox x:Name="TbLvAbove" Style="{StaticResource StepBox}" AutomationProperties.Name="สูงกว่าเราได้ไม่เกิน"/>
+                                                                    <Button Content="+" Tag="TbLvAbove|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม สูงกว่าเราได้ไม่เกิน"/>
+                                                                    <TextBlock Text="เวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </local:ResponsiveColumns>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="channel" Style="{StaticResource HelpBtn}"/>
+                                                        <TextBlock Text="👥  คนอื่นในแมป" Style="{StaticResource CardTitle}"/>
+                                                    </DockPanel>
+                                                    <CheckBox x:Name="CbChannelHop" Style="{StaticResource Switch}" AutomationProperties.Name="ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม" Margin="0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="กลับฐาน → รอให้พ้นการต่อสู้ → ย้ายไป CH ที่แมปนี้ไม่มีใคร แล้วกลับไปฟาร์มต่อ" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="2" Margin="0,16,0,-14" Visibility="{Binding IsChecked, ElementName=CbChannelHop, Converter={StaticResource BoolVis}}">
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="เจอคนอื่นนานเกิน (ไม่นับคนเดินผ่าน)" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbHopAfter|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เจอคนอื่นนานเกิน (ไม่นับคนเดินผ่าน)"/>
+                                                                <TextBox x:Name="TbHopAfter" Style="{StaticResource StepBox}" AutomationProperties.Name="เจอคนอื่นนานเกิน (ไม่นับคนเดินผ่าน)"/>
+                                                                <Button Content="+" Tag="TbHopAfter|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เจอคนอื่นนานเกิน (ไม่นับคนเดินผ่าน)"/>
+                                                                <TextBlock Text="วินาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="รอที่ฐานก่อนย้าย" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbHopWait|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด รอที่ฐานก่อนย้าย"/>
+                                                                <TextBox x:Name="TbHopWait" Style="{StaticResource StepBox}" AutomationProperties.Name="รอที่ฐานก่อนย้าย"/>
+                                                                <Button Content="+" Tag="TbHopWait|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม รอที่ฐานก่อนย้าย"/>
+                                                                <TextBlock Text="วินาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </local:ResponsiveColumns>
+                                                </StackPanel>
+                                            </Border>
+                                        </local:ResponsiveColumns>
                                         <!-- ระบบเลือกแมปอัตโนมัติ: ปิดในโหมดพื้นฐาน (เก็บไว้ให้ค่าเดิมยังบันทึกได้) -->
                                         <StackPanel Visibility="Collapsed">
                                             <CheckBox x:Name="CbAutoMap" Content="🤖 เปลี่ยนแมปให้เองเมื่อแมปนี้ให้ EXP น้อยลง"/>
@@ -636,637 +837,732 @@
                                             <TextBox x:Name="TbRestMin"/>
                                             <TextBox x:Name="TbTrialMin"/>
                                         </StackPanel>
-
-                                        <Border Height="1" Background="{DynamicResource CardBorder}" Margin="0,16,0,18"/>
-                                        <CheckBox x:Name="CbBackup" Style="{StaticResource Switch}" FontWeight="SemiBold" Margin="0,0,0,4">
-                                            <StackPanel>
-                                                <TextBlock Text="ใช้แมปสำรองเมื่อตายซ้ำ" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                                                <TextBlock Text="ตายติดกันที่แมปหลัก → ไปฟาร์มแมปสำรองสักพัก แล้วกลับแมปหลัก" Style="{StaticResource Label}" FontWeight="Normal"/>
-                                            </StackPanel>
-                                        </CheckBox>
-                                        <StackPanel x:Name="PanBackupDetail" Margin="58,12,0,0" Visibility="{Binding IsChecked, ElementName=CbBackup, Converter={StaticResource BoolVis}}">
-                                            <StackPanel Style="{StaticResource Field}">
-                                                <TextBlock Text="รายการแมปสำรอง (ใช้จากบนลงล่าง)" Style="{StaticResource FLabel}"/>
-                                                <ListBox x:Name="LstBackups" ItemContainerStyle="{StaticResource MapListItem}" MinHeight="44" MaxHeight="120" Background="{DynamicResource InputBg}" Foreground="{DynamicResource Ink}"
-                                                         BorderBrush="{DynamicResource InputBorder}" BorderThickness="1"/>
-                                            </StackPanel>
-                                            <StackPanel Style="{StaticResource Field}">
-                                                <TextBlock Text="เพิ่มแมปสำรอง" Style="{StaticResource FLabel}"/>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
-                                                    <ComboBox x:Name="CbBackupRegion" SelectionChanged="BackupRegion_Changed" ToolTip="โซน"/>
-                                                    <ComboBox x:Name="CbBackupMap" Grid.Column="2" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="BackupMap_Changed" ToolTip="แมป"/>
-                                                </Grid>
-                                                <TextBlock x:Name="TxtBackupMapInfo" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
-                                                <TextBlock x:Name="TxtBackupMapWarn" Foreground="{DynamicResource BadText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
-                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                                    <Button Content="＋ เพิ่ม" Click="AddBackup_Click" Style="{StaticResource Btn2}" Padding="14,5"/>
-                                                    <Button Content="ลบที่เลือก" Click="RemoveBackup_Click" Style="{StaticResource Btn2}" Padding="14,5"/>
-                                                </StackPanel>
-                                            </StackPanel>
-                                            <StackPanel Style="{StaticResource Field}">
-                                                <TextBlock Text="ฟาร์มแมปสำรองนาน" Style="{StaticResource FLabel}"/>
-                                                <DockPanel MaxWidth="260" HorizontalAlignment="Left" Width="260">
-                                                    <TextBlock DockPanel.Dock="Right" Text="นาที" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbBackupMin"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                            <TextBlock Text="ช่วงเลเวลมอนที่รับได้ (เทียบกับตัวละคร)" Style="{StaticResource FLabel}"/>
-                                            <CheckBox x:Name="CbLvRange" Style="{StaticResource Switch}" Content="จำกัดช่วงเลเวลมอน (แมปหลักเกินช่วง → ไปฟาร์มแมปสำรองแทน · ปิดได้ตอนฟาร์มกับปาร์ตี้)" Margin="0,0,0,8"/>
-                                            <Grid IsEnabled="{Binding IsChecked, ElementName=CbLvRange}">
-                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                <StackPanel Style="{StaticResource Field}">
-                                                    <TextBlock Text="ต่ำกว่าได้ไม่เกิน" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                    <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Text="เวล" Style="{StaticResource Unit}"/>
-                                                        <TextBox x:Name="TbLvBelow"/>
-                                                    </DockPanel>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                    <TextBlock Text="สูงกว่าได้ไม่เกิน" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                    <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Text="เวล" Style="{StaticResource Unit}"/>
-                                                        <TextBox x:Name="TbLvAbove"/>
-                                                    </DockPanel>
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-
-                                        <Border Height="1" Background="{DynamicResource CardBorder}" Margin="0,16,0,18"/>
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="channel" Style="{StaticResource HelpBtn}" VerticalAlignment="Top"/>
-                                            <CheckBox x:Name="CbChannelHop" Style="{StaticResource Switch}" FontWeight="SemiBold" Margin="0,0,0,4">
-                                                <StackPanel>
-                                                    <TextBlock Text="ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                                                    <TextBlock Text="กลับฐาน → รอให้พ้นการต่อสู้ → ย้ายไป CH ที่แมปนี้ไม่มีใคร แล้วกลับไปฟาร์มต่อ" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
-                                                </StackPanel>
-                                            </CheckBox>
-                                        </DockPanel>
-                                        <Grid Margin="58,12,0,0" Visibility="{Binding IsChecked, ElementName=CbChannelHop, Converter={StaticResource BoolVis}}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                            <StackPanel Style="{StaticResource Field}">
-                                                <TextBlock Text="เจอคนอื่นต่อเนื่องนาน (คนเดินผ่านไม่นับ)" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="วินาที" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbHopAfter"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                <TextBlock Text="รอที่ฐานก่อนย้าย" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="วินาที" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbHopWait"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                        </Grid>
                                     </StackPanel>
 
                                     <!-- ===== การกินยา ===== -->
                                     <StackPanel x:Name="PanPotion" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="potion" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="การกินยา" Style="{StaticResource Title}" FontSize="26"/>
-                                                <TextBlock Text="ตั้งเหมือนหน้าต่าง AUTO ของเกม แอปไปตั้งในเกมให้เอง" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="ตั้งเหมือนหน้าต่าง AUTO ของเกม แอปไปตั้งในเกมให้เอง" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="❤  ยาแดง (HP)" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <TextBlock Text="ดื่มยาแดงเมื่อ HP ต่ำกว่า" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                    <WrapPanel x:Name="ChipAutoHp">
-                                                        <RadioButton GroupName="ChipAutoHp" Tag="30" Content="30%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipAutoHp" Tag="50" Content="50%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipAutoHp" Tag="70" Content="70%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                                <TextBlock Text="กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                <DockPanel Width="200" HorizontalAlignment="Left" Margin="0,0,0,14">
-                                                    <TextBlock DockPanel.Dock="Right" Text="ขวด" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbMinRed"/>
-                                                </DockPanel>
-                                                <CheckBox x:Name="CbTravelFightBack" Style="{StaticResource Switch}" Content="ระหว่างเดินทาง ถ้าเลือดน้อยให้หยุดสู้มอนก่อน" Margin="0,0,0,4"/>
-                                                <TextBlock Text="ปิด = ไม่หยุดสู้ กินยาแดงแล้วรีบเดินต่อให้ถึงแมปหรือบอส · เปิด = เปิด AUTO สู้จนเลือดกลับมาแล้วค่อยเดินต่อ" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="💧  ยาฟ้า (SP)" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <TextBlock Text="ดื่มยาฟ้าเมื่อ SP ต่ำกว่า" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                    <WrapPanel x:Name="ChipAutoSp">
-                                                        <RadioButton GroupName="ChipAutoSp" Tag="0" Content="ปิด" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipAutoSp" Tag="20" Content="20%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipAutoSp" Tag="40" Content="40%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                                <TextBlock Text="กลับไปซื้อเมื่อยาฟ้าเหลือไม่ถึง" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                <DockPanel Width="200" HorizontalAlignment="Left" Margin="0,0,0,14">
-                                                    <TextBlock DockPanel.Dock="Right" Text="ขวด" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbMinBlue"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                        </Border>
-                                        <TextBlock Text="จำนวนและขนาดยาที่ซื้อ ตั้งที่หน้า ร้านค้าและกระเป๋า" Style="{StaticResource Label}" FontSize="12.5"/>
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="❤  ยาแดง (HP)" Style="{StaticResource CardTitle}"/>
+                                                    <TextBlock Text="ดื่มยาแดงเมื่อ HP ต่ำกว่า" Style="{StaticResource FLabel}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,14">
+                                                        <WrapPanel x:Name="ChipAutoHp">
+                                                            <RadioButton GroupName="ChipAutoHp" Tag="30" Content="30%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipAutoHp" Tag="50" Content="50%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipAutoHp" Tag="70" Content="70%" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbMinRed|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง"/>
+                                                            <TextBox x:Name="TbMinRed" Style="{StaticResource StepBox}" AutomationProperties.Name="กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง"/>
+                                                            <Button Content="+" Tag="TbMinRed|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง"/>
+                                                            <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="CbTravelFightBack" Style="{StaticResource Switch}" Content="ระหว่างเดินทาง ถ้าเลือดน้อยให้หยุดสู้มอนก่อน" Margin="0,0,0,4"/>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="ปิด = ไม่หยุดสู้ กินยาแดงแล้วรีบเดินต่อให้ถึงแมปหรือบอส&#10;เปิด = เปิด AUTO สู้จนเลือดกลับมาแล้วค่อยเดินต่อ"/>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="💧  ยาฟ้า (SP)" Style="{StaticResource CardTitle}"/>
+                                                    <TextBlock Text="ดื่มยาฟ้าเมื่อ SP ต่ำกว่า" Style="{StaticResource FLabel}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,14">
+                                                        <WrapPanel x:Name="ChipAutoSp">
+                                                            <RadioButton GroupName="ChipAutoSp" Tag="0" Content="ปิด" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipAutoSp" Tag="20" Content="20%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipAutoSp" Tag="40" Content="40%" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <StackPanel Margin="0">
+                                                        <TextBlock Text="กลับไปซื้อเมื่อยาฟ้าเหลือไม่ถึง" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbMinBlue|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด กลับไปซื้อเมื่อยาฟ้าเหลือไม่ถึง"/>
+                                                            <TextBox x:Name="TbMinBlue" Style="{StaticResource StepBox}" AutomationProperties.Name="กลับไปซื้อเมื่อยาฟ้าเหลือไม่ถึง"/>
+                                                            <Button Content="+" Tag="TbMinBlue|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม กลับไปซื้อเมื่อยาฟ้าเหลือไม่ถึง"/>
+                                                            <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </local:ResponsiveColumns>
+                                        <Button Content="จำนวนและขนาดยาที่ซื้อ ตั้งที่ ร้านค้าและกระเป๋า →" Tag="PanShop" Click="GoSection_Click" Style="{StaticResource LinkBtn}"/>
                                     </StackPanel>
 
+                                    <!-- ===== ร้านค้าและกระเป๋า ===== -->
                                     <StackPanel x:Name="PanShop" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="shop" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="ร้านค้าและกระเป๋า" Style="{StaticResource Title}" FontSize="26"/>
-                                                <TextBlock Text="วาร์ปไปขายของที่ลุงโกโก้ ซื้อยา ซ่อมของ แล้ววาร์ปกลับมาฟาร์มต่อ" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="วาร์ปไปขายของที่ลุงโกโก้ ซื้อยา ซ่อมของ แล้ววาร์ปกลับมาฟาร์มต่อ" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="🎒  เริ่มกลับเมื่อของหนักถึง" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                    <WrapPanel x:Name="ChipWeight">
-                                                        <RadioButton GroupName="ChipWeight" Tag="40" Content="40%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="45" Content="45%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="50" Content="50%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="55" Content="55%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="60" Content="60%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="65" Content="65%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="70" Content="70%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="75" Content="75%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="80" Content="80%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="85" Content="85%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipWeight" Tag="90" Content="90%" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="🧪  เติมยา: ต้มเอง / ซื้อที่ลุงโกโก้" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <CheckBox x:Name="CbBuyPotions" Content="เติมยาให้ครบทุกครั้งที่กลับแคมป์" Margin="0,0,0,8"/>
-                                                <CheckBox x:Name="CbBrewPotions" Content="ต้มยาเองก่อน (ถูกกว่าซื้อ) · วัสดุมอนไม่พอค่อยซื้อส่วนที่ขาด" Margin="0,0,0,14"/>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                    <StackPanel>
-                                                        <TextBlock Text="ยาแดงให้ครบ (นับทุกขนาดรวม)" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                                            <Button Content="−" Tag="TbBuyRed|-10" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลด 10"/>
-                                                            <TextBox x:Name="TbBuyRed" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                            <Button Content="+" Tag="TbBuyRed|10" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่ม 10"/>
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="🎒  เริ่มกลับเมื่อของหนักถึง" Style="{StaticResource CardTitle}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0">
+                                                        <WrapPanel x:Name="ChipWeight">
+                                                            <RadioButton GroupName="ChipWeight" Tag="40" Content="40%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="45" Content="45%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="50" Content="50%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="55" Content="55%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="60" Content="60%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="65" Content="65%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="70" Content="70%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="75" Content="75%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="80" Content="80%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="85" Content="85%" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipWeight" Tag="90" Content="90%" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="🧪  เติมยา" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbBuyPotions" Style="{StaticResource Switch}" Content="เติมยาให้ครบทุกครั้งที่กลับแคมป์" Margin="0,0,0,14"/>
+                                                    <CheckBox x:Name="CbBrewPotions" Style="{StaticResource Switch}" AutomationProperties.Name="ต้มยาเองก่อน (ถูกกว่าซื้อ)" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ต้มยาเองก่อน (ถูกกว่าซื้อ)" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="วัสดุมอนไม่พอค่อยซื้อส่วนที่ขาด" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <Expander Style="{StaticResource Details}" Header="ราคาซื้อและต้ม">
+                                                        <TextBlock Style="{StaticResource Label}" Text="ซื้อขวดละ (เล็ก/กลาง/ใหญ่): ยาแดง 5/16/38 · ยาฟ้า 3/9/22 เหรียญ&#10;ต้ม 10 ขวด: วัสดุมอน 2 ชิ้น + เงินครึ่งราคาซื้อ (เกมใช้วัสดุที่ขายได้ถูกสุดก่อน ของที่ล็อกไว้ไม่ถูกใช้)"/>
+                                                    </Expander>
+                                                    <Expander Style="{StaticResource Details}" Header="ขนาดยา &quot;อัตโนมัติ&quot; เลือกยังไง">
+                                                        <TextBlock Style="{StaticResource Label}" Text="แอปคำนวณจาก HP/SP สูงสุด + VIT/INT + % ที่ตั้งให้ดื่มในหน้า การกินยา แล้วเลือกขนาดที่ได้ HP/SP ต่อเหรียญมากสุดโดยไม่ฟื้นเกินที่ขาด (ผลดูได้ที่การ์ด แผนกินยา ในแดชบอร์ด)"/>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="❤  ยาแดงที่พกไป" Style="{StaticResource CardTitle}"/>
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="ยาแดงให้ครบ (นับทุกขนาดรวม)" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbBuyRed|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ยาแดงให้ครบ (นับทุกขนาดรวม)"/>
+                                                            <TextBox x:Name="TbBuyRed" Style="{StaticResource StepBox}" AutomationProperties.Name="ยาแดงให้ครบ (นับทุกขนาดรวม)"/>
+                                                            <Button Content="+" Tag="TbBuyRed|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ยาแดงให้ครบ (นับทุกขนาดรวม)"/>
                                                             <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                         </StackPanel>
-                                                        <TextBlock Text="ขนาดยาแดง (ต้ม/ซื้อ)" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                        <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                            <WrapPanel x:Name="ChipRedSize">
-                                                                <RadioButton GroupName="ChipRedSize" Tag="smart" Content="อัตโนมัติ" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                                <RadioButton GroupName="ChipRedSize" Tag="small" Content="เล็ก" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                                <RadioButton GroupName="ChipRedSize" Tag="medium" Content="กลาง" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                                <RadioButton GroupName="ChipRedSize" Tag="large" Content="ใหญ่" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                            </WrapPanel>
-                                                        </Border>
-                                                        <CheckBox x:Name="CbRedReserve" Style="{StaticResource Switch}" Content="สำรองยาแดงใหญ่ไว้ตอนเลือดต่ำ" Margin="0,14,0,6"/>
-                                                        <StackPanel Orientation="Horizontal" Margin="58,0,0,6" IsEnabled="{Binding IsChecked, ElementName=CbRedReserve}">
-                                                            <Button Content="−" Tag="TbRedReserve|-10" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดยาใหญ่สำรอง"/>
-                                                            <TextBox x:Name="TbRedReserve" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                            <Button Content="+" Tag="TbRedReserve|10" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มยาใหญ่สำรอง"/>
-                                                            <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                        </StackPanel>
-                                                        <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="58,0,0,14"
-                                                                   Text="เกมกินยาขนาดหลักตามปกติ พอเลือดต่ำกว่า 30% เกมหยิบยาใหญ่เอง · ซื้อเพิ่มจากยาหลัก ไม่นับรวมตอนเช็กว่าต้องกลับไปซื้อยา"/>
                                                     </StackPanel>
-                                                    <StackPanel Grid.Column="2">
-                                                        <TextBlock Text="ยาฟ้าให้ครบ (นับทุกขนาดรวม)" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                                            <Button Content="−" Tag="TbBuyBlue|-10" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลด 10"/>
-                                                            <TextBox x:Name="TbBuyBlue" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                            <Button Content="+" Tag="TbBuyBlue|10" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่ม 10"/>
+                                                    <TextBlock Text="ขนาดยาแดง (ต้ม/ซื้อ)" Style="{StaticResource FLabel}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,14">
+                                                        <WrapPanel x:Name="ChipRedSize">
+                                                            <RadioButton GroupName="ChipRedSize" Tag="smart" Content="อัตโนมัติ" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipRedSize" Tag="small" Content="เล็ก" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipRedSize" Tag="medium" Content="กลาง" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipRedSize" Tag="large" Content="ใหญ่" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <CheckBox x:Name="CbRedReserve" Style="{StaticResource Switch}" Content="สำรองยาแดงใหญ่ไว้ตอนเลือดต่ำ" Margin="0,0,0,10"/>
+                                                    <StackPanel Margin="0,0,0,6" Visibility="{Binding IsChecked, ElementName=CbRedReserve, Converter={StaticResource BoolVis}}">
+                                                        <TextBlock Text="จำนวนยาใหญ่สำรอง" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbRedReserve|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด จำนวนยาใหญ่สำรอง"/>
+                                                            <TextBox x:Name="TbRedReserve" Style="{StaticResource StepBox}" AutomationProperties.Name="จำนวนยาใหญ่สำรอง"/>
+                                                            <Button Content="+" Tag="TbRedReserve|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม จำนวนยาใหญ่สำรอง"/>
                                                             <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                         </StackPanel>
-                                                        <TextBlock Text="ขนาดยาฟ้า (ต้ม/ซื้อ)" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                        <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                            <WrapPanel x:Name="ChipBlueSize">
-                                                                <RadioButton GroupName="ChipBlueSize" Tag="smart" Content="อัตโนมัติ" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                                <RadioButton GroupName="ChipBlueSize" Tag="small" Content="เล็ก" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                                <RadioButton GroupName="ChipBlueSize" Tag="medium" Content="กลาง" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                                <RadioButton GroupName="ChipBlueSize" Tag="large" Content="ใหญ่" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                            </WrapPanel>
-                                                        </Border>
                                                     </StackPanel>
-                                                </Grid>
-                                                <TextBlock Text="อัตโนมัติ: แอปคำนวณจาก HP/SP สูงสุด + VIT/INT + % ที่ตั้งให้ดื่มในหน้า การกินยา แล้วเลือกขนาดที่ได้ HP/SP ต่อเหรียญมากสุดโดยไม่ฟื้นเกินที่ขาด (ผลดูได้ที่การ์ด แผนกินยา ในแดชบอร์ด) · ซื้อขวดละ (เล็ก/กลาง/ใหญ่): ยาแดง 5/16/38 · ยาฟ้า 3/9/22 เหรียญ · ต้ม 10 ขวด: วัสดุมอน 2 ชิ้น + เงินครึ่งราคาซื้อ (เกมใช้วัสดุที่ขายได้ถูกสุดก่อน ของที่ล็อกไว้ไม่ถูกใช้)" Style="{StaticResource Label}" FontSize="12.5" TextWrapping="Wrap"/>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="🔨  ซ่อมของ" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <TextBlock Text="ซ่อมของที่ป๋าหมูหริ่งเมื่อความทนต่ำกว่า (0 = ไม่ซ่อม)" Style="{StaticResource Label}" Margin="0,0,0,6"/>
-                                                <DockPanel Width="200" HorizontalAlignment="Left" Margin="0,0,0,14">
-                                                    <TextBlock DockPanel.Dock="Right" Text="%" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbRepair"/>
-                                                </DockPanel>
-                                                <TextBlock Text="ใบชุบให้มีในตัว (ที่เกินขายทิ้ง · ถ้าล็อกไว้ในกระเป๋าจะฝากคลังแทน · ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง)" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                                <DockPanel Width="200" HorizontalAlignment="Left" Margin="0,0,0,14">
-                                                    <TextBlock DockPanel.Dock="Right" Text="ใบ" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbKeepLeaves"/>
-                                                </DockPanel>
-                                                <TextBlock Text="ขนนกไออุ่นให้มีในตัว (ซื้อที่ลุงโกโก้ อันละ 800 · หมดแรงแล้วไม่เสีย EXP 1% ของหลอด · 0 = ไม่ซื้อ)" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                                <DockPanel Width="200" HorizontalAlignment="Left" Margin="0,0,0,14">
-                                                    <TextBlock DockPanel.Dock="Right" Text="อัน" Style="{StaticResource Unit}"/>
-                                                    <TextBox x:Name="TbKeepFeathers"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                        </Border>
-                                        <CheckBox x:Name="CbDeposit">
-                                            <TextBlock Text="หลังขาย ฝากของที่เหลือเข้าคลังของค่าย ให้กระเป๋าเบา: อุปกรณ์ที่ไม่ได้ใส่ · วัสดุ/ของดรอป รวมของบอสและของที่เกมล็อกไว้ · การ์ดวิชา · ของอาชีพเสริม · เมล็ด · ยาฟ้า (ถ้าไม่ได้ตั้งให้ซื้อ) · ไม่ฝาก: ยาแดง ยาบัฟ อาหาร ไอเทมร้านเพชร (ใบคูณ) ใบชุบตามจำนวนที่ให้มีในตัว · ตอนจะใช้ เบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อเพิ่ม" TextWrapping="Wrap"/>
-                                        </CheckBox>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="เกมกินยาขนาดหลักตามปกติ พอเลือดต่ำกว่า 30% เกมหยิบยาใหญ่เอง · ซื้อเพิ่มจากยาหลัก ไม่นับรวมตอนเช็กว่าต้องกลับไปซื้อยา"/>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="💧  ยาฟ้าที่พกไป" Style="{StaticResource CardTitle}"/>
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="ยาฟ้าให้ครบ (นับทุกขนาดรวม)" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbBuyBlue|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ยาฟ้าให้ครบ (นับทุกขนาดรวม)"/>
+                                                            <TextBox x:Name="TbBuyBlue" Style="{StaticResource StepBox}" AutomationProperties.Name="ยาฟ้าให้ครบ (นับทุกขนาดรวม)"/>
+                                                            <Button Content="+" Tag="TbBuyBlue|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ยาฟ้าให้ครบ (นับทุกขนาดรวม)"/>
+                                                            <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <TextBlock Text="ขนาดยาฟ้า (ต้ม/ซื้อ)" Style="{StaticResource FLabel}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0">
+                                                        <WrapPanel x:Name="ChipBlueSize">
+                                                            <RadioButton GroupName="ChipBlueSize" Tag="smart" Content="อัตโนมัติ" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipBlueSize" Tag="small" Content="เล็ก" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipBlueSize" Tag="medium" Content="กลาง" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipBlueSize" Tag="large" Content="ใหญ่" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🔨  ซ่อมและของติดตัว" Style="{StaticResource CardTitle}"/>
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="ซ่อมที่ป๋าหมูหริ่งเมื่อความทนต่ำกว่า" Style="{StaticResource FLabel}"/>
+                                                        <TextBlock Text="0 = ไม่ซ่อม" Style="{StaticResource Label}" Margin="0,-2,0,6"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbRepair|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ซ่อมที่ป๋าหมูหริ่งเมื่อความทนต่ำกว่า"/>
+                                                            <TextBox x:Name="TbRepair" Style="{StaticResource StepBox}" AutomationProperties.Name="ซ่อมที่ป๋าหมูหริ่งเมื่อความทนต่ำกว่า"/>
+                                                            <Button Content="+" Tag="TbRepair|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ซ่อมที่ป๋าหมูหริ่งเมื่อความทนต่ำกว่า"/>
+                                                            <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="ใบชุบให้มีในตัว" Style="{StaticResource FLabel}"/>
+                                                        <TextBlock Text="ที่เกินขายทิ้ง (ล็อกไว้ = ฝากคลังแทน) · ขาดเบิกจากคลัง · 0 = ไม่ยุ่ง" Style="{StaticResource Label}" Margin="0,-2,0,6"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbKeepLeaves|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ใบชุบให้มีในตัว"/>
+                                                            <TextBox x:Name="TbKeepLeaves" Style="{StaticResource StepBox}" AutomationProperties.Name="ใบชุบให้มีในตัว"/>
+                                                            <Button Content="+" Tag="TbKeepLeaves|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ใบชุบให้มีในตัว"/>
+                                                            <TextBlock Text="ใบ" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0">
+                                                        <TextBlock Text="ขนนกไออุ่นให้มีในตัว" Style="{StaticResource FLabel}"/>
+                                                        <TextBlock Text="ซื้อที่ลุงโกโก้ อันละ 800 · หมดแรงแล้วไม่เสีย EXP 1% ของหลอด · 0 = ไม่ซื้อ" Style="{StaticResource Label}" Margin="0,-2,0,6"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbKeepFeathers|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ขนนกไออุ่นให้มีในตัว"/>
+                                                            <TextBox x:Name="TbKeepFeathers" Style="{StaticResource StepBox}" AutomationProperties.Name="ขนนกไออุ่นให้มีในตัว"/>
+                                                            <Button Content="+" Tag="TbKeepFeathers|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ขนนกไออุ่นให้มีในตัว"/>
+                                                            <TextBlock Text="อัน" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="📦  คลังของค่าย" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbDeposit" Style="{StaticResource Switch}" AutomationProperties.Name="ฝากของที่เหลือเข้าคลังหลังขาย" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ฝากของที่เหลือเข้าคลังหลังขาย" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ให้กระเป๋าเบา · ตอนจะใช้ เบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อเพิ่ม" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <Expander Style="{StaticResource Details}" Header="อะไรฝาก อะไรไม่ฝาก">
+                                                        <TextBlock Style="{StaticResource Label}" Text="ฝาก: อุปกรณ์ที่ไม่ได้ใส่ · วัสดุ/ของดรอป รวมของบอสและของที่เกมล็อกไว้ · การ์ดวิชา · ของอาชีพเสริม · เมล็ด · ยาฟ้า (ถ้าไม่ได้ตั้งให้ซื้อ)&#10;ไม่ฝาก: ยาแดง ยาบัฟ อาหาร ไอเทมร้านเพชร (ใบคูณ) ใบชุบตามจำนวนที่ให้มีในตัว"/>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                        </local:ResponsiveColumns>
+                                        <Button Content="จุดดื่มยาและจุดที่กลับไปซื้อ ตั้งที่ การกินยา →" Tag="PanPotion" Click="GoSection_Click" Style="{StaticResource LinkBtn}"/>
                                         <!-- เงินสำรองใช้ค่าตั้งต้น ไม่ให้ผู้ใช้ต้องตั้ง -->
                                         <TextBox x:Name="TbGoldReserve" Visibility="Collapsed"/>
                                     </StackPanel>
 
-                                    <!-- ===== หน้าต่าง AUTO ของเกม ===== -->
+                                    <!-- ===== AUTO ในเกม ===== -->
                                     <StackPanel x:Name="PanAuto" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="auto" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="AUTO ในเกม" Style="{StaticResource Title}" FontSize="26"/>
-                                                <TextBlock Text="ตัวเลือกเดียวกับหน้าต่างออโต้ฟาร์มของเกม แอปไปตั้งในเกมให้เอง ไม่ต้องเข้าไปตั้งในเกม" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="ตัวเลือกเดียวกับหน้าต่างออโต้ฟาร์มของเกม แอปไปตั้งในเกมให้เอง" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <CheckBox x:Name="CbManageAuto" Style="{StaticResource Switch}" FontWeight="SemiBold" Content="ให้แอปตั้งค่าเหล่านี้ในเกม (ปิด = ใช้ค่าที่ตั้งในเกมเอง)" Margin="0,0,0,16"/>
-                                        <StackPanel x:Name="PnlAuto">
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
+                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
                                             <StackPanel>
-                                                <TextBlock Text="👾  มอนสเตอร์" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <TextBlock Text="ตีทุกตัว = แอปกด &quot;ทั้งหมด&quot; ให้ทุกครั้งที่ถึงแมปฟาร์ม" Style="{StaticResource Label}" FontSize="12.5" Margin="0,-8,0,12" TextWrapping="Wrap"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0">
-                                                    <WrapPanel x:Name="ChipMonsters">
-                                                        <RadioButton GroupName="ChipMonsters" Tag="all" Content="ตีทุกตัวในแมป" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipMonsters" Tag="game" Content="ตามที่เลือกในเกม" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                                <CheckBox x:Name="CbAutoBoss" Style="{StaticResource Switch}" Content="ตีบอสที่เกิดในแมปด้วย" Margin="0,14,0,4"/>
-                                                <TextBlock Text="ปิด = ตอนฟาร์มปกติ AUTO ไม่ไปตีบอสที่เกิดในแมป (บอสที่เลือกในแท็บล่าบอส แอปยังพาไปตีตามปกติ) · ตอนล่าบอส แอปตั้ง AUTO ให้ตีเฉพาะบอส ไม่ตีมอนปกติ (ยังตีสวนตัวที่รุมเรา) จบล่าบอสแล้วคืนค่าเดิม" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="58,0,0,0"/>
+                                                <CheckBox x:Name="CbManageAuto" Style="{StaticResource Switch}" AutomationProperties.Name="ให้แอปตั้งค่าเหล่านี้ในเกม" Margin="0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="ให้แอปตั้งค่าเหล่านี้ในเกม" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="ปิด = ใช้ค่าที่ตั้งในเกมเอง" Style="{StaticResource Label}" FontSize="13"/>
+                                                    </StackPanel>
+                                                </CheckBox>
                                             </StackPanel>
                                         </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="✨  สกิล" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                    <WrapPanel x:Name="ChipSkillMode">
-                                                        <RadioButton GroupName="ChipSkillMode" Tag="all" Content="ใช้ทุกสกิล" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipSkillMode" Tag="basic" Content="ตีธรรมดาอย่างเดียว" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                                <CheckBox x:Name="CbSkillOnly" Style="{StaticResource Switch}" Content="ไม่ตีธรรมดา · รอสกิลอย่างเดียว" Margin="0,0,0,10"/>
-                                                <TextBlock Text="ช่องที่ให้ AUTO กด" Style="{StaticResource Label}" Margin="0,6,0,8"/>
-                                                <WrapPanel>
-                                                    <CheckBox Tag="q" Content="Q" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="e" Content="E" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="r" Content="R" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="f" Content="F" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="3" Content="3" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="4" Content="4" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="5" Content="5" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="6" Content="6" Width="62" Margin="0,0,6,8"/>
-                                                </WrapPanel>
-                                                <WrapPanel>
-                                                    <CheckBox Tag="2:q" Content="2·Q" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:e" Content="2·E" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:r" Content="2·R" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:f" Content="2·F" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:3" Content="2·3" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:4" Content="2·4" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:5" Content="2·5" Width="62" Margin="0,0,6,8"/>
-                                                    <CheckBox Tag="2:6" Content="2·6" Width="62" Margin="0,0,6,8"/>
-                                                </WrapPanel>
-                                                <TextBlock Text="แถว 2· ใช้ได้เมื่อมี AUTO Premium" Style="{StaticResource Label}" FontSize="12.5"/>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="🗺  ระยะล่า" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0,0,0,14">
-                                                    <WrapPanel x:Name="ChipRange">
-                                                        <RadioButton GroupName="ChipRange" Tag="map" Content="ทั้งแมพ" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipRange" Tag="near" Content="รัศมีรอบตัว" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                                <DockPanel x:Name="PnlRadius" Margin="0,0,0,4">
-                                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Label}" VerticalAlignment="Center" Width="130"><Run Text="รัศมี "/><Run x:Name="RunRadius" Text="1300" FontWeight="SemiBold"/><Run Text=" หน่วย"/></TextBlock>
-                                                    <Slider x:Name="SlRadius" Minimum="200" Maximum="2000" TickFrequency="100" IsSnapToTickEnabled="True" SmallChange="100" LargeChange="100" VerticalAlignment="Center" AutomationProperties.Name="รัศมีรอบตัว"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="⚔  การต่อสู้" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <CheckBox x:Name="CbAutoNoSteal" Style="{StaticResource Switch}" Content="ไม่แย่งมอนคนอื่น" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoGroup" Style="{StaticResource Switch}" Content="เกาะกลุ่มตี" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoFlee" Style="{StaticResource Switch}" Content="ถอยเมื่อเลือดน้อยและยังดื่มยาไม่ได้" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoRetaliate" Style="{StaticResource Switch}" Content="ตีสวนมอนที่รุม" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoQuest" Style="{StaticResource Switch}" Content="ส่งเควสเมื่อครบ" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoRise" Style="{StaticResource Switch}" Content="ล้มแล้วใช้ใบเกิดที่เดิม" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoWarpOut" Style="{StaticResource Switch}" Content="HP ต่ำใช้ใบวาปกลับค่าย" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoStand" Style="{StaticResource Switch}" Content="ยืนตีอยู่กับที่ (ไม่เดินไล่มอน)" Margin="0,0,0,10"/>
-                                                <CheckBox x:Name="CbAutoRest" Style="{StaticResource Switch}" Content="นั่งพักเมื่อ HP/SP ต่ำและยาหมด (ไม่มีมอนใกล้ ๆ)" Margin="0,0,0,10"/>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Padding="18,16">
-                                            <StackPanel>
-                                                <TextBlock Text="🎁  เก็บของ" Style="{StaticResource H}" FontSize="17" Margin="0,0,0,12"/>
-                                                <Border HorizontalAlignment="Left" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="9" Padding="3" Margin="0">
-                                                    <WrapPanel x:Name="ChipLoot">
-                                                        <RadioButton GroupName="ChipLoot" Tag="fight" Content="ตีก่อนแล้วเก็บ" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipLoot" Tag="near" Content="เก็บทันที" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                        <RadioButton GroupName="ChipLoot" Tag="off" Content="ไม่เก็บ" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                    </WrapPanel>
-                                                </Border>
-                                            </StackPanel>
-                                        </Border>
-                                        <TextBlock Text="จุดดื่มยาแดง/ยาฟ้า ตั้งที่หน้า การกินยา" Style="{StaticResource Label}" FontSize="12.5"/>
-                                        </StackPanel>
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2" x:Name="PnlAuto">
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="👾  มอนสเตอร์" Style="{StaticResource CardTitle}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,6">
+                                                        <WrapPanel x:Name="ChipMonsters">
+                                                            <RadioButton GroupName="ChipMonsters" Tag="all" Content="ตีทุกตัวในแมป" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipMonsters" Tag="game" Content="ตามที่เลือกในเกม" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <TextBlock Text="ตีทุกตัว = แอปกด &quot;ทั้งหมด&quot; ให้ทุกครั้งที่ถึงแมปฟาร์ม" Style="{StaticResource Label}" Margin="0,0,0,14"/>
+                                                    <CheckBox x:Name="CbAutoBoss" Style="{StaticResource Switch}" Content="ตีบอสที่เกิดในแมปด้วย" Margin="0,0,0,6"/>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="ปิด = ตอนฟาร์มปกติ AUTO ไม่ไปตีบอสที่เกิดในแมป (บอสที่เลือกในแท็บล่าบอส แอปยังพาไปตีตามปกติ)&#10;ตอนล่าบอส แอปตั้ง AUTO ให้ตีเฉพาะบอส ไม่ตีมอนปกติ (ยังตีสวนตัวที่รุมเรา) จบล่าบอสแล้วคืนค่าเดิม"/>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="✨  สกิล" Style="{StaticResource CardTitle}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,14">
+                                                        <WrapPanel x:Name="ChipSkillMode">
+                                                            <RadioButton GroupName="ChipSkillMode" Tag="all" Content="ใช้ทุกสกิล" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipSkillMode" Tag="basic" Content="ตีธรรมดาอย่างเดียว" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <CheckBox x:Name="CbSkillOnly" Style="{StaticResource Switch}" Content="ไม่ตีธรรมดา · รอสกิลอย่างเดียว" Margin="0,0,0,14"/>
+                                                    <TextBlock Text="ช่องที่ให้ AUTO กด" Style="{StaticResource FLabel}"/>
+                                                    <UniformGrid Columns="4" Margin="0,0,0,6">
+                                                        <CheckBox Tag="q" Content="Q" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="e" Content="E" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="r" Content="R" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="f" Content="F" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="3" Content="3" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="4" Content="4" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="5" Content="5" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="6" Content="6" MinWidth="0" Margin="0,0,0,4"/>
+                                                    </UniformGrid>
+                                                    <TextBlock Text="แถว 2 (ใช้ได้เมื่อมี AUTO Premium)" Style="{StaticResource FLabel}"/>
+                                                    <UniformGrid Columns="4" Margin="0,0,0,6">
+                                                        <CheckBox Tag="2:q" Content="2·Q" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:e" Content="2·E" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:r" Content="2·R" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:f" Content="2·F" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:3" Content="2·3" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:4" Content="2·4" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:5" Content="2·5" MinWidth="0" Margin="0,0,0,4"/>
+                                                        <CheckBox Tag="2:6" Content="2·6" MinWidth="0" Margin="0,0,0,4"/>
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🗺  ระยะล่า" Style="{StaticResource CardTitle}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,14">
+                                                        <WrapPanel x:Name="ChipRange">
+                                                            <RadioButton GroupName="ChipRange" Tag="map" Content="ทั้งแมพ" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipRange" Tag="near" Content="รัศมีรอบตัว" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <DockPanel x:Name="PnlRadius">
+                                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Label}" VerticalAlignment="Center" Width="130"><Run Text="รัศมี "/><Run x:Name="RunRadius" Text="1300" FontWeight="SemiBold"/><Run Text=" หน่วย"/></TextBlock>
+                                                        <Slider x:Name="SlRadius" Minimum="200" Maximum="2000" TickFrequency="100" IsSnapToTickEnabled="True" SmallChange="100" LargeChange="100" VerticalAlignment="Center" AutomationProperties.Name="รัศมีรอบตัว"/>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🎁  เก็บของ" Style="{StaticResource CardTitle}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0">
+                                                        <WrapPanel x:Name="ChipLoot">
+                                                            <RadioButton GroupName="ChipLoot" Tag="fight" Content="ตีก่อนแล้วเก็บ" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipLoot" Tag="near" Content="เก็บทันที" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipLoot" Tag="off" Content="ไม่เก็บ" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="⚔  การต่อสู้" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbAutoNoSteal" Style="{StaticResource Switch}" Content="ไม่แย่งมอนคนอื่น" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoGroup" Style="{StaticResource Switch}" Content="เกาะกลุ่มตี" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoFlee" Style="{StaticResource Switch}" Content="ถอยเมื่อเลือดน้อยและยังดื่มยาไม่ได้" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoRetaliate" Style="{StaticResource Switch}" Content="ตีสวนมอนที่รุม" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoQuest" Style="{StaticResource Switch}" Content="ส่งเควสเมื่อครบ" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoRise" Style="{StaticResource Switch}" Content="ล้มแล้วใช้ใบเกิดที่เดิม" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoWarpOut" Style="{StaticResource Switch}" Content="HP ต่ำใช้ใบวาปกลับค่าย" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoStand" Style="{StaticResource Switch}" Content="ยืนตีอยู่กับที่ (ไม่เดินไล่มอน)" Margin="0,0,0,12"/>
+                                                    <CheckBox x:Name="CbAutoRest" Style="{StaticResource Switch}" Content="นั่งพักเมื่อ HP/SP ต่ำและยาหมด (ไม่มีมอนใกล้ ๆ)" Margin="0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </local:ResponsiveColumns>
+                                        <Button Content="จุดดื่มยาแดง/ยาฟ้า ตั้งที่ การกินยา →" Tag="PanPotion" Click="GoSection_Click" Style="{StaticResource LinkBtn}"/>
                                     </StackPanel>
 
                                     <!-- ===== ตัวกรองการขาย ===== -->
                                     <StackPanel x:Name="PanSell" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="sell" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="ตัวกรองการขาย" Style="{StaticResource Title}" FontSize="26"/>
                                                 <TextBlock Text="ของแบบไหนขายได้ ของแบบไหนเก็บไว้" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Background="{DynamicResource WarnBoxBg}" CornerRadius="8" Padding="12,8" Margin="0,0,0,14">
-                                            <TextBlock Text="🔒 การ์ด รูน หินออฟ หินขัดเกรด และของที่ล็อก/ใส่อยู่/ตีบวก ไม่ขายเด็ดขาด" Foreground="{DynamicResource WarnBoxText}" TextWrapping="Wrap" FontSize="14"/>
-                                        </Border>
-                                        <CheckBox x:Name="CbSellMats" Content="ขายวัตถุดิบที่ดรอปจากมอน"/>
-                                        <CheckBox x:Name="CbKeepBoss" Content="👑 ไม่ขายของจากบอส (อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน)"/>
-                                        <CheckBox x:Name="CbSellOffClass" Content="⚔ ขายอาวุธสายอื่น (อาชีพเราใส่ไม่ได้)"/>
-                                        <CheckBox x:Name="CbSellWrongElem" Content="🔫 ขายอาวุธสายเราที่ไม่ใช่ธาตุที่เลือก"/>
-                                        <StackPanel Style="{StaticResource Field}" Margin="0,8,0,14">
-                                            <TextBlock Text="ธาตุอาวุธที่เก็บไว้" Style="{StaticResource FLabel}"/>
-                                            <ComboBox x:Name="CbElement">
-                                                <ComboBoxItem Tag="fire" Content="🔥 ไฟ"/>
-                                                <ComboBoxItem Tag="water" Content="💧 น้ำ"/>
-                                                <ComboBoxItem Tag="earth" Content="🪨 ดิน"/>
-                                                <ComboBoxItem Tag="wind" Content="🌪 ลม"/>
-                                                <ComboBoxItem Tag="poison" Content="☠ พิษ"/>
-                                                <ComboBoxItem Tag="holy" Content="✨ ศักดิ์สิทธิ์"/>
-                                                <ComboBoxItem Tag="shadow" Content="🌑 มืด"/>
-                                                <ComboBoxItem Tag="ghost" Content="👻 วิญญาณ"/>
-                                                <ComboBoxItem Tag="undead" Content="💀 อมตะ"/>
-                                                <ComboBoxItem Tag="neutral" Content="⚪ ไม่มีธาตุ"/>
-                                            </ComboBox>
-                                        </StackPanel>
-                                        <StackPanel Style="{StaticResource Field}">
-                                            <TextBlock Text="ชุด/หมวก/เครื่องประดับ: เก็บชิ้นที่มีออปชันตั้งแต่" Style="{StaticResource FLabel}"/>
-                                            <ComboBox x:Name="CbArmorRows">
-                                                <ComboBoxItem Tag="0" Content="ไม่ขายชุดเลย"/>
-                                                <ComboBoxItem Tag="1" Content="1 แถว (ขายเฉพาะชิ้นไม่มีออปชัน)"/>
-                                                <ComboBoxItem Tag="2" Content="2 แถว"/>
-                                                <ComboBoxItem Tag="3" Content="3 แถว"/>
-                                                <ComboBoxItem Tag="4" Content="4 แถว"/>
-                                                <ComboBoxItem Tag="5" Content="ขายชุดทั้งหมด"/>
-                                            </ComboBox>
-                                        </StackPanel>
-                                        <CheckBox x:Name="CbKeepLuck" Content="🍀 เก็บชุดที่ &quot;โชค ท็อป&quot;"/>
-                                        <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                                            <StackPanel>
-                                                <TextBlock Text="ชนิดและระดับอุปกรณ์ที่ขายได้" Style="{StaticResource H}"/>
-                                                <TextBlock Style="{StaticResource Label}" Margin="0,4,0,12"
-                                                           Text="ติ๊ก = ขายได้ (ต้องผ่านกฎด้านบนด้วย) · ไม่ติ๊ก = เก็บไว้ ไม่ขายเลย · กดชื่อแถวหรือหัวคอลัมน์ = ติ๊ก/เอาออกทั้งแถวหรือทั้งคอลัมน์ · – = เกมไม่มีของแบบนี้"/>
-                                                <Grid x:Name="GridSellKinds"/>
-                                                <WrapPanel Margin="0,12,0,0">
-                                                    <Button Content="ติ๊กทั้งหมด" Tag="1" Click="SellKindsAll_Click" Style="{StaticResource Btn2}" Padding="12,5" Margin="0,0,8,0"/>
-                                                    <Button Content="เอาติ๊กออกทั้งหมด" Tag="0" Click="SellKindsAll_Click" Style="{StaticResource Btn2}" Padding="12,5"/>
-                                                </WrapPanel>
-                                            </StackPanel>
-                                        </Border>
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                            <Border Background="{DynamicResource WarnBoxBg}" CornerRadius="8" Padding="12,8" Margin="0,0,0,14" local:ResponsiveColumns.SpanAll="True">
+                                                <TextBlock Text="🔒 การ์ด รูน หินออฟ หินขัดเกรด และของที่ล็อก/ใส่อยู่/ตีบวก ไม่ขายเด็ดขาด" Foreground="{DynamicResource WarnBoxText}" TextWrapping="Wrap" FontSize="14"/>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="⚔  อาวุธ" Style="{StaticResource CardTitle}"/>
+                                                    <StackPanel Style="{StaticResource Field}">
+                                                        <TextBlock Text="ธาตุอาวุธที่เก็บไว้" Style="{StaticResource FLabel}"/>
+                                                        <ComboBox x:Name="CbElement">
+                                                            <ComboBoxItem Tag="fire" Content="🔥 ไฟ"/>
+                                                            <ComboBoxItem Tag="water" Content="💧 น้ำ"/>
+                                                            <ComboBoxItem Tag="earth" Content="🪨 ดิน"/>
+                                                            <ComboBoxItem Tag="wind" Content="🌪 ลม"/>
+                                                            <ComboBoxItem Tag="poison" Content="☠ พิษ"/>
+                                                            <ComboBoxItem Tag="holy" Content="✨ ศักดิ์สิทธิ์"/>
+                                                            <ComboBoxItem Tag="shadow" Content="🌑 มืด"/>
+                                                            <ComboBoxItem Tag="ghost" Content="👻 วิญญาณ"/>
+                                                            <ComboBoxItem Tag="undead" Content="💀 อมตะ"/>
+                                                            <ComboBoxItem Tag="neutral" Content="⚪ ไม่มีธาตุ"/>
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="CbSellWrongElem" Style="{StaticResource Switch}" Content="ขายอาวุธสายเราที่ไม่ใช่ธาตุที่เลือก" Margin="0,0,0,14"/>
+                                                    <CheckBox x:Name="CbSellOffClass" Style="{StaticResource Switch}" AutomationProperties.Name="ขายอาวุธสายอื่น" Margin="0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ขายอาวุธสายอื่น" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="อาชีพเราใส่ไม่ได้" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="👑  วัตถุดิบและของบอส" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbSellMats" Style="{StaticResource Switch}" Content="ขายวัตถุดิบที่ดรอปจากมอน" Margin="0,0,0,14"/>
+                                                    <CheckBox x:Name="CbKeepBoss" Style="{StaticResource Switch}" AutomationProperties.Name="ไม่ขายของจากบอส" Margin="0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ไม่ขายของจากบอส" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🛡  ชุด หมวก เครื่องประดับ" Style="{StaticResource CardTitle}"/>
+                                                    <StackPanel Style="{StaticResource Field}">
+                                                        <TextBlock Text="เก็บชิ้นที่มีออปชันตั้งแต่" Style="{StaticResource FLabel}"/>
+                                                        <ComboBox x:Name="CbArmorRows">
+                                                            <ComboBoxItem Tag="0" Content="ไม่ขายชุดเลย"/>
+                                                            <ComboBoxItem Tag="1" Content="1 แถว (ขายเฉพาะชิ้นไม่มีออปชัน)"/>
+                                                            <ComboBoxItem Tag="2" Content="2 แถว"/>
+                                                            <ComboBoxItem Tag="3" Content="3 แถว"/>
+                                                            <ComboBoxItem Tag="4" Content="4 แถว"/>
+                                                            <ComboBoxItem Tag="5" Content="ขายชุดทั้งหมด"/>
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="CbKeepLuck" Style="{StaticResource Switch}" Content="🍀 เก็บชุดที่ &quot;โชค ท็อป&quot;" Margin="0"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                                <StackPanel>
+                                                    <TextBlock Text="📋  ชนิดและระดับอุปกรณ์ที่ขายได้" Style="{StaticResource CardTitle}"/>
+                                                    <TextBlock Text="ติ๊ก = ขายได้ (ต้องผ่านกฎด้านบนด้วย) · ไม่ติ๊ก = เก็บไว้ ไม่ขายเลย · กดชื่อแถวหรือหัวคอลัมน์ = ติ๊ก/เอาออกทั้งแถวหรือทั้งคอลัมน์ · – = เกมไม่มีของแบบนี้" Style="{StaticResource Label}" Margin="0,0,0,14"/>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="900"/></Grid.ColumnDefinitions>
+                                                        <Grid x:Name="GridSellKinds"/>
+                                                    </Grid>
+                                                    <WrapPanel Margin="0,12,0,0">
+                                                        <Button Content="ติ๊กทั้งหมด" Tag="1" Click="SellKindsAll_Click" Style="{StaticResource Btn2}" Padding="12,5" Margin="0,0,8,0"/>
+                                                        <Button Content="เอาติ๊กออกทั้งหมด" Tag="0" Click="SellKindsAll_Click" Style="{StaticResource Btn2}" Padding="12,5"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </local:ResponsiveColumns>
                                     </StackPanel>
 
                                     <!-- ===== Auto Season ===== -->
                                     <StackPanel x:Name="PanSeason" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="season" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="Auto Season" Style="{StaticResource Title}" FontSize="26"/>
                                                 <TextBlock Text="ไล่ทำเควส Season Pass ทีละข้อตามลำดับของเกม" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Background="{DynamicResource WarnBoxBg}" CornerRadius="8" Padding="12,8" Margin="0,0,0,14">
-                                            <TextBlock Foreground="{DynamicResource WarnBoxText}" TextWrapping="Wrap" FontSize="14"
-                                                       Text="แอปทำให้ได้ตอนนี้: ล่ามอน · เข้าเกม · ล้มบอส · ตัดไม้ · ขุดแร่ · ตกปลา · ปลูกผัก · ทำอาหาร (ไปทำที่ฟาร์มหิ่งห้อย กดเองแบบผู้เล่น ไม่ใช้ Premium · ติดเลเวลอาชีพก็ฝึกให้ถึงก่อน) · ข้ออื่น เช่น เควสรายวัน ต้องทำเองในเกม แอปบอกวิธีแล้วฟาร์มต่อ พอทำเสร็จแอปไปข้อถัดไปเอง"/>
-                                        </Border>
-                                        <CheckBox x:Name="CbSeasonOn" Style="{StaticResource Switch}" Content="เปิด Auto Season" Margin="0,4,0,10"/>
-                                        <StackPanel IsEnabled="{Binding IsChecked, ElementName=CbSeasonOn}">
-                                            <CheckBox x:Name="CbSeasonClaim" Content="🎁 กดรับรางวัลฟรีให้เองเมื่อทำข้อเสร็จ"/>
-                                            <TextBlock Text="ข้อล้มบอส" Style="{StaticResource FLabel}" Margin="0,14,0,8"/>
-                                            <WrapPanel Margin="0,0,0,8">
-                                                <TextBlock Text="เลือกบอสเลเวลสูงกว่าตัวเราได้ไม่เกิน" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="0"/>
-                                                <Button Content="−" Tag="TbSeasonLv|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดเลเวล"/>
-                                                <TextBox x:Name="TbSeasonLv" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                <Button Content="+" Tag="TbSeasonLv|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มเลเวล"/>
-                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                            </WrapPanel>
-                                            <WrapPanel Margin="0,0,0,6">
-                                                <TextBlock Text="ตีตัวเดิมไม่ลง" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="0"/>
-                                                <Button Content="−" Tag="TbSeasonTries|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดจำนวนครั้ง"/>
-                                                <TextBox x:Name="TbSeasonTries" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                <Button Content="+" Tag="TbSeasonTries|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มจำนวนครั้ง"/>
-                                                <TextBlock Text="ครั้ง แล้วเลือดบอสยังเกิน" Style="{StaticResource Unit}" Margin="10,0,10,0"/>
-                                                <Button Content="−" Tag="TbSeasonHp|-5" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดเปอร์เซ็นต์"/>
-                                                <TextBox x:Name="TbSeasonHp" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                <Button Content="+" Tag="TbSeasonHp|5" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มเปอร์เซ็นต์"/>
-                                                <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                            </WrapPanel>
-                                            <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,14"
-                                                       Text="เลือกบอสเลเวลต่ำสุดที่เกิดอยู่ก่อน ไม่มีตัวไหนเกิดอยู่ = ฟาร์มปกติแล้วรอตัวที่ใกล้เกิดที่สุด · ตาย หรือหมดรอบเกิดทั้งที่บอสยังไม่ล้ม = ตีไม่ลง 1 ครั้ง · ครบแล้วเลือดบอสยังเกินที่ตั้ง = ข้ามตัวนั้นไปตัวอื่น เลเวลขึ้นแล้วค่อยลองใหม่"/>
-                                        </StackPanel>
-                                        <Border Style="{StaticResource Card}" Margin="0,4,0,14">
-                                            <StackPanel>
-                                                <TextBlock Text="ฝึกอาชีพเสริม" Style="{StaticResource H}"/>
-                                                <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,4,0,10"
-                                                           Text="ไปฝึกที่ฟาร์มหิ่งห้อย (ไม่มีมอน) กดเองแบบผู้เล่น ไม่ใช้ Premium · ฝึกทีละอย่างตามลำดับข้างล่างจนถึงเลเวลที่ตั้ง แล้วกลับไปฟาร์มมอนตามปกติ · 0 = ไม่ฝึกอันนั้น · ขุดแร่/ตัดไม้เลือกอันเลเวลสูงสุดที่ทำได้ (ได้ EXP อาชีพมากกว่า) · ปลูกผักปลูกแครอท (โตเร็วสุด EXP ต่อนาทีสูงสุด) · Auto Season ข้อไหนติดเลเวล (เช่น ทำอาหารต้องปลูกสมุนไพรฮีล = ปลูกผัก Lv 10) แอปฝึกให้ถึงเองแม้ไม่ได้เปิดตรงนี้"/>
-                                                <CheckBox x:Name="CbLifeTrainOn" Style="{StaticResource Switch}" Content="เปิดฝึกอาชีพเสริม" Margin="0,0,0,10"/>
-                                                <StackPanel IsEnabled="{Binding IsChecked, ElementName=CbLifeTrainOn}">
-                                                    <WrapPanel Margin="0,0,0,8">
-                                                        <TextBlock Text="🥕 ปลูกผัก" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="110"/>
-                                                        <Button Content="−" Tag="TbTrainFarm|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดเลเวลเป้าปลูกผัก"/>
-                                                        <TextBox x:Name="TbTrainFarm" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                        <Button Content="+" Tag="TbTrainFarm|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มเลเวลเป้าปลูกผัก"/>
-                                                        <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                    </WrapPanel>
-                                                    <WrapPanel Margin="0,0,0,8">
-                                                        <TextBlock Text="⛏ ขุดแร่" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="110"/>
-                                                        <Button Content="−" Tag="TbTrainMine|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดเลเวลเป้าขุดแร่"/>
-                                                        <TextBox x:Name="TbTrainMine" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                        <Button Content="+" Tag="TbTrainMine|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มเลเวลเป้าขุดแร่"/>
-                                                        <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                    </WrapPanel>
-                                                    <WrapPanel Margin="0,0,0,8">
-                                                        <TextBlock Text="🌲 ตัดไม้" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="110"/>
-                                                        <Button Content="−" Tag="TbTrainWood|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดเลเวลเป้าตัดไม้"/>
-                                                        <TextBox x:Name="TbTrainWood" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                        <Button Content="+" Tag="TbTrainWood|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มเลเวลเป้าตัดไม้"/>
-                                                        <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                    </WrapPanel>
-                                                    <WrapPanel Margin="0,0,0,8">
-                                                        <TextBlock Text="🎣 ตกปลา" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="110"/>
-                                                        <Button Content="−" Tag="TbTrainFish|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดเลเวลเป้าตกปลา"/>
-                                                        <TextBox x:Name="TbTrainFish" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                                        <Button Content="+" Tag="TbTrainFish|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มเลเวลเป้าตกปลา"/>
-                                                        <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                    </WrapPanel>
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="🎟  Season Pass" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbSeasonOn" Style="{StaticResource Switch}" AutomationProperties.Name="เปิด Auto Season" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="เปิด Auto Season" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ทำข้อที่แอปทำได้ให้เอง ข้ออื่นแอปบอกวิธีแล้วฟาร์มต่อ" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <Expander Style="{StaticResource Details}" Header="ข้อไหนแอปทำให้ได้บ้าง">
+                                                        <TextBlock Style="{StaticResource Label}" Text="แอปทำให้ได้ตอนนี้: ล่ามอน · เข้าเกม · ล้มบอส · ตัดไม้ · ขุดแร่ · ตกปลา · ปลูกผัก · ทำอาหาร (ไปทำที่ฟาร์มหิ่งห้อย กดเองแบบผู้เล่น ไม่ใช้ Premium · ติดเลเวลอาชีพก็ฝึกให้ถึงก่อน)&#10;ข้ออื่น เช่น เควสรายวัน ต้องทำเองในเกม แอปบอกวิธีแล้วฟาร์มต่อ พอทำเสร็จแอปไปข้อถัดไปเอง"/>
+                                                    </Expander>
+                                                    <StackPanel Margin="0,12,0,0" IsEnabled="{Binding IsChecked, ElementName=CbSeasonOn}">
+                                                        <CheckBox x:Name="CbSeasonClaim" Style="{StaticResource Switch}" Content="🎁 กดรับรางวัลฟรีให้เองเมื่อทำข้อเสร็จ" Margin="0,0,0,14"/>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="ข้อล้มบอส: เลือกบอสเลเวลสูงกว่าเราได้ไม่เกิน" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbSeasonLv|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ข้อล้มบอส: เลือกบอสเลเวลสูงกว่าเราได้ไม่เกิน"/>
+                                                                <TextBox x:Name="TbSeasonLv" Style="{StaticResource StepBox}" AutomationProperties.Name="ข้อล้มบอส: เลือกบอสเลเวลสูงกว่าเราได้ไม่เกิน"/>
+                                                                <Button Content="+" Tag="TbSeasonLv|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ข้อล้มบอส: เลือกบอสเลเวลสูงกว่าเราได้ไม่เกิน"/>
+                                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="2">
+                                                            <StackPanel Margin="0,0,0,8">
+                                                                <TextBlock Text="ข้ามบอสเมื่อตีไม่ลงครบ" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbSeasonTries|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ข้ามบอสเมื่อตีไม่ลงครบ"/>
+                                                                    <TextBox x:Name="TbSeasonTries" Style="{StaticResource StepBox}" AutomationProperties.Name="ข้ามบอสเมื่อตีไม่ลงครบ"/>
+                                                                    <Button Content="+" Tag="TbSeasonTries|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ข้ามบอสเมื่อตีไม่ลงครบ"/>
+                                                                    <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                            <StackPanel Margin="0,0,0,8">
+                                                                <TextBlock Text="และเลือดบอสยังเกิน" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbSeasonHp|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด และเลือดบอสยังเกิน"/>
+                                                                    <TextBox x:Name="TbSeasonHp" Style="{StaticResource StepBox}" AutomationProperties.Name="และเลือดบอสยังเกิน"/>
+                                                                    <Button Content="+" Tag="TbSeasonHp|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม และเลือดบอสยังเกิน"/>
+                                                                    <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </local:ResponsiveColumns>
+                                                        <Expander Style="{StaticResource Details}" Header="แอปเลือกและข้ามบอสยังไง">
+                                                            <TextBlock Style="{StaticResource Label}" Text="เลือกบอสเลเวลต่ำสุดที่เกิดอยู่ก่อน ไม่มีตัวไหนเกิดอยู่ = ฟาร์มปกติแล้วรอตัวที่ใกล้เกิดที่สุด&#10;ตาย หรือหมดรอบเกิดทั้งที่บอสยังไม่ล้ม = ตีไม่ลง 1 ครั้ง · ครบแล้วเลือดบอสยังเกินที่ตั้ง = ข้ามตัวนั้นไปตัวอื่น เลเวลขึ้นแล้วค่อยลองใหม่"/>
+                                                        </Expander>
+                                                    </StackPanel>
                                                 </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Style="{StaticResource Card}" Margin="0,4,0,0">
-                                            <StackPanel>
-                                                <DockPanel Margin="0,0,0,8">
-                                                    <Button DockPanel.Dock="Right" Content="🔄 อ่านจากเกมใหม่" Click="SeasonRefresh_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
-                                                    <TextBlock x:Name="TxtSeasonHead" Text="ข้อใน Season Pass" Style="{StaticResource H}" VerticalAlignment="Center"/>
-                                                </DockPanel>
-                                                <StackPanel x:Name="LstSeason"/>
-                                            </StackPanel>
-                                        </Border>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🌱  ฝึกอาชีพเสริม" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbLifeTrainOn" Style="{StaticResource Switch}" AutomationProperties.Name="เปิดฝึกอาชีพเสริม" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="เปิดฝึกอาชีพเสริม" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ฝึกทีละอย่างตามลำดับจนถึงเลเวลที่ตั้ง แล้วกลับไปฟาร์มมอน · 0 = ไม่ฝึกอันนั้น" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="ไปฝึกที่ฟาร์มหิ่งห้อย (ไม่มีมอน) กดเองแบบผู้เล่น ไม่ใช้ Premium&#10;ขุดแร่/ตัดไม้เลือกอันเลเวลสูงสุดที่ทำได้ (ได้ EXP อาชีพมากกว่า) · ปลูกผักปลูกแครอท (โตเร็วสุด EXP ต่อนาทีสูงสุด)&#10;Auto Season ข้อไหนติดเลเวล (เช่น ทำอาหารต้องปลูกสมุนไพรฮีล = ปลูกผัก Lv 10) แอปฝึกให้ถึงเองแม้ไม่ได้เปิดตรงนี้"/>
+                                                    </Expander>
+                                                    <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="2" Margin="0,12,0,-14" IsEnabled="{Binding IsChecked, ElementName=CbLifeTrainOn}">
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="🥕 ปลูกผัก" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbTrainFarm|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด 🥕 ปลูกผัก"/>
+                                                                <TextBox x:Name="TbTrainFarm" Style="{StaticResource StepBox}" AutomationProperties.Name="🥕 ปลูกผัก"/>
+                                                                <Button Content="+" Tag="TbTrainFarm|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม 🥕 ปลูกผัก"/>
+                                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="⛏ ขุดแร่" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbTrainMine|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ⛏ ขุดแร่"/>
+                                                                <TextBox x:Name="TbTrainMine" Style="{StaticResource StepBox}" AutomationProperties.Name="⛏ ขุดแร่"/>
+                                                                <Button Content="+" Tag="TbTrainMine|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ⛏ ขุดแร่"/>
+                                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="🌲 ตัดไม้" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbTrainWood|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด 🌲 ตัดไม้"/>
+                                                                <TextBox x:Name="TbTrainWood" Style="{StaticResource StepBox}" AutomationProperties.Name="🌲 ตัดไม้"/>
+                                                                <Button Content="+" Tag="TbTrainWood|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม 🌲 ตัดไม้"/>
+                                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="🎣 ตกปลา" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbTrainFish|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด 🎣 ตกปลา"/>
+                                                                <TextBox x:Name="TbTrainFish" Style="{StaticResource StepBox}" AutomationProperties.Name="🎣 ตกปลา"/>
+                                                                <Button Content="+" Tag="TbTrainFish|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม 🎣 ตกปลา"/>
+                                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </local:ResponsiveColumns>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,8">
+                                                        <Button DockPanel.Dock="Right" Content="🔄 อ่านจากเกมใหม่" Click="SeasonRefresh_Click" Style="{StaticResource Btn2}" Padding="10,4" Margin="8,0,0,0"/>
+                                                        <TextBlock x:Name="TxtSeasonHead" Text="ข้อใน Season Pass" Style="{StaticResource H}" TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                    <StackPanel x:Name="LstSeason"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </local:ResponsiveColumns>
                                     </StackPanel>
 
                                     <!-- ===== ตัวละครและระบบ ===== -->
                                     <StackPanel x:Name="PanSystem" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,22">
+                                        <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="advanced" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
                                                 <TextBlock Text="ตัวละครและระบบ" Style="{StaticResource Title}" FontSize="26"/>
                                                 <TextBlock Text="ตัวละคร เซิร์ฟเวอร์ และการเชื่อมต่อกับเบราว์เซอร์" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                            <StackPanel Style="{StaticResource Field}">
-                                                <TextBlock Text="ตัวละคร (ช่องในหน้าเลือกตัว)" Style="{StaticResource FLabel}"/>
-                                                <ComboBox x:Name="CbSlot">
-                                                    <ComboBoxItem Tag="1" Content="ช่อง 1 · ซ้ายสุด"/>
-                                                    <ComboBoxItem Tag="2" Content="ช่อง 2 · ตรงกลาง"/>
-                                                    <ComboBoxItem Tag="3" Content="ช่อง 3 · ขวาสุด"/>
-                                                </ComboBox>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                <TextBlock Text="เซิร์ฟเวอร์" Style="{StaticResource FLabel}"/>
-                                                <ComboBox x:Name="CbServer">
-                                                    <ComboBoxItem Tag="Nightfall" Content="Nightfall"/>
-                                                    <ComboBoxItem Tag="Moonlight" Content="Moonlight"/>
-                                                    <ComboBoxItem Tag="Stardust" Content="Stardust"/>
-                                                    <ComboBoxItem Tag="Sunflare" Content="Sunflare"/>
-                                                </ComboBox>
-                                            </StackPanel>
-                                        </Grid>
-                                        <StackPanel Style="{StaticResource Field}">
-                                            <TextBlock Text="เปิดเกมด้วยเบราว์เซอร์" Style="{StaticResource FLabel}"/>
-                                            <WrapPanel x:Name="ChipBrowser">
-                                                <RadioButton GroupName="ChipBrowser" Tag="edge" Content="Microsoft Edge" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                                <RadioButton GroupName="ChipBrowser" Tag="chrome" Content="Google Chrome" Style="{StaticResource SegBtn}" Padding="11,5"/>
-                                            </WrapPanel>
-                                            <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                                       Text="แอปเปิดหน้าต่างเบราว์เซอร์แยกของตัวเอง ไม่ปนกับที่ใช้ปกติ · แต่ละเบราว์เซอร์จำล็อกอินแยกกัน เปลี่ยนแล้วต้องล็อกอินเกมในเบราว์เซอร์นั้นครั้งแรก · มีผลตอนเปิดหน้าต่างเกมใหม่ (ถ้าหน้าต่างเดิมยังเปิดอยู่ ปิดตอนตัวละครอยู่แคมป์ แล้วกด ▶ เริ่มฟาร์ม)"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="CbAutoLogin" Content="เด้งไปหน้าเข้าสู่ระบบ → กดเข้าสู่ระบบเอง (รหัสที่เบราว์เซอร์จำไว้)"/>
-                                        <CheckBox x:Name="ChkObserve" Content="โหมดดูอย่างเดียว (ไม่กดอะไรเลย)"/>
-                                        <CheckBox x:Name="CbBrowserRestart" Style="{StaticResource Switch}" Content="ปิด-เปิดเบราว์เซอร์เกมใหม่เป็นระยะ (ทำตอนตัวละครอยู่แคมป์เท่านั้น)" Margin="0,14,0,6"/>
-                                        <StackPanel Orientation="Horizontal" Margin="58,0,0,6" IsEnabled="{Binding IsChecked, ElementName=CbBrowserRestart}">
-                                            <TextBlock Text="เมื่อเปิดหน้าเกมมาเกิน" Style="{StaticResource Unit}" Margin="0,0,10,0" MinWidth="0"/>
-                                            <Button Content="−" Tag="TbBrowserRestart|-1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="ลดชั่วโมง"/>
-                                            <TextBox x:Name="TbBrowserRestart" Width="90" Margin="8,0" TextAlignment="Center" VerticalContentAlignment="Center"/>
-                                            <Button Content="+" Tag="TbBrowserRestart|1" Click="Step_Click" Style="{StaticResource Btn2}" Width="40" Padding="0,4" AutomationProperties.Name="เพิ่มชั่วโมง"/>
-                                            <TextBlock Text="ชั่วโมง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                        </StackPanel>
-                                        <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="58,0,0,14"
-                                                   Text="เปิดเบราว์เซอร์นาน ๆ จะกินแรมเพิ่มเรื่อย ๆ เกมกระตุกและอาจค้างหรือหลุด · แอปรอจังหวะที่ตัวละครยืนในแคมป์ (เช่นกลับจากร้าน) แล้วปิด-เปิดใหม่ ใช้เวลาราว 1 นาที แล้วเข้าเกมและฟาร์มต่อเอง · แท็บอื่นในหน้าต่างเกมจะถูกปิดไปด้วย"/>
-                                        <Button x:Name="BtnNewNight" Content="🔄 เริ่มคืนใหม่" Click="NewNight_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left" Margin="0,6,0,0"/>
-
-                                        <Expander x:Name="ExpAdvanced" Header="ขั้นสูง (รอบตรวจจอ · ลองซ้ำ · log)" Margin="0,16,0,0">
-                                            <StackPanel Margin="0,12,0,0">
-                                                <!-- เบราว์เซอร์และพอร์ต: แอปจัดการเอง ไม่โชว์ให้ผู้ใช้ (ค่ายังอยู่ใน settings.json) -->
-                                                <StackPanel Style="{StaticResource Field}" Visibility="Collapsed">
-                                                    <TextBlock Text="ที่อยู่โปรแกรมเบราว์เซอร์ (chrome.exe หรือ msedge.exe)" Style="{StaticResource FLabel}"/>
-                                                    <TextBox x:Name="TbEdge"/>
-                                                    <TextBlock x:Name="TxtProfile" Style="{StaticResource Label}" Margin="0,5,0,0"/>
+                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="🧍  ตัวละคร" Style="{StaticResource CardTitle}"/>
+                                                    <local:ResponsiveColumns MinColumnWidth="160" MaxColumns="2">
+                                                        <StackPanel Style="{StaticResource Field}">
+                                                            <TextBlock Text="ช่องในหน้าเลือกตัว" Style="{StaticResource FLabel}"/>
+                                                            <ComboBox x:Name="CbSlot">
+                                                                <ComboBoxItem Tag="1" Content="ช่อง 1 · ซ้ายสุด"/>
+                                                                <ComboBoxItem Tag="2" Content="ช่อง 2 · ตรงกลาง"/>
+                                                                <ComboBoxItem Tag="3" Content="ช่อง 3 · ขวาสุด"/>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                        <StackPanel Style="{StaticResource Field}">
+                                                            <TextBlock Text="เซิร์ฟเวอร์" Style="{StaticResource FLabel}"/>
+                                                            <ComboBox x:Name="CbServer">
+                                                                <ComboBoxItem Tag="Nightfall" Content="Nightfall"/>
+                                                                <ComboBoxItem Tag="Moonlight" Content="Moonlight"/>
+                                                                <ComboBoxItem Tag="Stardust" Content="Stardust"/>
+                                                                <ComboBoxItem Tag="Sunflare" Content="Sunflare"/>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                    </local:ResponsiveColumns>
+                                                    <CheckBox x:Name="CbAutoLogin" Style="{StaticResource Switch}" AutomationProperties.Name="เข้าสู่ระบบให้เองเมื่อหลุด" Margin="0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="เข้าสู่ระบบให้เองเมื่อหลุด" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="กดปุ่มเข้าสู่ระบบด้วยรหัสที่เบราว์เซอร์จำไว้" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
                                                 </StackPanel>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                    <StackPanel Style="{StaticResource Field}" Visibility="Collapsed">
-                                                        <TextBlock Text="พอร์ตเชื่อมเบราว์เซอร์" Style="{StaticResource FLabel}"/>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                <StackPanel>
+                                                    <TextBlock Text="🌙  การทำงานของแอป" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="ChkObserve" Style="{StaticResource Switch}" AutomationProperties.Name="โหมดดูอย่างเดียว" Margin="0,0,0,14">
+                                                        <StackPanel>
+                                                            <TextBlock Text="โหมดดูอย่างเดียว" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="แอปไม่กดอะไรในเกมเลย" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <Button x:Name="BtnNewNight" Content="🔄 เริ่มคืนใหม่" Click="NewNight_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                <StackPanel>
+                                                    <TextBlock Text="🌐  เบราว์เซอร์" Style="{StaticResource CardTitle}"/>
+                                                    <TextBlock Text="เปิดเกมด้วย" Style="{StaticResource FLabel}"/>
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,0,6">
+                                                        <WrapPanel x:Name="ChipBrowser">
+                                                            <RadioButton GroupName="ChipBrowser" Tag="edge" Content="Microsoft Edge" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipBrowser" Tag="chrome" Content="Google Chrome" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <TextBlock Text="เปลี่ยนแล้วต้องล็อกอินเกมในเบราว์เซอร์นั้นครั้งแรก" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="แอปเปิดหน้าต่างเบราว์เซอร์แยกของตัวเอง ไม่ปนกับที่ใช้ปกติ · แต่ละเบราว์เซอร์จำล็อกอินแยกกัน&#10;มีผลตอนเปิดหน้าต่างเกมใหม่ (ถ้าหน้าต่างเดิมยังเปิดอยู่ ปิดตอนตัวละครอยู่แคมป์ แล้วกด ▶ เริ่มฟาร์ม)"/>
+                                                    </Expander>
+                                                    <CheckBox x:Name="CbBrowserRestart" Style="{StaticResource Switch}" AutomationProperties.Name="ปิด-เปิดเบราว์เซอร์เกมใหม่เป็นระยะ" Margin="0,12,0,10">
+                                                        <StackPanel>
+                                                            <TextBlock Text="ปิด-เปิดเบราว์เซอร์เกมใหม่เป็นระยะ" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ทำตอนตัวละครอยู่แคมป์เท่านั้น · กันเกมกระตุกหรือค้างจากแรมที่กินเพิ่มเรื่อย ๆ" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <StackPanel Margin="0,0,0,6" Visibility="{Binding IsChecked, ElementName=CbBrowserRestart, Converter={StaticResource BoolVis}}">
+                                                        <TextBlock Text="เมื่อเปิดหน้าเกมมาเกิน" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbBrowserRestart|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เมื่อเปิดหน้าเกมมาเกิน"/>
+                                                            <TextBox x:Name="TbBrowserRestart" Style="{StaticResource StepBox}" AutomationProperties.Name="เมื่อเปิดหน้าเกมมาเกิน"/>
+                                                            <Button Content="+" Tag="TbBrowserRestart|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เมื่อเปิดหน้าเกมมาเกิน"/>
+                                                            <TextBlock Text="ชั่วโมง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="เปิดเบราว์เซอร์นาน ๆ จะกินแรมเพิ่มเรื่อย ๆ เกมกระตุกและอาจค้างหรือหลุด · แอปรอจังหวะที่ตัวละครยืนในแคมป์ (เช่นกลับจากร้าน) แล้วปิด-เปิดใหม่ ใช้เวลาราว 1 นาที แล้วเข้าเกมและฟาร์มต่อเอง · แท็บอื่นในหน้าต่างเกมจะถูกปิดไปด้วย"/>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                            <Expander x:Name="ExpAdvanced" Header="ขั้นสูง (รอบตรวจจอ · ลองซ้ำ · log)" Margin="0,0,0,14" local:ResponsiveColumns.SpanAll="True">
+                                                <StackPanel Margin="0,12,0,0">
+                                                    <!-- เบราว์เซอร์และพอร์ต: แอปจัดการเอง ไม่โชว์ให้ผู้ใช้ (ค่ายังอยู่ใน settings.json) -->
+                                                    <StackPanel Visibility="Collapsed">
+                                                        <TextBox x:Name="TbEdge"/>
+                                                        <TextBlock x:Name="TxtProfile"/>
                                                         <TextBox x:Name="TbPort"/>
                                                     </StackPanel>
-                                                    <StackPanel Style="{StaticResource Field}">
-                                                        <TextBlock Text="ตรวจจอเกมทุก" Style="{StaticResource FLabel}"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="วินาที" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbTick"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                </Grid>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                    <StackPanel Style="{StaticResource Field}">
-                                                        <TextBlock Text="EXP/เงินไม่ขยับ = ค้าง" Style="{StaticResource FLabel}"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="นาที" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbStuck"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                        <TextBlock Text="AUTO ค้างในแคมป์เกิน" Style="{StaticResource FLabel}"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="นาที" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbCamp"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                </Grid>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                    <StackPanel Style="{StaticResource Field}">
-                                                        <TextBlock Text="ทำไม่สำเร็จ ลองซ้ำ" Style="{StaticResource FLabel}"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="ครั้ง" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbRetry"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                        <TextBlock Text="ลองครบแล้ว พักก่อน" Style="{StaticResource FLabel}"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="นาที" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbCooldown"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                </Grid>
-                                                <TextBlock Text="การหมุนไฟล์ log" Style="{StaticResource FLabel}" Margin="0,4,0,8"/>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                    <StackPanel Style="{StaticResource Field}">
-                                                        <TextBlock Text="ขึ้นไฟล์ใหม่ที่" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="KiB" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbLogFile"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                        <TextBlock Text="เก็บย้อนหลัง" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="วัน" Style="{StaticResource Unit}"/>
-                                                            <TextBox x:Name="TbLogDays"/>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                </Grid>
-                                                <StackPanel Style="{StaticResource Field}">
-                                                    <TextBlock Text="รวมทุกไฟล์ไม่เกิน" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                                                    <DockPanel Width="260" HorizontalAlignment="Left">
-                                                        <TextBlock DockPanel.Dock="Right" Text="MiB" Style="{StaticResource Unit}"/>
-                                                        <TextBox x:Name="TbLogTotal"/>
-                                                    </DockPanel>
+                                                    <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="4">
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="ตรวจจอเกมทุก" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbTick|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตรวจจอเกมทุก"/>
+                                                                <TextBox x:Name="TbTick" Style="{StaticResource StepBox}" AutomationProperties.Name="ตรวจจอเกมทุก"/>
+                                                                <Button Content="+" Tag="TbTick|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตรวจจอเกมทุก"/>
+                                                                <TextBlock Text="วินาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="EXP/เงินไม่ขยับ = ค้าง" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbStuck|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด EXP/เงินไม่ขยับ = ค้าง"/>
+                                                                <TextBox x:Name="TbStuck" Style="{StaticResource StepBox}" AutomationProperties.Name="EXP/เงินไม่ขยับ = ค้าง"/>
+                                                                <Button Content="+" Tag="TbStuck|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม EXP/เงินไม่ขยับ = ค้าง"/>
+                                                                <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="AUTO ค้างในแคมป์เกิน" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbCamp|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด AUTO ค้างในแคมป์เกิน"/>
+                                                                <TextBox x:Name="TbCamp" Style="{StaticResource StepBox}" AutomationProperties.Name="AUTO ค้างในแคมป์เกิน"/>
+                                                                <Button Content="+" Tag="TbCamp|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม AUTO ค้างในแคมป์เกิน"/>
+                                                                <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="ทำไม่สำเร็จ ลองซ้ำ" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbRetry|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ทำไม่สำเร็จ ลองซ้ำ"/>
+                                                                <TextBox x:Name="TbRetry" Style="{StaticResource StepBox}" AutomationProperties.Name="ทำไม่สำเร็จ ลองซ้ำ"/>
+                                                                <Button Content="+" Tag="TbRetry|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ทำไม่สำเร็จ ลองซ้ำ"/>
+                                                                <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="ลองครบแล้ว พักก่อน" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbCooldown|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ลองครบแล้ว พักก่อน"/>
+                                                                <TextBox x:Name="TbCooldown" Style="{StaticResource StepBox}" AutomationProperties.Name="ลองครบแล้ว พักก่อน"/>
+                                                                <Button Content="+" Tag="TbCooldown|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ลองครบแล้ว พักก่อน"/>
+                                                                <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </local:ResponsiveColumns>
+                                                    <TextBlock Text="การหมุนไฟล์ log" Style="{StaticResource CardTitle}"/>
+                                                    <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="4">
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="ขึ้นไฟล์ใหม่ที่" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbLogFile|-256" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ขึ้นไฟล์ใหม่ที่"/>
+                                                                <TextBox x:Name="TbLogFile" Style="{StaticResource StepBox}" AutomationProperties.Name="ขึ้นไฟล์ใหม่ที่"/>
+                                                                <Button Content="+" Tag="TbLogFile|256" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ขึ้นไฟล์ใหม่ที่"/>
+                                                                <TextBlock Text="KiB" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="เก็บย้อนหลัง" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbLogDays|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เก็บย้อนหลัง"/>
+                                                                <TextBox x:Name="TbLogDays" Style="{StaticResource StepBox}" AutomationProperties.Name="เก็บย้อนหลัง"/>
+                                                                <Button Content="+" Tag="TbLogDays|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เก็บย้อนหลัง"/>
+                                                                <TextBlock Text="วัน" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="0,0,0,14">
+                                                            <TextBlock Text="รวมทุกไฟล์ไม่เกิน" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbLogTotal|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด รวมทุกไฟล์ไม่เกิน"/>
+                                                                <TextBox x:Name="TbLogTotal" Style="{StaticResource StepBox}" AutomationProperties.Name="รวมทุกไฟล์ไม่เกิน"/>
+                                                                <Button Content="+" Tag="TbLogTotal|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม รวมทุกไฟล์ไม่เกิน"/>
+                                                                <TextBlock Text="MiB" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </local:ResponsiveColumns>
                                                 </StackPanel>
-                                            </StackPanel>
-                                        </Expander>
+                                            </Expander>
+                                        </local:ResponsiveColumns>
                                     </StackPanel>
-                                </Grid>
+
                                 </Grid>
                             </ScrollViewer>
                         </DockPanel>
