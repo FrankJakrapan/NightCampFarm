@@ -101,7 +101,7 @@ public sealed partial class CdpGame
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ");
             await Task.Delay(1500, ct);
         }
-        // ป๋าหมูหริ่งก่อน (ต้มยา ซ่อมของ ตามที่เกมออกแบบ) แล้วค่อยไปลุงโกโก้
+        // ต้มยาที่ป้าหมีหม้อดำ ซ่อมของที่ป๋าหมูหริ่ง (ตามบทบาท NPC ของเกม) แล้วค่อยไปลุงโกโก้
         // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
         var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
         var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
@@ -147,11 +147,12 @@ public sealed partial class CdpGame
         return prev;
     }
 
-    /// <summary>Steer with W/A/S/D toward a camp NPC (world.shop / world.forge); detours sideways when blocked.</summary>
+    /// <summary>Steer with W/A/S/D toward a camp NPC (world.shop / world.forge / ป้าหมีหม้อดำ = cook); detours sideways when blocked.</summary>
     async Task<bool> WalkTo(string npc, int near, CancellationToken ct)
     {
+        var who = npc == "cook" ? "(window.NC && NC.Cook && NC.Cook.npc)" : $"g?.world?.{npc}";
         string posJs = $$"""
-            (() => { const g = window.__nc?.game; const s = g?.world?.{{npc}}; if (!g || !s) return '';
+            (() => { const g = window.__nc?.game; const s = {{who}}; if (!g || !s) return '';
               return JSON.stringify({ x: g.player.x, y: g.player.y, tx: s.x, ty: s.y }); })()
             """;
         async Task<(double x, double y, double dx, double dy)?> Pos()
@@ -234,9 +235,15 @@ public sealed partial class CdpGame
           const mine = new Set(N.jobWeaponTypes(pl.job));
           const w = document.querySelector('#sq .win[data-sq=shop]');
           const gear = [], mats = [];
+          // ของจากบอส (ห้ามขาย): วัสดุที่บอสทุกแบบดรอป (บอสโลก/ดันเจี้ยน/บอสเนื้อเรื่อง) และอุปกรณ์บอส/ชุดบอส/หมวกบอส
+          const bossMat = new Set();
+          for (const sp of new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]))
+            for (const x of (N.MAT_DROPS || {})[sp] || []) bossMat.add(x[0]);
+          const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.keys(N.BOSS_GEAR_NEW || {})]);
+          const bossGear = (d) => !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id));
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
-            const d = I[it.id]; if (!d) continue;
+            const d = I[it.id]; if (!d || bossGear(d)) continue;
             // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
             if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
             const row = (b.closest('.it') || b.parentElement).innerText || '';
@@ -252,7 +259,7 @@ public sealed partial class CdpGame
           if (cfg.mats) for (const b of w.querySelectorAll('[data-sellm]')) {
             // ห้ามขายเด็ดขาด (ไม่ขึ้นกับการตั้งค่า): กล่องรูน/รูน/การ์ด/กล่องสุ่ม และหินออฟทุกแบบ (รวมผูกตัว) หินเจาะออฟ หินขัด
             const k = b.dataset.sellm; if (!k.startsWith('m:mat_') || /rune|card|box|chest/i.test(k)) continue;
-            if (/^m:mat_(opt_stone|drill_stone|polish)(_|$)/.test(k)) continue;
+            if (/^m:mat_(opt_stone|drill_stone|polish)(_|$)/.test(k) || bossMat.has(k.slice(2))) continue;
             if (cfg.keep.includes(k.slice(2))) continue; mats.push(k);
           }
           return JSON.stringify({ gear, mats });
@@ -360,7 +367,8 @@ public sealed partial class CdpGame
     }
 
     /// <summary>
-    /// ต้มยาที่ป๋าหมูหริ่งเหมือนผู้เล่นกดเอง: เดินไปหา กด Y เปิดงานฝีมือ หน้า "ต้มยา" แล้วกดปุ่มต้ม 100/50/10 ของเกม
+    /// ต้มยาที่ป้าหมีหม้อดำ (แม่ครัว · ทำอาหาร ต้มยา ตามบทบาท NPC ของเกม · หน้าต่างป๋าหมูหริ่งไม่มีหน้าต้มยา)
+    /// เหมือนผู้เล่นกดเอง: เดินไปหา กด T คุย กด "เปิดหน้าทำอาหาร" หน้า "ต้มยา" แล้วกดปุ่มต้ม 100/50/10 ของเกม
     /// ต้มรอบละไม่เกิน 10 หม้อ (100 ขวด เท่าปุ่มในเกม) จนครบจำนวนที่ตั้ง · ต้มเท่าที่วัสดุและเงินพอ
     /// ข้ามถ้าเกมบอกว่าขายวัสดุแล้วซื้อคุ้มกว่า (วัสดุเลเวลสูงราคาดี) · ที่ยังขาดไปซื้อต่อใน BuyPotions
     /// </summary>
@@ -376,13 +384,14 @@ public sealed partial class CdpGame
             if (total >= count) continue;
             if (!atForge)
             {
-                if (!await WalkTo("forge", 110, ct)) return $"ไม่ได้ต้มยา (เดินไปหาป๋าหมูหริ่งไม่ถึง)";
+                if (!await WalkTo("cook", 110, ct)) return $"ไม่ได้ต้มยา (เดินไปหาป้าหมีหม้อดำไม่ถึง)";
                 // เพิ่งวาร์ปลงจากแมปมอน: เกมให้ทำงานฝีมือหลังพ้นการต่อสู้
                 for (int i = 0; i < 15 && !await EvalAsync<bool>("!!(NC.CraftGo && NC.CraftGo.state && NC.CraftGo.state(window.__nc.game).ok)", ct); i++)
                     await Task.Delay(1000, ct);
                 await CloseWindows(ct);
-                await Key("y", ct);
+                await Key("t", ct); // คุยกับป้าหมีหม้อดำ แล้วกด "เปิดหน้าทำอาหาร" = งานฝีมือของป้า (ทำอาหาร/ต้มยา)
                 await Pause(ct);
+                if (await ClickSelector("#sq .win[data-sq=talk] [data-qd=open]", ct)) await Pause(ct);
                 if (!await ClickSelector("#sq .win[data-sq=craft] [data-cgo=brew]", ct)) { await CloseWindows(ct); return "ไม่ได้ต้มยา (เปิดหน้าต้มยาไม่ได้)"; }
                 await Pause(ct);
                 atForge = true;

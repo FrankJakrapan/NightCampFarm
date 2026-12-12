@@ -1280,6 +1280,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             "z" => ("KeyZ", 90, "z"),
             "b" => ("KeyB", 66, "b"),
             "y" => ("KeyY", 89, "y"),
+            "t" => ("KeyT", 84, "t"),
             _ => (key, 0, null),
         };
         ct.ThrowIfCancellationRequested();
