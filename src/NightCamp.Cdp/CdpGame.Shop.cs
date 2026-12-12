@@ -712,8 +712,13 @@ public sealed partial class CdpGame
     {
         if (await MinDurability(ct) is not { } min || min >= belowPercent) return null;
         if (!await WalkTo("forge", 110, ct)) return $"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่งไม่ถึง";
-        await Key("y", ct);
+        // คุยกับป๋าหมูหริ่ง (T) แล้วกดเปิดหน้างานของป๋า: กด Y ตรง ๆ เกมเปิดหน้าต่างของ NPC ที่คุยล่าสุด
+        // (หลังต้มยาที่ป้าหมีหม้อดำ = หน้าต่างของป้า ไม่มีหน้าซ่อม)
+        await CloseWindows(ct);
+        await Key("t", ct);
         await Pause(ct);
+        if (await ClickSelector("#sq .win[data-sq=talk] [data-qd=open]", ct)) await Pause(ct);
+        if (!await EvalAsync<bool>("!!document.querySelector('#sq .win[data-sq=craft] [data-cgo=repair]')", ct)) { await CloseWindows(ct); await Key("y", ct); await Pause(ct); }
         if (!await ClickSelector("#sq .win[data-sq=craft] [data-cgo=repair]", ct)) { await CloseWindows(ct); return "เปิดหน้าซ่อมของไม่ได้"; }
         await Pause(ct);
         bool clicked = await ClickSelector("#sq .win[data-sq=craft] [data-durfix]", ct);
