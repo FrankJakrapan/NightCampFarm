@@ -1,0 +1,223 @@
+using NightCamp.Core;
+
+namespace NightCamp.Tests;
+
+/// <summary>เมนูทดสอบแมป EXP: เลือกแมปที่จะลอง เรียงผล ตั้งแมปหลัก/สำรอง และทดสอบจริงในโลกจำลอง</summary>
+public sealed class ExpTestMenuTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "ncm-exptest-" + Guid.NewGuid().ToString("N")[..8]);
+    static readonly DateTimeOffset Start = new(2026, 12, 12, 20, 0, 0, TimeSpan.Zero);
+    readonly ManualClock _clock = new(Start);
+
+    public ExpTestMenuTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    static MapInfo M(string name, int lo, int hi, int? exp = null, string? blocked = null, string region = "ภูมิภาค") =>
+        new(region, name, lo, hi) { ExpPct = exp, Blocked = blocked, Id = name };
+
+    [Fact]
+    public void Pick_Auto_UsesLevelWindow_GameExpFirst_TwoPerBand()
+    {
+        var s = new AppSettings { EasierMapMaxLevelBelow = 10, ExpTestMaps = 4 };
+        var book = new List<MapInfo>
+        {
+            M("ง่ายเกิน", 50, 60, 100), M("พอดี A", 80, 90, 80), M("พอดี B", 80, 90, 95), M("พอดี C", 80, 90, 99),
+            M("โหดเกิน", 90, 99, 100), M("เข้าไม่ได้", 85, 92, 100, "ต้องขุดแร่ Lv 30"), M("ลานกองไฟ", 1, 90, 100), M("ต่ำนิด", 75, 85, 70),
+        };
+        var q = ExpTestPlan.Pick(book, s, 90, null);
+        // Lv 90: มอนตัวสูงสุด 80–94 · ช่วง 80–90 ไม่เกิน 2 แมป (EXP ที่นี่มากก่อน) · ไม่เอาแมปเข้าไม่ได้/แคมป์
+        Assert.Equal(["พอดี C", "พอดี B", "ต่ำนิด"], q.Select(m => m.Name));
+    }
+
+    [Fact]
+    public void Pick_Auto_CustomLevelRange_And_MeasuredStatsBreakTies()
+    {
+        var s = new AppSettings { ExpTestLvOn = true, ExpTestLvMin = 60, ExpTestLvMax = 70, ExpTestMaps = 10 };
+        var book = new List<MapInfo> { M("A", 50, 65), M("B", 55, 68), M("C", 60, 75), M("D", 40, 55) };
+        var stats = new Dictionary<string, MapStat> { ["A"] = new() { Minutes = 30, Exp = 20 } };
+        var q = ExpTestPlan.Pick(book, s, 90, stats);
+        Assert.Equal(["A", "B"], q.Select(m => m.Name)); // ไม่มี EXP ที่นี่: แมปที่เคยฟาร์มได้ดีก่อน · C (75) เกินช่วง · D (55) ต่ำกว่าช่วง
+    }
+
+    [Fact]
+    public void Pick_List_KeepsOrder_SkipsBlockedAndUnknown()
+    {
+        var s = new AppSettings { ExpTestMaps = 2, ExpTestList = ["B", "ไม่มีในเกม", "X", "A"] };
+        var book = new List<MapInfo> { M("A", 50, 60), M("B", 90, 99), M("X", 70, 80, blocked: "เหมืองปิดอยู่") };
+        Assert.Equal(["B", "A"], ExpTestPlan.Pick(book, s, 40, null).Select(m => m.Name));
+    }
+
+    [Fact]
+    public void Pick_TickedFirst_ThenAppFillsUpToCount()
+    {
+        var s = new AppSettings { EasierMapMaxLevelBelow = 10, ExpTestMaps = 3, ExpTestList = ["ต่ำนิด"] };
+        var book = new List<MapInfo> { M("พอดี A", 80, 90, 80), M("พอดี B", 80, 90, 95), M("ต่ำนิด", 75, 85, 70), M("ง่ายเกิน", 50, 60, 100) };
+        // ติ๊กไว้ 1 แมป (ทดสอบก่อน) แอปเลือกเพิ่มอีก 2 แมปจนครบ 3 · แมปที่ติ๊กไม่ซ้ำ
+        Assert.Equal(["ต่ำนิด", "พอดี B", "พอดี A"], ExpTestPlan.Pick(book, s, 90, null).Select(m => m.Name));
+        s.ExpTestList = []; s.ExpTestMaps = 1; // ตั้งแค่จำนวนแมป ที่เหลือแอปเลือกเอง
+        Assert.Equal(["พอดี B"], ExpTestPlan.Pick(book, s, 90, null).Select(m => m.Name));
+    }
+
+    [Fact]
+    public void Rank_And_Apply_SetsMainAndBackups_SkipsCostlyAndFailed()
+    {
+        var s = new AppSettings { MaxPotionsPerMinute = 6, ExpTestBackups = 2, MainMap = new MapRef { Region = "เดิม", Name = "แมปเดิม" } };
+        var rep = new ExpTestReport
+        {
+            Results =
+            [
+                new TestResult("เปลืองยา", "R", 80, 90, 0.9, 12, 0, null),
+                new TestResult("ดีสุด", "R", 80, 90, 0.6, 3, 10, null) { Id = "floor2", Dungeon = true },
+                new TestResult("ตาย", "R", 85, 95, null, null, null, "ตาย"),
+                new TestResult("รอง", "R", 70, 80, 0.4, 2, 5, null),
+                new TestResult("สาม", "R", 70, 80, 0.3, 1, 5, null),
+                new TestResult("สี่", "R", 70, 80, 0.2, 1, 5, null),
+            ],
+        };
+        var ranked = ExpTestPlan.Rank(rep.Results, s.MaxPotionsPerMinute);
+        Assert.Equal(["ดีสุด", "รอง", "สาม", "สี่", "เปลืองยา", "ตาย"], ranked.Select(x => x.R.Name));
+        Assert.False(ranked[4].Ok);
+        var msg = ExpTestPlan.Apply(s, rep);
+        Assert.NotNull(msg);
+        Assert.Equal("ดีสุด", s.MainMap.Name);
+        Assert.Equal("floor2", s.MainMap.Id); // ชั้นดันเจี้ยน: จำรหัสแมปไว้เดินทาง
+        Assert.Equal(["รอง", "สาม"], s.BackupMaps.Select(b => b.Name));
+        Assert.Equal("ดีสุด", rep.AppliedMain);
+    }
+
+    [Fact]
+    public void Apply_NothingUsable_ChangesNothing()
+    {
+        var s = new AppSettings { MainMap = new MapRef { Region = "เดิม", Name = "แมปเดิม" } };
+        var rep = new ExpTestReport { Results = [new TestResult("ตาย", "R", 1, 2, null, null, null, "ตาย")] };
+        Assert.Null(ExpTestPlan.Apply(s, rep));
+        Assert.Equal("แมปเดิม", s.MainMap.Name);
+    }
+
+    [Fact]
+    public async Task Engine_RunsListTest_RanksByRealExp_AppliesMaps_AndSavesReport()
+    {
+        const string Canyon = "ใจกลางหุบผา", Oasis = "โอเอซิสแห้งขอด";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70); w.MapLevels[Oasis] = (60, 70);
+        w.FarmMaps.Add(Canyon); w.FarmMaps.Add(Oasis);
+        w.ExpRates[Canyon] = 0.10; w.ExpRates[Oasis] = 0.20;
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 2, ExpTestList = [Canyon, Oasis], ExpTestMinutes = 2, ExpTestApply = true, ExpTestBackups = 1, ChannelHop = true,
+        };
+        var statePath = Path.Combine(_dir, "state.json");
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(statePath), log);
+        async Task Run(TimeSpan d)
+        {
+            var end = _clock.UtcNow + d;
+            while (_clock.UtcNow < end) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        }
+        await Run(TimeSpan.FromMinutes(2));
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70), new MapInfo("แดนใต้สีแดง", Oasis, 60, 70)]);
+        Assert.True(e.ExpTestRunning);
+        w.OthersOnMap = 1; // มีคนอื่นในแมปตลอดการทดสอบ
+        var end = _clock.UtcNow + TimeSpan.FromMinutes(30);
+        while (e.ExpTestRunning && _clock.UtcNow < end) await Run(TimeSpan.FromSeconds(s.TickSeconds));
+        Assert.Equal(0, w.ChannelHops); // ระหว่างทดสอบไม่ย้าย CH
+        log.Dispose();
+
+        Assert.False(e.ExpTestRunning);
+        var rep = e.LastExpTest!;
+        Assert.NotNull(rep.FinishedAt);
+        Assert.Equal([Canyon, Oasis], rep.Results.Select(r => r.Name));
+        Assert.All(rep.Results, r => Assert.True(r.ExpPerMin > 0));
+        Assert.True(rep.Results[1].ExpPerMin > rep.Results[0].ExpPerMin);
+        Assert.Equal(Oasis, s.MainMap.Name);          // ติ๊กเอาผลไปตั้งแมป: อันดับ 1 = แมปหลัก
+        Assert.Equal([Canyon], s.BackupMaps.Select(b => b.Name));
+        Assert.NotNull(e.MapsAppliedAt);
+        Assert.Null(e.State.AutoMain);
+        var saved = ExpTestStore.Load(ExpTestStore.PathNextTo(statePath))!;
+        Assert.Equal(Oasis, saved.AppliedMain);
+        Assert.Equal(2, saved.Results.Count);
+    }
+
+    [Fact]
+    public async Task Engine_MapUnreachable_SkipsItRightAway_NoCooldown()
+    {
+        const string Canyon = "ใจกลางหุบผา", Oasis = "โอเอซิสแห้งขอด";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70); w.MapLevels[Oasis] = (60, 70);
+        w.FarmMaps.Add(Canyon); w.FarmMaps.Add(Oasis);
+        w.FailTravelTo.Add(Canyon);
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 2, ExpTestList = [Canyon, Oasis], ExpTestMinutes = 2,
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(Path.Combine(_dir, "state.json")), log);
+        for (int i = 0; i < 10; i++) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70), new MapInfo("แดนใต้สีแดง", Oasis, 60, 70)]);
+        var t0 = _clock.UtcNow;
+        while (e.ExpTestRunning && _clock.UtcNow - t0 < TimeSpan.FromMinutes(30)) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        log.Dispose();
+        var rep = e.LastExpTest!;
+        Assert.Equal("ไปไม่ได้", rep.Results[0].Note);
+        Assert.True(rep.Results[1].ExpPerMin > 0);
+        Assert.True(_clock.UtcNow - t0 < TimeSpan.FromMinutes(6)); // ไม่พัก 5 นาทีแล้ววนลองใหม่ก่อนข้าม
+        Assert.DoesNotContain(EventLog.ReadAll(Path.Combine(_dir, "logs")), ev => ev["type"]!.ToString() == "recover_fail");
+    }
+
+    [Fact]
+    public async Task Engine_MapNotInFarmList_DroppedFromQueue_NotCounted_NotVisited()
+    {
+        const string Canyon = "ใจกลางหุบผา", Daily = "โพรงเนื้อหนาม";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70); w.MapLevels[Daily] = (60, 70);
+        w.FarmMaps.Add(Canyon); w.FarmMaps.Add(Daily);
+        w.FailTravelTo.Add(Daily);
+        // รายชื่อแมปฟาร์มรอบใหม่ไม่มีดันเจี้ยนรายวันแล้ว แต่คิวทดสอบเก่ายังมีอยู่
+        w.Book = [new MapInfo("แดนใต้สีแดง", Canyon, 60, 70), new MapInfo("แดนใต้สีแดง", FakeWorld.Main, 60, 70)];
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 2, ExpTestList = [Daily, Canyon], ExpTestMinutes = 2,
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(Path.Combine(_dir, "state.json")), log);
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Daily, 60, 70), new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        var t0 = _clock.UtcNow;
+        while ((e.ExpTestRunning || _clock.UtcNow - t0 < TimeSpan.FromSeconds(30)) && _clock.UtcNow - t0 < TimeSpan.FromMinutes(20))
+        { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        log.Dispose();
+        var rep = e.LastExpTest!;
+        Assert.Equal([Canyon], rep.Results.Select(r => r.Name)); // ไม่นับ
+        var evs = EventLog.ReadAll(Path.Combine(_dir, "logs"));
+        Assert.Contains(evs, ev => ev["type"]!.ToString() == "exp_test_drop");
+        Assert.DoesNotContain(evs, ev => ev["type"]!.ToString() == "problem" && ev["message"]!.ToString().Contains(Daily)); // ไม่เดินทางไป
+    }
+
+    [Fact]
+    public async Task Engine_Cancel_GoesBackToOwnMainMap()
+    {
+        const string Canyon = "ใจกลางหุบผา";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70); w.FarmMaps.Add(Canyon);
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 1, ExpTestList = [Canyon], ExpTestMinutes = 5,
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(Path.Combine(_dir, "state.json")), log);
+        for (int i = 0; i < 10; i++) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        for (int i = 0; i < 40; i++) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        Assert.Equal(Canyon, e.MainTarget.Name);
+        e.CancelExpTest();
+        for (int i = 0; i < 3; i++) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        log.Dispose();
+        Assert.False(e.ExpTestRunning);
+        Assert.Equal(FakeWorld.Main, e.MainTarget.Name);
+        Assert.True(e.LastExpTest!.Cancelled);
+        Assert.Equal(FakeWorld.Main, s.MainMap.Name); // ยกเลิก = ไม่แตะตั้งค่า
+    }
+}

@@ -74,7 +74,7 @@ public partial class MainWindow : Window
             {
                 try { File.Delete(FirstRunMarker); } catch (IOException) { }
                 Tabs.SelectedIndex = 1;
-                MessageBox.Show(this,
+                AppDialog.Show(this,
                     "ยินดีต้อนรับ! ก่อนเริ่มฟาร์มให้ตั้งค่า 3 อย่างนี้แล้วกด \"บันทึกการตั้งค่า\":\n\n" +
                     "1. แมปและการฟาร์ม → เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร (และแมปสำรอง ถ้าใช้) · ต้องเลือกก่อนถึงจะเริ่มฟาร์มได้\n" +
                     "2. ตัวละครและระบบ → เลือกเซิร์ฟเวอร์ และช่องตัวละคร\n" +
@@ -217,10 +217,10 @@ public partial class MainWindow : Window
     {
         if (_runner?.Running == true)
         {
-            MessageBox.Show(this, "หยุดก่อนแล้วค่อยเริ่มคืนใหม่", "Night Camp");
+            AppDialog.Show(this, "หยุดก่อนแล้วค่อยเริ่มคืนใหม่", "Night Camp");
             return;
         }
-        if (MessageBox.Show(this, "ล้างเป้าหมาย/เส้นตายรอบสำรองที่ค้างอยู่ แล้วเริ่มนับคืนใหม่?", "เริ่มคืนใหม่",
+        if (AppDialog.Show(this, "ล้างเป้าหมาย/เส้นตายรอบสำรองที่ค้างอยู่ แล้วเริ่มนับคืนใหม่?", "เริ่มคืนใหม่",
                 MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         new StateStore(StatePath).NewNight(DateTimeOffset.UtcNow);
         TxtGoal.Text = "เริ่มคืนใหม่: เป้าหมาย = แมปหลัก";
@@ -320,6 +320,7 @@ public partial class MainWindow : Window
         TxtSeen.Text = r.Seen;
         TxtPlan.Text = r.Plan;
         ShowLive(r.Observation);
+        RefreshExpTest(r.Observation);
         if (_engine is { } en)
         {
             var s = en.State;
@@ -442,6 +443,7 @@ public partial class MainWindow : Window
         LstBackups.Items.Clear();
         foreach (var b in s.BackupMaps) LstBackups.Items.Add(new MapItem(Find(b), BackupWarn(Find(b))));
         CbAutoMapLive.IsChecked = s.AutoPickMap;
+        LoadExpTestUi();
         CbBoostExp.IsChecked = s.UseExpBoost; CbBoostJob.IsChecked = s.UseJobBoost; CbBoostDrop.IsChecked = s.UseDropBoost;
         TbBoostExpN.Text = s.BoostKeepOf("exp").ToString(); TbBoostJobN.Text = s.BoostKeepOf("job").ToString(); TbBoostDropN.Text = s.BoostKeepOf("drop").ToString();
         CbAutoLogin.IsChecked = s.AutoLogin;
@@ -1124,7 +1126,7 @@ public partial class MainWindow : Window
 
     void UseAsMainMap(MapInfo m)
     {
-        if (m.Blocked is { } why) { MessageBox.Show(this, $"{m.Name} ตอนนี้เข้าไม่ได้: {why}\nเลือกแมปอื่นเป็นแมปหลัก", "แมปหลัก"); return; }
+        if (m.Blocked is { } why) { AppDialog.Show(this, $"{m.Name} ตอนนี้เข้าไม่ได้: {why}\nเลือกแมปอื่นเป็นแมปหลัก", "แมปหลัก"); return; }
         if (!CbMainRegion.Items.Contains(m.Region)) CbMainRegion.Items.Add(m.Region);
         CbMainRegion.SelectedItem = m.Region;
         var item = CbMainMap.Items.OfType<MapItem>().FirstOrDefault(x => x.Info.Name == m.Name);
@@ -1136,7 +1138,7 @@ public partial class MainWindow : Window
 
     void AddAsBackupMap(MapInfo m)
     {
-        if (m.Blocked is { } why) { MessageBox.Show(this, $"{m.Name} ตอนนี้เข้าไม่ได้: {why}\nเลือกแมปอื่นเป็นแมปสำรอง", "แมปสำรอง"); return; }
+        if (m.Blocked is { } why) { AppDialog.Show(this, $"{m.Name} ตอนนี้เข้าไม่ได้: {why}\nเลือกแมปอื่นเป็นแมปสำรอง", "แมปสำรอง"); return; }
         bool added = LstBackups.Items.OfType<MapItem>().All(x => x.Info.Name != m.Name);
         if (added) LstBackups.Items.Add(new MapItem(m, BackupWarn(m)));
         CbBackup.IsChecked = true;
@@ -1148,7 +1150,7 @@ public partial class MainWindow : Window
     {
         if (CbBackupMap.SelectedItem is MapItem { Info.Blocked: { } why } bm)
         {
-            MessageBox.Show(this, $"{bm.Info.Name} ตอนนี้เข้าไม่ได้: {why}\nเลือกแมปอื่นเป็นแมปสำรอง", "แมปสำรอง");
+            AppDialog.Show(this, $"{bm.Info.Name} ตอนนี้เข้าไม่ได้: {why}\nเลือกแมปอื่นเป็นแมปสำรอง", "แมปสำรอง");
             return;
         }
         if (CbBackupMap.SelectedItem is MapItem m && LstBackups.Items.OfType<MapItem>().All(x => x.Info.Name != m.Info.Name))
@@ -1167,18 +1169,8 @@ public partial class MainWindow : Window
 
     void ExpTest_Click(object sender, RoutedEventArgs e)
     {
-        if (_engine == null) { MessageBox.Show(this, "กด ▶ เริ่มฟาร์ม ก่อน แล้วค่อยกดทดสอบ", "ทดสอบ EXP"); return; }
-        if (_engine.ExpTestRunning)
-        {
-            if (MessageBox.Show(this, "กำลังทดสอบอยู่ ต้องการยกเลิกไหม?", "ทดสอบ EXP", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-            _engine.CancelExpTest(); _log?.Write("exp_test_cancel_click", new { }); TxtExpTest.Text = "ยกเลิกการทดสอบแล้ว"; return;
-        }
-        if (_catalog.Count == 0) LoadCatalog();
-        var cat = _catalog.Where(m => m.Blocked == null && !m.Dungeon).ToList(); // ทดสอบเฉพาะแมปที่มีหมุดและเข้าได้ (เหมือนเดิม)
-        if (cat.Count == 0) { MessageBox.Show(this, "ยังไม่มีรายชื่อแมป (แอปจะอ่านจากแผนที่ตอนอยู่แคมป์)", "ทดสอบ EXP"); return; }
-        _engine.RequestExpTest(cat);
-        _log?.Write("exp_test_request", new { maps = cat.Count });
-        TxtExpTest.Text = $"กำลังเริ่มทดสอบ {_settings.ExpTestMaps} แมป แมปละ {_settings.ExpTestMinutes:0.#} นาที…";
+        // (ปุ่มเก่าบนแดชบอร์ดซ่อนอยู่ · --exp-test ก็มาทางนี้) ใช้ตัวเดียวกับเมนูทดสอบแมป EXP
+        ExpRun_Click(sender, e);
     }
 
     void Boost_Click(object sender, RoutedEventArgs e)
@@ -1639,7 +1631,7 @@ public partial class MainWindow : Window
 
     void BossRefresh_Click(object sender, RoutedEventArgs e)
     {
-        if (_engine == null) { MessageBox.Show(this, "แอปอ่านตารางบอสจากเกม: กด ▶ เริ่มฟาร์ม ก่อน (ตารางจะขึ้นเองภายในไม่กี่วินาที)", "ล่าบอส"); return; }
+        if (_engine == null) { AppDialog.Show(this, "แอปอ่านตารางบอสจากเกม: กด ▶ เริ่มฟาร์ม ก่อน (ตารางจะขึ้นเองภายในไม่กี่วินาที)", "ล่าบอส"); return; }
         _engine.RequestBossRefresh();
         TxtBossNow.Text = "จะอ่านตารางบอสจากเกมในรอบถัดไป (ไม่กี่วินาที)…";
     }
@@ -1655,7 +1647,7 @@ public partial class MainWindow : Window
 
     void SeasonRefresh_Click(object sender, RoutedEventArgs e)
     {
-        if (_engine == null) { MessageBox.Show(this, "แอปอ่าน Season Pass จากเกม: กด ▶ เริ่มฟาร์ม ก่อน (ข้อจะขึ้นเองภายในไม่กี่วินาที)", "Auto Season"); return; }
+        if (_engine == null) { AppDialog.Show(this, "แอปอ่าน Season Pass จากเกม: กด ▶ เริ่มฟาร์ม ก่อน (ข้อจะขึ้นเองภายในไม่กี่วินาที)", "Auto Season"); return; }
         _engine.RequestSeasonRefresh();
         TxtSeasonHead.Text = "จะอ่าน Season Pass จากเกมในรอบถัดไป (ไม่กี่วินาที)…";
     }
