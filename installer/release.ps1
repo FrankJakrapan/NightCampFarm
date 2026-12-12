@@ -1,14 +1,23 @@
-﻿# ออกเวอร์ชันใหม่ของ Night Camp Farm: ทำโฟลเดอร์ใหม่ (ตัวติดตั้ง + zip ส่งเพื่อน + PatchNote.md) ใน D:\NightCampFarm-ตัวแจก (ไม่ลบ/ไม่ทับเวอร์ชันเก่า)
-# วิธีออกตัวใหม่
+﻿# ออกเวอร์ชันใหม่ของ Night Camp Farm: ทำโฟลเดอร์ใหม่ (ตัวติดตั้ง + zip ส่งเพื่อน + PatchNote.md) ใน D:\NightCampFarm-ตัวแจก
+# ขั้นตอน (เจ้าของ 2026-12-12: "ลองเทสในเครื่องก่อน แล้วค่อย push · พอเทสแล้วฉันจะเป็นคนบอกเองว่า version นี้ผ่าน")
 #   1) เพิ่มเลข <Version> ใน Directory.Build.props (ฟีเจอร์ใหม่: 1.1.0 · แก้บั๊ก: 1.0.1)
 #   2) เขียน installer\patchnotes\<เลข>.md  บรรทัดแรก = เรื่องของเวอร์ชันนี้สั้น ๆ (ใช้ตั้งชื่อโฟลเดอร์) บรรทัดต่อไป = รายละเอียด
-#   3) pwsh installer\release.ps1          (-SkipTests = ไม่รันเทส · -NoGit = ไม่ขึ้น GitHub)
-#   ก่อน build: commit โค้ดทั้งหมดบน branch งาน (อยู่ master = แตก release/v<เลข> ให้) เป็น "v<เลข> - <เรื่อง>" → rebase บน master ล่าสุด
-#   → master เลื่อนตามแบบ fast-forward (ตัวติดตั้งจึงตรงกับแท็ก) · ออกเสร็จแล้ว ติดแท็ก v<เลข> push ขึ้น GitHub และทำหน้า Release แนบตัวติดตั้ง
-param([string]$Out = 'D:\NightCampFarm-ตัวแจก', [switch]$SkipTests, [switch]$NoGit)
+#   3) pwsh installer\release.ps1            = ตัวทดสอบ: commit บน branch งาน (อยู่ master = แตก release/v<เลข> ให้) → rebase บน master ล่าสุด
+#                                              จาก GitHub → build ตัวติดตั้ง + โฟลเดอร์ในเครื่อง · ยังไม่ขึ้น GitHub · ลงเครื่องทดสอบได้เลย
+#                                              (แก้แล้ว build ใหม่ด้วยเลขเดิมได้ ตราบที่ยังไม่ -Publish: commit ของเวอร์ชันนี้ถูกแก้ทับ โฟลเดอร์ทำใหม่)
+#   4) เจ้าของบอกว่าผ่าน → pwsh installer\release.ps1 -Publish
+#                                            = (flow เดียวกับงานในทีม) push branch → เปิด PR เข้า master → merge PR → ดึง master ลงเครื่อง
+#                                              → ติดแท็ก v<เลข> ที่ master แล้วทำหน้า Release แนบตัวติดตั้งตัวที่ทดสอบ
+#                                              (GitHub มีงานใหม่บน master หลังทดสอบ / มีโค้ดที่ยังไม่ commit = ไม่ push ต้อง build ทดสอบใหม่)
+#   เริ่มงานใหม่ทุกครั้ง: git switch master → git pull → git switch -c <ชนิด>/<เรื่อง> (อยู่ master ตอนรันสคริปต์ = ดึง master แล้วแตก release/v<เลข> ให้)
+#   -SkipTests = ไม่รันเทส · -NoGit = ไม่แตะ git เลย
+param([string]$Out = 'D:\NightCampFarm-ตัวแจก', [switch]$SkipTests, [switch]$NoGit, [switch]$Publish)
 $ErrorActionPreference = 'Stop'
+# (ข้อความจาก git เป็น UTF-8: ไม่ตั้ง = ภาษาไทยเพี้ยน เทียบชื่อ commit ไม่ตรง แล้วได้ commit ซ้ำ)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $root = Split-Path $PSScriptRoot -Parent
 $payload = [IO.Path]::GetFullPath((Join-Path $root '..\release\NightCampFarm'))
+$main = 'master'
 
 [xml]$props = Get-Content (Join-Path $root 'Directory.Build.props') -Encoding UTF8
 $ver = @($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
@@ -20,35 +29,75 @@ $topic = ($note[0].Trim() -replace '[\\/:*?"<>|]', ' ').Trim()
 if (-not $topic) { throw 'บรรทัดแรกของ patch note ต้องเป็นเรื่องของเวอร์ชันนี้' }
 $name = "v$ver - $topic"
 $dest = Join-Path $Out $name
-New-Item -ItemType Directory -Force $Out | Out-Null
-$old = @(Get-ChildItem -LiteralPath $Out -Directory | Where-Object { $_.Name -like "v$ver *" -or $_.Name -eq "v$ver" })
-if ($old) { throw "มีเวอร์ชัน $ver แล้ว ($($old[0].Name)) · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
-# โฟลเดอร์ตัวแจกเก่าอาจย้ายออกไปแล้ว: เช็กแท็กใน git ด้วย (เวอร์ชันเก่าทั้งหมดอยู่บน GitHub Releases)
-if (-not $NoGit -and (Test-Path (Join-Path $root '.git'))) {
+$git = -not $NoGit -and (Test-Path (Join-Path $root '.git'))
+# ขึ้น GitHub แล้ว = ห้ามทับ (เวอร์ชันเก่าทั้งหมดอยู่บน GitHub Releases)
+if ($git) {
   git -C $root rev-parse -q --verify "refs/tags/v$ver" | Out-Null
-  if (-not $LASTEXITCODE) { throw "มีแท็ก v$ver ใน git แล้ว · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
+  if (-not $LASTEXITCODE) { throw "มีแท็ก v$ver ใน git แล้ว (ขึ้น GitHub ไปแล้ว) · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
 }
 
-# git ก่อน build (ตัวติดตั้งต้องตรงกับแท็ก: เคย build ก่อนแล้วค่อย rebase = งานที่ทีมรวมบน GitHub เข้าแท็กแต่ไม่อยู่ในตัวติดตั้ง)
-# ทำงานบน branch แยก: commit บน branch → rebase บน master ล่าสุดจาก GitHub → master เลื่อนตาม (fast-forward) · อยู่ master อยู่แล้ว = แตก release/v<เลข> ให้ก่อน
-$git = -not $NoGit -and (Test-Path (Join-Path $root '.git'))
+# ---------- -Publish: เจ้าของทดสอบแล้วบอกว่าผ่าน → push branch, PR, merge, แท็ก, หน้า Release ด้วยตัวติดตั้งตัวที่ทดสอบ ----------
+if ($Publish) {
+  if (-not $git) { throw '-Publish ต้องใช้ git' }
+  $exe = Join-Path $dest "NightCampFarm-Setup-v$ver.exe"
+  if (-not (Test-Path -LiteralPath $exe)) { throw "ยังไม่มีตัวทดสอบของ v$ver ($exe) · รัน release.ps1 (ไม่ใส่ -Publish) ก่อน" }
+  Push-Location $root
+  try {
+    $branch = (git branch --show-current).Trim()
+    if (-not $branch -or $branch -eq $main) { throw "ต้องอยู่บน branch งานของ v$ver (ตอนนี้: $branch)" }
+    if ((git log -1 --format=%s).Trim() -ne $name) { throw "commit ล่าสุดบน $branch ไม่ใช่ `"$name`" · build ทดสอบใหม่ก่อน" }
+    if (git status --porcelain) { throw 'มีโค้ดที่ยังไม่ commit (ไม่อยู่ในตัวที่ทดสอบ) · build ทดสอบใหม่ก่อน' }
+    # rebase จาก master ก่อน push: ตัวทดสอบ rebase ไว้แล้ว · master มีงานใหม่หลังทดสอบ = โค้ดที่จะขึ้นไม่ใช่ตัวที่ทดสอบ → หยุด
+    git fetch -q origin $main; if ($LASTEXITCODE) { throw 'ดึง master จาก GitHub ไม่ผ่าน' }
+    git merge-base --is-ancestor "origin/$main" HEAD
+    if ($LASTEXITCODE) { throw "GitHub มีงานใหม่บน $main หลังทดสอบ · รัน release.ps1 ใหม่ (rebase รวมงานนั้น) แล้วทดสอบอีกรอบ" }
+    git push -q --force-with-lease -u origin $branch; if ($LASTEXITCODE) { throw "push branch $branch ไม่ผ่าน" }
+    $body = [IO.Path]::GetTempFileName()
+    [IO.File]::WriteAllText($body, (($note | Select-Object -Skip 1) -join "`n").Trim() + "`n", [Text.UTF8Encoding]::new($false))
+    $pr = (gh pr list --head $branch --base $main --state open --json number --jq '.[0].number' 2>$null)
+    if (-not $pr) { gh pr create --base $main --head $branch --title $name --body-file $body | Out-Host; if ($LASTEXITCODE) { throw 'เปิด PR ไม่ผ่าน' } }
+    gh pr merge $branch --merge; if ($LASTEXITCODE) { throw "merge PR ของ $branch ไม่ผ่าน (ดูบน GitHub)" }
+    git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
+    git pull -q --ff-only origin $main; if ($LASTEXITCODE) { throw "ดึง $main หลัง merge ไม่ผ่าน" }
+    git diff --quiet $branch HEAD; if ($LASTEXITCODE) { throw "$main หลัง merge ไม่ตรงกับตัวที่ทดสอบ · ยังไม่ติดแท็ก ดูบน GitHub" }
+    git branch -q -D $branch
+    git push -q origin --delete $branch
+    git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
+    git push -q origin "v$ver"; if ($LASTEXITCODE) { throw 'push แท็กไม่ผ่าน' }
+    gh release create "v$ver" $exe --title $name --notes-file $body --latest
+    if ($LASTEXITCODE) { throw 'ทำหน้า Release บน GitHub ไม่ผ่าน' }
+    Remove-Item $body -Force
+    "ขึ้น GitHub แล้ว: PR ของ $branch merge เข้า $main · แท็ก v$ver + หน้า Release ($name)"
+  } finally { Pop-Location }
+  return
+}
+
+# ---------- ตัวทดสอบ: commit + rebase บน branch งาน แล้ว build (ยังไม่ขึ้น GitHub) ----------
+New-Item -ItemType Directory -Force $Out | Out-Null
+$old = @(Get-ChildItem -LiteralPath $Out -Directory | Where-Object { $_.Name -like "v$ver *" -or $_.Name -eq "v$ver" })
+if ($old -and -not $git) { throw "มีเวอร์ชัน $ver แล้ว ($($old[0].Name)) · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
+# (มีแท็กเช็กแล้วด้านบน: โฟลเดอร์เลขนี้ที่ยังไม่มีแท็ก = ตัวทดสอบรอบก่อนที่ยังไม่ผ่าน ทำใหม่ทับได้)
+
 if ($git) {
   Push-Location $root
   try {
-    $main = 'master'
     $branch = (git branch --show-current).Trim()
     if (-not $branch) { throw 'git ไม่ได้อยู่บน branch (detached HEAD)' }
-    if ($branch -eq $main) { $branch = "release/v$ver"; git switch -q -c $branch; if ($LASTEXITCODE) { throw "แตก branch $branch ไม่ผ่าน" } }
+    if ($branch -eq $main) {
+      git pull -q --ff-only origin $main; if ($LASTEXITCODE) { throw "ดึง $main ล่าสุดไม่ผ่าน" }
+      $branch = "release/v$ver"; git switch -q -c $branch; if ($LASTEXITCODE) { throw "แตก branch $branch ไม่ผ่าน" }
+    }
     git add -A; if ($LASTEXITCODE) { throw 'git add ไม่ผ่าน' }
     git diff --cached --quiet
-    if ($LASTEXITCODE) { git commit -q -m $name; if ($LASTEXITCODE) { throw 'git commit ไม่ผ่าน' } }
+    if ($LASTEXITCODE) {
+      # build ทดสอบรอบก่อนของเลขนี้ไม่ผ่าน แก้แล้ว = แก้ทับ commit เดิม (1 เวอร์ชัน = 1 commit · เปลี่ยนเรื่องใน patch note ก็ยังทับ commit เดิม)
+      if ((git log -1 --format=%s).Trim().StartsWith("v$ver - ") -and -not (git branch -r --contains HEAD)) { git commit -q --amend -m $name } else { git commit -q -m $name }
+      if ($LASTEXITCODE) { throw 'git commit ไม่ผ่าน' }
+    }
     git fetch -q origin $main; if ($LASTEXITCODE) { throw 'ดึง master จาก GitHub ไม่ผ่าน' }
     $incoming = @(git log --format='%h %an: %s' "HEAD..origin/$main")
     git rebase -q "origin/$main"; if ($LASTEXITCODE) { git rebase --abort; throw "rebase $branch บน origin/$main ไม่ผ่าน (โค้ดชนกัน) · แก้เองแล้วรันใหม่" }
-    git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
-    git merge -q --ff-only $branch; if ($LASTEXITCODE) { throw "รวม $branch เข้า $main แบบ fast-forward ไม่ได้" }
-    git branch -q -d $branch
-    if ($incoming) { "  รวมงานจาก GitHub ที่ยังไม่มีในเครื่อง (อยู่ในตัวติดตั้งนี้ด้วย · ใส่ใน patch note):"; $incoming | ForEach-Object { "    $_" } }
+    if ($incoming) { "  รวมงานจาก GitHub ที่ยังไม่มีในเครื่อง (อยู่ในตัวทดสอบนี้ด้วย · ใส่ใน patch note):"; $incoming | ForEach-Object { "    $_" } }
   } finally { Pop-Location }
 }
 
@@ -63,6 +112,7 @@ try {
   if ($LASTEXITCODE) { throw 'ทำตัวติดตั้งไม่ผ่าน' }
 } finally { Pop-Location }
 
+foreach ($o in $old) { Remove-Item -LiteralPath $o.FullName -Recurse -Force } # (ตัวทดสอบรอบก่อนของเลขนี้)
 New-Item -ItemType Directory $dest | Out-Null
 Copy-Item (Join-Path $payload '..\NightCampFarm-Setup.exe') (Join-Path $dest "NightCampFarm-Setup-v$ver.exe")
 Copy-Item (Join-Path $PSScriptRoot 'วิธีใช้.md') $dest
@@ -81,21 +131,7 @@ if (Test-Path $tmpZip) { Remove-Item $tmpZip -Force }
 [IO.Compression.ZipFile]::CreateFromDirectory($dest, $tmpZip, [IO.Compression.CompressionLevel]::Optimal, $true)
 $zip = Join-Path $dest "NightCampFarm-v$ver (ส่งเพื่อน).zip"
 Move-Item $tmpZip $zip
-"ออกเวอร์ชัน $ver แล้ว"
+"ตัวทดสอบ v$ver พร้อมแล้ว (ยังไม่ขึ้น GitHub)"
 "  โฟลเดอร์: $dest"
 "  zip:     $zip"
-
-# GitHub: 1 เวอร์ชัน = 1 commit + แท็ก + หน้า Release (แนบตัวติดตั้ง) · commit/rebase ทำไว้ก่อน build แล้ว (ด้านบน)
-if ($git) {
-  Push-Location $root
-  try {
-    git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
-    git push -q origin $main "v$ver"; if ($LASTEXITCODE) { throw 'push ขึ้น GitHub ไม่ผ่าน' }
-    $body = [IO.Path]::GetTempFileName()
-    [IO.File]::WriteAllText($body, (($note | Select-Object -Skip 1) -join "`n").Trim() + "`n", [Text.UTF8Encoding]::new($false))
-    gh release create "v$ver" (Join-Path $dest "NightCampFarm-Setup-v$ver.exe") --title $name --notes-file $body --latest
-    if ($LASTEXITCODE) { throw 'ทำหน้า Release บน GitHub ไม่ผ่าน' }
-    Remove-Item $body -Force
-    "  GitHub:  แท็ก v$ver + หน้า Release แล้ว"
-  } finally { Pop-Location }
-}
+if ($git) { "  ทดสอบในเครื่องแล้วเจ้าของบอกว่าผ่าน → pwsh installer\release.ps1 -Publish" }

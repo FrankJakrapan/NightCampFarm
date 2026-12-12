@@ -767,11 +767,11 @@ public sealed partial class CdpGame
         {
             await CloseWindows(ct);
             await Key("m", ct);
-            await Pause(ct);
+            await MapPause(ct);
             int? targetExp = null;
             if (await ClickRegex("^" + Regex.Escape(target.Region) + "$", ct, "#sq .tabs .tab"))
             {
-                await Pause(ct);
+                await MapPause(ct);
                 var d = await SelectPinDetail(target.Name, ct);
                 var m = d != null ? ExpHere.Match(d) : Match.Empty;
                 if (m.Success) targetExp = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
