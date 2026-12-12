@@ -175,6 +175,11 @@ public sealed class FakeWorld : IGame
     public DateTimeOffset? PageLoadedAt { get; set; }
     public int BrowserRestarts { get; set; }
     public List<string> BoostsUsed { get; } = [];
+    /// <summary>ของในลิสต์ที่ขายไม่ได้ → เหตุผล · ไปหาลุงโกโก้ไม่สำเร็จ (null = ไปถึง)</summary>
+    public Dictionary<long, string> PickFails { get; } = [];
+    public string? PickShopFails { get; set; }
+    PickSale? SellPicks(IReadOnlyList<SellPick> picks) => picks.Count == 0 ? null
+        : new([.. picks.Where(p => !PickFails.ContainsKey(p.U)).Select(p => p.U)], [], picks.Where(p => PickFails.ContainsKey(p.U)).ToDictionary(p => p.U, p => PickFails[p.U]), 100);
 
     void Simulate()
     {
@@ -302,6 +307,8 @@ public sealed class FakeWorld : IGame
                 if (!BoostServerSlow) BoostUntil[c.Kind] = _clock.UtcNow + TimeSpan.FromMinutes(30);
             }),
             ChangeChannelCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; Channel++; ChannelHops++; OthersOnMap = 0; }),
+            SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
+            SellPicksCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { PickSale = SellPicks(c.Picks) },
             ShopTripCmd c when Screen == GameScreen.InGame && ShopWorks => Do(() =>
             {
                 ShopTrips.Add(c.Plan);
@@ -309,7 +316,7 @@ public sealed class FakeWorld : IGame
                 if (c.Plan.RepairBelowPercent > 0 && Durability < c.Plan.RepairBelowPercent) Durability = 100;
                 RedPotions = c.Plan.Buy.Where(kv => kv.Key.StartsWith("red")).Sum(kv => kv.Value);
                 if (RedLarge != null) RedLarge = c.Plan.Reserve.GetValueOrDefault("red_l");
-            }),
+            }) with { PickSale = SellPicks(c.Plan.Picks) },
             _ => CommandResult.Success("ไม่มีผล"),
         };
         return Task.FromResult(r);

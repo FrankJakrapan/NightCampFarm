@@ -1,0 +1,257 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace NightCamp.Core;
+
+/// <summary>ค่าสถานะหนึ่งค่าของชิ้น เช่น ATK 42–55 (ช่วงที่สุ่มได้ 38–59)</summary>
+public sealed record ItemStat(string Label, string Value, string? Range)
+{
+    /// <summary>ตัวเลขไว้เรียงลำดับ · ค่าเป็นช่วง (42–55) ใช้ค่ากลาง</summary>
+    public double Number
+    {
+        get
+        {
+            var n = System.Text.RegularExpressions.Regex.Matches(Value.Replace(",", ""), @"\d+(\.\d+)?")
+                .Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            return n.Count == 0 ? 0 : n.Average() * (Value.TrimStart().StartsWith('-') || Value.TrimStart().StartsWith('−') ? -1 : 1);
+        }
+    }
+}
+
+/// <summary>ออปหนึ่งแถว · Tier 0 ธรรมดา 1 ดี 2 เทพ 3 ดารา</summary>
+public sealed record ItemOption(string Name, string? Sub, double Value, int Tier, string? TierName, string? Color)
+{
+    [JsonIgnore] public string FullName => string.IsNullOrEmpty(Sub) ? Name : $"{Name} {Sub}";
+    /// <summary>ชื่อพร้อมค่า · ออปที่เกมตั้งชื่อให้ลงท้ายด้วยเครื่องหมายลบ (ความแค้น −) ไม่ใส่ + ซ้ำ</summary>
+    [JsonIgnore] public string Text => FullName.EndsWith('−') || FullName.EndsWith('-') ? $"{FullName}{Value:0.##}" : $"{FullName} +{Value:0.##}";
+}
+
+/// <summary>ราคาที่ผู้เล่นซื้อขายกันจริงในตลาดกลางช่วงไม่กี่วันล่าสุด (ทุกคะแนน ทุกออปของชื่อนี้รวมกัน)</summary>
+public sealed record MarketPrice(long Median, long Low, long High, long Last, int Sales);
+
+/// <summary>อุปกรณ์หนึ่งชิ้นในกระเป๋าหรือคลัง</summary>
+public sealed record BagItem
+{
+    /// <summary>รหัสประจำชิ้นของเกม (ไม่ซ้ำ)</summary>
+    public long U { get; init; }
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public bool InStore { get; init; }
+    public string Slot { get; init; } = "";
+    public string SlotName { get; init; } = "";
+    public string? WType { get; init; }
+    public string? WTypeName { get; init; }
+    public string? Element { get; init; }
+    public string? ElementName { get; init; }
+    public string? RarityName { get; init; }
+    public int RarityRank { get; init; }
+    public string? RarityColor { get; init; }
+    public int Level { get; init; }
+    public int Refine { get; init; }
+    /// <summary>คะแนนชิ้นที่เกมคิดให้ 0–100 · null = ชิ้นเก่าที่เกมไม่มีคะแนน</summary>
+    public int? Score { get; init; }
+    public string? Band { get; init; }
+    public int Stars { get; init; }
+    public string? Luck { get; init; }
+    public List<ItemStat> Stats { get; init; } = [];
+    public List<ItemOption> Options { get; init; } = [];
+    /// <summary>ราคาที่ลุงโกโก้รับซื้อ</summary>
+    public long Price { get; init; }
+    /// <summary>อาชีพเราใส่ได้ไหม (ดูจากชนิดอาวุธ)</summary>
+    public bool Usable { get; init; } = true;
+    public bool Worn { get; init; }
+    public bool InSet { get; init; }
+    public bool Kept { get; init; }
+    public bool NoSale { get; init; }
+
+    public bool IsWeapon => Slot == "weapon";
+    /// <summary>ขายไม่ได้เพราะอะไร · null = เลือกขายได้</summary>
+    public string? Blocked => Worn ? "ใส่อยู่" : InSet ? "อยู่ในชุดที่ตั้งไว้" : NoSale ? "ขายไม่ได้" : Kept ? "ล็อกอยู่" : null;
+    public string MarketKey => "item:" + Id;
+}
+
+/// <summary>วัตถุดิบและของใช้ (ดูอย่างเดียว: การขายวัตถุดิบตั้งที่ กลับแคมป์และขายของ)</summary>
+public sealed record BagMaterial(string Id, string Name, string? Kind, long Count, bool InStore, long Price)
+{
+    public string MarketKey => "mat:" + Id;
+}
+
+public sealed record BagSnapshot
+{
+    public string Character { get; init; } = "";
+    public DateTimeOffset ReadUtc { get; init; }
+    public int BagUsed { get; init; }
+    public int BagCap { get; init; }
+    public int StoreUsed { get; init; }
+    public int StoreCap { get; init; }
+    /// <summary>ภาษีที่หักตอนขายในตลาด (%)</summary>
+    public double MarketTax { get; init; }
+    public List<BagItem> Items { get; init; } = [];
+    public List<BagMaterial> Materials { get; init; } = [];
+}
+
+public enum ItemAdvice { Keep, Market, Sell, Depends }
+
+/// <summary>คำแนะนำว่าควรขายชิ้นนี้ไหม จากคะแนนของเกม อาชีพเรา และราคาตลาด</summary>
+public static class ItemJudge
+{
+    public const int KeepScore = 75, SellScore = 40;
+    /// <summary>ต้องมีคนซื้อขายอย่างน้อยเท่านี้ถึงเชื่อราคาตลาด</summary>
+    public const int MinSales = 5;
+
+    public static long? MarketNet(MarketPrice? m, double taxPercent) =>
+        m is { Median: > 0 } ? (long)(m.Median * (100 - Math.Clamp(taxPercent, 0, 100)) / 100) : null;
+
+    /// <summary>ตลาดให้มากกว่าลุงโกโก้ชัดเจน (อย่างน้อย 5 เท่า และมีคนซื้อขายจริง)</summary>
+    public static bool MarketBetter(BagItem i, MarketPrice? m, double taxPercent) =>
+        m is { Sales: >= MinSales } && MarketNet(m, taxPercent) is { } net && net >= Math.Max(1, i.Price) * 5;
+
+    public static (ItemAdvice Advice, string Text, string Why) Judge(BagItem i, MarketPrice? m, double taxPercent)
+    {
+        bool market = MarketBetter(i, m, taxPercent);
+        var price = market ? $" · ตลาดกลางขายกันราว {m!.Median:N0} หักภาษีเหลือ {MarketNet(m, taxPercent):N0} ลุงโกโก้ให้ {i.Price:N0}" : "";
+        if (i.Score is not { } sc) return (ItemAdvice.Depends, "แล้วแต่", "เกมไม่มีคะแนนของชิ้นนี้" + price);
+        if (i.Usable && sc >= KeepScore) return (ItemAdvice.Keep, "น่าเก็บ", $"คะแนน {sc} และอาชีพเราใส่ได้" + price);
+        if (i.Usable && sc >= SellScore) return (ItemAdvice.Depends, "แล้วแต่", $"คะแนน {sc} กลาง ๆ" + price);
+        var why = !i.Usable ? $"อาชีพเราใส่ไม่ได้ · คะแนน {sc}" : $"คะแนน {sc} ต่ำ";
+        return market ? (ItemAdvice.Market, "น่าลงตลาด", why + price) : (ItemAdvice.Sell, "น่าขาย", why);
+    }
+}
+
+/// <summary>ตัวกรองและการเรียงของหน้ากระเป๋าและคลัง · ค่าว่าง = ทั้งหมด</summary>
+public sealed record BagFilter
+{
+    public enum Place { All, Bag, Store }
+    public Place Where { get; init; }
+    public string Slot { get; init; } = "";
+    public string WType { get; init; } = "";
+    public string Element { get; init; } = "";
+    public int Stars { get; init; }
+    public string Text { get; init; } = "";
+    public bool UsableOnly { get; init; }
+    public bool HideBlocked { get; init; }
+    /// <summary>score, price, market, level, rarity, element, name, stat:ชื่อค่า, opt:ชื่อออป</summary>
+    public string Sort { get; init; } = "score";
+    public bool Descending { get; init; }
+
+    public bool InPlace(bool inStore) => Where == Place.All || Where == Place.Store == inStore;
+
+    public bool Match(BagItem i) =>
+        InPlace(i.InStore)
+        && (Slot == "" || i.Slot == Slot)
+        && (WType == "" || i.WType == WType)
+        && (Element == "" || i.Element == Element)
+        && (Stars == 0 || i.Stars == Stars)
+        && (!UsableOnly || i.Usable)
+        && (!HideBlocked || i.Blocked == null)
+        && Words(Text).All(w => Has(i.Name, w) || Has(i.SlotName, w) || Has(i.WTypeName, w) || Has(i.ElementName, w)
+                                || i.Options.Any(o => Has(o.FullName, w)) || i.Stats.Any(s => Has(s.Label, w)));
+
+    public bool Match(BagMaterial m) => InPlace(m.InStore) && Words(Text).All(w => Has(m.Name, w) || Has(m.Kind, w));
+
+    public List<BagItem> Apply(IEnumerable<BagItem> items, Func<string, MarketPrice?>? market = null)
+    {
+        var list = items.Where(Match).ToList();
+        if (Sort == "name" || Sort == "element")
+        {
+            Func<BagItem, string> text = Sort == "name" ? i => i.Name : i => i.ElementName ?? "";
+            var ord = Descending ? list.OrderByDescending(text, StringComparer.CurrentCulture) : list.OrderBy(text, StringComparer.CurrentCulture);
+            // ชิ้นที่ไม่มีธาตุ (ไม่ใช่อาวุธ) ไว้ท้ายเสมอ
+            return (Sort == "element" ? ord.OrderBy(i => i.ElementName == null) : ord).ToList();
+        }
+        // ไม่มีค่านี้ = ไว้ท้ายเสมอ ไม่ว่าจะเรียงทางไหน
+        double? Key(BagItem i) => Sort switch
+        {
+            "price" => i.Price,
+            "market" => market?.Invoke(i.MarketKey)?.Median,
+            "level" => i.Level,
+            "rarity" => i.RarityRank,
+            _ when Sort.StartsWith("stat:") => i.Stats.FirstOrDefault(s => s.Label == Sort[5..])?.Number,
+            _ when Sort.StartsWith("opt:") => i.Options.Where(o => o.Name == Sort[4..]).Select(o => (double?)o.Value).Sum() is { } v && i.Options.Any(o => o.Name == Sort[4..]) ? v : null,
+            _ => i.Score,
+        };
+        var keyed = list.Select(i => (i, k: Key(i))).OrderBy(x => x.k == null);
+        return (Descending ? keyed.ThenByDescending(x => x.k) : keyed.ThenBy(x => x.k)).ThenBy(x => x.i.Name, StringComparer.Ordinal).Select(x => x.i).ToList();
+    }
+
+    static string[] Words(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    static bool Has(string? s, string w) => s != null && s.Contains(w, StringComparison.CurrentCultureIgnoreCase);
+}
+
+/// <summary>ชิ้นที่ผู้ใช้เลือกไว้ขาย · Id กับ Character ไว้ตรวจซ้ำตอนขายว่าเป็นชิ้นเดิมจริง</summary>
+public sealed record SellPick(long U, string Id, string Name, string Character, long Price);
+
+/// <summary>ผลการขายของในลิสต์: ขายได้ชิ้นไหน ชิ้นไหนไม่ได้เพราะอะไร · Gone = ไม่อยู่ในกระเป๋าหรือคลังแล้ว</summary>
+public sealed record PickSale(IReadOnlyList<long> Sold, IReadOnlyList<long> Gone, IReadOnlyDictionary<long, string> Failed, long Gold);
+
+/// <summary>ขายเมื่อไหร่: ยังไม่สั่ง · ไปขายเลย · ขายตอนตัวละครอยู่แคมป์รอบหน้า</summary>
+public enum SellWhen { NotYet, Now, NextTrip }
+
+/// <summary>ลิสต์ของที่จะขายให้ลุงโกโก้ · ผู้ใช้แก้จากหน้าจอ engine อ่านตอนทำงาน (คนละเธรด) เก็บลงไฟล์ทุกครั้งที่เปลี่ยน</summary>
+public sealed class SellList
+{
+    sealed record Data(SellWhen When, List<SellPick> Picks, Dictionary<long, string> Notes);
+
+    readonly object _gate = new();
+    readonly string? _path;
+    readonly Dictionary<long, SellPick> _picks = [];
+    readonly Dictionary<long, string> _notes = [];
+    SellWhen _when;
+
+    public SellList(string? path = null)
+    {
+        _path = path;
+        if (path == null || !File.Exists(path)) return;
+        try
+        {
+            if (JsonSerializer.Deserialize<Data>(File.ReadAllText(path)) is not { Picks: { } picks } d) return;
+            foreach (var p in picks) _picks[p.U] = p;
+            foreach (var n in d.Notes ?? []) _notes[n.Key] = n.Value;
+            // ปิดแอปไปแล้วเปิดใหม่: ไม่พาตัวละครไปขายเองทันที ให้กดสั่งใหม่
+            _when = d.When == SellWhen.NextTrip ? SellWhen.NextTrip : SellWhen.NotYet;
+        }
+        catch (JsonException) { }
+    }
+
+    /// <summary>มีการเปลี่ยน (อาจมาจากเธรดของ engine)</summary>
+    public event Action? Changed;
+
+    public SellWhen When { get { lock (_gate) return _when; } }
+    public IReadOnlyList<SellPick> Picks { get { lock (_gate) return _picks.Values.ToList(); } }
+    public bool Has(long u) { lock (_gate) return _picks.ContainsKey(u); }
+    /// <summary>ขายรอบก่อนไม่ได้เพราะอะไร</summary>
+    public string? NoteOf(long u) { lock (_gate) return _notes.GetValueOrDefault(u); }
+
+    public void Add(IEnumerable<SellPick> picks) => Edit(() => { foreach (var p in picks) { _picks[p.U] = p; _notes.Remove(p.U); } });
+    public void Remove(IEnumerable<long> us) => Edit(() => { foreach (var u in us) { _picks.Remove(u); _notes.Remove(u); } });
+    public void Clear() => Edit(() => { _picks.Clear(); _notes.Clear(); });
+    public void Order(SellWhen when) => Edit(() => _when = when);
+
+    /// <summary>อ่านกระเป๋าใหม่แล้ว: ชิ้นของตัวนี้ที่ไม่อยู่แล้ว หรือขายไม่ได้แล้ว (ใส่/ล็อก) เอาออกจากลิสต์ · คืนจำนวนที่เอาออก</summary>
+    public int Sync(BagSnapshot bag)
+    {
+        var ok = bag.Items.Where(i => i.Blocked == null).ToDictionary(i => i.U, i => i.Id);
+        var drop = Picks.Where(p => p.Character == bag.Character && ok.GetValueOrDefault(p.U) != p.Id).Select(p => p.U).ToList();
+        if (drop.Count > 0) Remove(drop);
+        return drop.Count;
+    }
+
+    /// <summary>ขายเสร็จรอบหนึ่ง: ที่ขายได้หรือไม่อยู่แล้วเอาออก ที่ขายไม่ได้ค้างไว้พร้อมเหตุผล และไม่ไปขายซ้ำเองจนกว่าจะกดใหม่</summary>
+    public void Apply(PickSale r) => Edit(() =>
+    {
+        foreach (var u in r.Sold.Concat(r.Gone)) { _picks.Remove(u); _notes.Remove(u); }
+        foreach (var (u, why) in r.Failed) if (_picks.ContainsKey(u)) _notes[u] = why;
+        _when = SellWhen.NotYet;
+    });
+
+    void Edit(Action change)
+    {
+        lock (_gate)
+        {
+            change();
+            if (_picks.Count == 0) _when = SellWhen.NotYet;
+            if (_path != null) AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new Data(_when, [.. _picks.Values], new(_notes))));
+        }
+        Changed?.Invoke();
+    }
+}

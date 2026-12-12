@@ -327,6 +327,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 SetAutoCmd c => await SetAuto(c, ct),
                 SetAutoPotionCmd c => await SetAutoPotion(c, ct),
                 ShopTripCmd c => await ShopTrip(c.Plan, ct),
+                SellPicksCmd c => await SellPicksTrip(c, ct),
                 SelectAllMonstersCmd => await SelectAllMonsters(ct),
                 ApplyGameAutoCmd c => await ApplyGameAuto(c.Config, ct),
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
@@ -849,6 +850,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
     }
 
+    /// <summary>เลเวลตัวละครตอนนี้ · null = ยังไม่ได้อยู่ในเกม</summary>
+    public async Task<int?> ReadLevelAsync(CancellationToken ct) =>
+        await EvalAsync<int?>("(() => { const p = window.__nc && __nc.game && __nc.game.player; return p && p.lv > 0 ? p.lv : null; })()", ct);
+
     /// <summary>
     /// ข้อมูลทุกแมปจากข้อมูลของเกมเอง (ไม่ต้องเปิดแผนที่): แมปที่มีมอนทั้งหมดรวมชั้นดันเจี้ยน/หอคอย
     /// EXP ที่นี่ = NC.JobFit.mapExp (ตัวเดียวกับในการ์ดแมปของเกม) · แพ้ธาตุ/ต้านธาตุ = NC.mapInfo (good/bad)
@@ -863,6 +868,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 (() => { const g = window.__nc && window.__nc.game, p = g && g.player; if (!g || !p || !window.NC || !NC.MAPS || !NC.mapInfo) return '';
                   const W = NC.MapWin, L = NC.Life, QN = NC.QuarryNet;
                   let web = null; try { web = NC.JobFit && NC.JobFit.web && NC.JobFit.web(); } catch (e) {}
+                  // รายการเดียวกับปุ่ม "แมพที่เหมาะกับเรา" ในแผนที่ (ตัวจัดอันดับของเกมเอง) แต่ขอยาวกว่าที่เกมโชว์
+                  const rank = {}; try { NC.JobFit.best(web, p.job, p.lv, 12).forEach((b, i) => { rank[b.map] = i + 1; }); } catch (e) {}
+                  const fitOf = id => { try { const f = NC.JobFit.fit(web, p.job, id); return f ? (NC.JobFit.VERDICT || {})[f.verdict] || null : null; } catch (e) { return null; } };
                   const RN = Object.fromEntries((NC.WORLD_REGIONS || []).map(r => [r.id, r.name]));
                   const TH = id => ((NC.ELEMENT_INFO || {})[id] || {}).th || id;
                   let mine = 0; try { mine = L && L.lvOf ? L.lvOf(p, 'mine') || 0 : 0; } catch (e) {}
@@ -883,7 +891,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     else if (!path) blocked = 'ยังไม่มีเส้นทางไปแมปนี้';
                     out.push({ id, name: M.name, region: RN[reg] || reg || '', lo: lv[0] || 0, hi: lv[1] || 0, dun: !!(M.dungeon || M.dungeonFloor || M.parent),
                       parent: M.parent && NC.MAPS[M.parent] ? NC.MAPS[M.parent].name : null, exp: ex == null || isNaN(ex) ? null : Math.round(ex * 100),
-                      els: (info.els || []).map(TH), weak: (info.good || []).map(TH), resist: (info.bad || []).map(TH), mineLv: needMine || null, blocked });
+                      els: (info.els || []).map(TH), weak: (info.good || []).map(TH), resist: (info.bad || []).map(TH), mineLv: needMine || null, blocked, rank: rank[id] || null, fit: fitOf(id) });
                   }
                   return JSON.stringify(out); })()
                 """, ct) ?? "";
@@ -902,7 +910,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 list.Add(new MapInfo(S("region") ?? "", S("name") ?? "", I("lo") ?? 0, I("hi") ?? 0)
                 {
                     Id = S("id"), Dungeon = m.TryGetProperty("dun", out var dn) && dn.ValueKind == JsonValueKind.True, Parent = S("parent"),
-                    ExpPct = I("exp"), Elements = A("els"), WeakTo = A("weak"), Resist = A("resist"), MineLv = I("mineLv"), Blocked = S("blocked"),
+                    ExpPct = I("exp"), Elements = A("els"), WeakTo = A("weak"), Resist = A("resist"), MineLv = I("mineLv"), Blocked = S("blocked"), Rank = I("rank"), Fit = S("fit"),
                 });
             }
             return list;
