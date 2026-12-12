@@ -429,27 +429,48 @@
                                 <DockPanel Margin="0,0,0,10">
                                     <Button DockPanel.Dock="Right" Content="?" Click="Help_Click" Tag="boost" Style="{StaticResource HelpBtn}"/>
                                     <TextBlock Text="ใบคูณ" Style="{StaticResource H}"/>
-                                    <TextBlock Text="ใช้ทีละใบ · ใบใหม่เมื่อใบเดิมหมดเวลา · เปิดแล้วมีผลทันที" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBlock Text="ใช้ทีละใบ · ใบใหม่เมื่อใบเดิมหมดเวลา · ตั้งจำนวนใบได้ ครบแล้วปิดเอง · มีผลทันที" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 </DockPanel>
                                 <UniformGrid Columns="3">
-                                <CheckBox x:Name="CbBoostExp" Tag="exp" Style="{StaticResource Switch}" Click="Boost_Click" Margin="0,0,12,0" ToolTip="EXP จากมอน +50% · 30 นาที ต่อใบ">
+                                <StackPanel Margin="0,0,12,0">
+                                <CheckBox x:Name="CbBoostExp" Tag="exp" Style="{StaticResource Switch}" Click="Boost_Click" ToolTip="EXP จากมอน +50% · 30 นาที ต่อใบ">
                                     <StackPanel>
                                         <TextBlock Text="ใบคูณ EXP · +50%" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="TxtBoostExp" Text="รออ่านจากเกม" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <CheckBox x:Name="CbBoostJob" Tag="job" Style="{StaticResource Switch}" Click="Boost_Click" Margin="0,0,12,0" ToolTip="Job EXP จากมอน +50% · 30 นาที ต่อใบ">
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
+                                    <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostExpN" Tag="exp" Width="60" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
+                                    <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
+                                </StackPanel>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,0">
+                                <CheckBox x:Name="CbBoostJob" Tag="job" Style="{StaticResource Switch}" Click="Boost_Click" ToolTip="Job EXP จากมอน +50% · 30 นาที ต่อใบ">
                                     <StackPanel>
                                         <TextBlock Text="ใบคูณ Job · +50%" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="TxtBoostJob" Text="รออ่านจากเกม" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <CheckBox x:Name="CbBoostDrop" Tag="drop" Style="{StaticResource Switch}" Click="Boost_Click" Margin="0,0,12,0" ToolTip="ดรอปจากมอน +25% · 30 นาที ต่อใบ">
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
+                                    <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostJobN" Tag="job" Width="60" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
+                                    <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
+                                </StackPanel>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,0">
+                                <CheckBox x:Name="CbBoostDrop" Tag="drop" Style="{StaticResource Switch}" Click="Boost_Click" ToolTip="ดรอปจากมอน +25% · 30 นาที ต่อใบ">
                                     <StackPanel>
                                         <TextBlock Text="ใบคูณ Drop · +25%" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="TxtBoostDrop" Text="รออ่านจากเกม" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </CheckBox>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
+                                    <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostDropN" Tag="drop" Width="60" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
+                                    <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
+                                </StackPanel>
+                                </StackPanel>
                                 </UniformGrid>
                             </StackPanel>
                         </Border>

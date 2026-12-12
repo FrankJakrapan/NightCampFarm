@@ -42,6 +42,8 @@ public sealed record Observation
     public int? WeightMax { get; init; }
     /// <summary>ความทนต่ำสุดของอุปกรณ์ที่ใส่อยู่ (%) · null = อ่านไม่ได้</summary>
     public int? MinDurability { get; init; }
+    /// <summary>จำนวนครั้งที่แอปแก้อาการหันซ้ายขวาอยู่กับที่ (สลับเก็บของ/ไล่มอน) ตั้งแต่โหลดหน้าเกม</summary>
+    public int? LootFlipFixes { get; init; }
     public double? ExpPercent { get; init; }
     public bool AutoOn { get; init; }
     /// <summary>ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (null = อ่านไม่ได้)</summary>

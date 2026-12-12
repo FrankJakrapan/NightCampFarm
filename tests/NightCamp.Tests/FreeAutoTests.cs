@@ -228,6 +228,22 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task Boosts_StopAtLimit_SwitchTurnsOff()
+    {
+        _s.AutoPickMap = false;
+        _s.UseExpBoost = true;
+        _s.BoostLimit["exp"] = 2; // มี 5 ใบ ใช้แค่ 2 ใบ
+        _w.BoostHave = new() { ["exp"] = 5 };
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(100));
+        log.Dispose();
+        Assert.Equal(["exp", "exp"], _w.BoostsUsed);
+        Assert.Equal(3, _w.BoostHave["exp"]);
+        Assert.False(_s.UseExpBoost);
+        Assert.Equal(2, _s.BoostUsedOf("exp"));
+    }
+
+    [Fact]
     public async Task Boosts_SlowServer_NoDoubleSpend()
     {
         _s.AutoPickMap = false;

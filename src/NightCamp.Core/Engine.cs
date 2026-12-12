@@ -154,6 +154,12 @@ public sealed class Engine
             _log.Write("walk_end", new { map = wt0, arrived = walkArrived });
             State.WalkTo = null; State.WalkToId = null; State.WalkSinceUtc = null;
         }
+        if (obs.LootFlipFixes is { } lf)
+        {
+            if (_lootFlipSeen is { } lf0 && lf > lf0)
+                _log.Write("loot_flipflop", new { map = obs.MapName, n = lf - lf0, detail = "หันซ้ายขวาอยู่กับที่ (สลับเก็บของ/ไล่มอน) · ให้ AUTO ตีก่อนแล้วค่อยเก็บ 20 วิ" });
+            _lootFlipSeen = lf;
+        }
         NoteChanges(obs);
         Economy.Add(now, obs);
         AccumulateMapStats(obs, now);
@@ -968,6 +974,7 @@ public sealed class Engine
     }
 
     Observation? _lastAlive;
+    int? _lootFlipSeen;
     DateTimeOffset _lastAliveAt;
     DateTimeOffset? _safeWarpAt;
 
@@ -1122,10 +1129,25 @@ public sealed class Engine
 
     async Task<TickReport?> MaybeUseBoostAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
-        if (o.Boosts is not { } boosts || State.Pending != null || !o.AutoOn || !OnTarget(o.MapName, Target)) return null;
+        if (o.Boosts is not { } boosts) return null;
+        // นับใบที่ออกจากกระเป๋าแล้ว · ครบจำนวนที่ตั้ง = ปิดสวิตช์เอง (ใบสุดท้ายยังได้ผลจนหมดเวลา)
+        foreach (var (kind, _, name, _) in BoostCards.All)
+        {
+            if (!State.BoostHolds.TryGetValue(kind, out var h) || h.Counted || !boosts.TryGetValue(kind, out var hb) || hb.Have >= h.HaveBefore) continue;
+            h.Counted = true;
+            int used = _s.BoostUsedOf(kind) + 1, limit = _s.BoostLimitOf(kind);
+            _s.BoostUsed[kind] = used;
+            if (limit > 0 && used >= limit && _s.UseBoost(kind))
+            {
+                _s.SetBoost(kind, false);
+                _log.Write("boost_limit", new { kind, used, limit, detail = $"ใช้{name}ครบ {used}/{limit} ใบแล้ว ปิดสวิตช์" });
+            }
+        }
+        if (State.Pending != null || !o.AutoOn || !OnTarget(o.MapName, Target)) return null;
         foreach (var (kind, itemId, name, _) in BoostCards.All)
         {
             if (!_s.UseBoost(kind) || !boosts.TryGetValue(kind, out var b) || b.Have < 1) continue;
+            if (_s.BoostLimitOf(kind) is > 0 and var lim && _s.BoostUsedOf(kind) >= lim) { _s.SetBoost(kind, false); continue; }
             if (BoostLeft(kind, b, now) > TimeSpan.Zero) continue;
             var cmd = new UseBoostCmd(kind, itemId);
             State.BoostHolds[kind] = new BoostHold { At = now, HaveBefore = b.Have };

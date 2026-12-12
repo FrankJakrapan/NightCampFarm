@@ -95,6 +95,19 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
       try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
         if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
+      // ตัวละครหันซ้ายขวาอยู่กับที่ (AUTO ของเกม โหมดเก็บของ "เก็บทันที" + สัตว์เลี้ยง): ของดรอปที่เข้าระยะสัตว์เลี้ยง (540) AUTO ปล่อยให้สัตว์เลี้ยงเก็บ
+      // แล้วหันไปไล่มอนอีกฝั่ง · พอเดินออกจากระยะ ของนั้นกลับมาให้เดินไปเก็บอีก = สลับ เก็บของ/ไล่ ทุกไม่กี่ร้อยมิลลิวินาทีจนของครบ 20 วิ
+      // เจออาการนี้ (สลับไปมา 4 ครั้งใน 2.5 วิ เดินได้ไม่ถึง 80): ให้ AUTO ใช้ "ตีก่อน แล้วค่อยเก็บ" 20 วิ แล้วคืนค่าเดิม
+      try { if (!window.__ncUnstick && window.NC && NC.Auto && NC.Auto.set) { const U = window.__ncUnstick = { n: 0, until: 0, prev: null, buf: [] };
+        U.h = setInterval(() => { try { const A = NC.Auto, S = A.set, g = window.__nc && window.__nc.game, p = g && g.player; if (!A || !S || !p) return; const now = Date.now();
+          if (U.until && now > U.until) { if (S.lootWhen === 'fight' && U.prev === 'near') S.lootWhen = 'near'; U.until = 0; U.prev = null; }
+          if (!A.on || U.until || !S.loot || S.lootWhen !== 'near') { U.buf.length = 0; return; }
+          U.buf.push([now, p.x, p.y, A.state === 'เก็บของ']); while (U.buf.length && now - U.buf[0][0] > 2500) U.buf.shift();
+          let sw = 0; for (let i = 1; i < U.buf.length; i++) if (U.buf[i][3] !== U.buf[i - 1][3]) sw++;
+          const a = U.buf[0], b = U.buf[U.buf.length - 1];
+          if (sw >= 4 && Math.hypot(b[1] - a[1], b[2] - a[2]) < 80) { U.prev = 'near'; S.lootWhen = 'fight'; U.until = now + 20000; U.n++; U.buf.length = 0; }
+        } catch (e) { } }, 100); }
+        if (window.__ncUnstick) o.lootFlip = String(window.__ncUnstick.n); } catch (e) { }
       // ใบคูณ exp/job/drop ของร้านเพชร: [มีกี่ใบ, ใบที่ใช้อยู่เหลือกี่วินาที]
       try { const G = window.NC && NC.GemShop, pl = window.__nc?.game?.player;
         if (G && G.have && G.boostLeftMs && pl && G.state && G.state.open) { o.boost = {};
@@ -173,6 +186,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             SpMax = Int(Str("spmax")),
             BluePotions = Int(Str("blue")),
             MinDurability = Int(Str("dur")),
+            LootFlipFixes = Int(Str("lootFlip")),
             WindowOpen = screen == GameScreen.InGame && B("otherWin"),
             OthersOnMap = Int(Str("others")),
             PageUpSeconds = o.TryGetProperty("up", out var upv) && upv.ValueKind == JsonValueKind.Number ? upv.GetInt64() : null,

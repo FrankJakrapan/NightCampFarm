@@ -383,6 +383,8 @@ public partial class MainWindow : Window
         foreach (var b in s.BackupMaps) LstBackups.Items.Add(new MapItem(Find(b), BackupWarn(Find(b))));
         CbAutoMapLive.IsChecked = s.AutoPickMap;
         CbBoostExp.IsChecked = s.UseExpBoost; CbBoostJob.IsChecked = s.UseJobBoost; CbBoostDrop.IsChecked = s.UseDropBoost;
+        TbBoostExpN.Text = s.BoostLimitOf("exp").ToString(); TbBoostJobN.Text = s.BoostLimitOf("job").ToString(); TbBoostDropN.Text = s.BoostLimitOf("drop").ToString();
+        _boostSig = BoostSig();
         CbAutoLogin.IsChecked = s.AutoLogin;
         CbBrowserRestart.IsChecked = s.BrowserRestartOn;
         TbBrowserRestart.Text = s.BrowserRestartHours.ToString();
@@ -1123,12 +1125,32 @@ public partial class MainWindow : Window
         // มีผลทันที ระหว่างฟาร์มก็ได้
         if (sender is not CheckBox cb || cb.Tag is not string kind) return;
         _settings.SetBoost(kind, cb.IsChecked == true);
+        if (cb.IsChecked == true) _settings.BoostUsed[kind] = 0; // เปิดใหม่ = เริ่มนับจำนวนที่ใช้ใหม่
         _settings.Save(SettingsPath);
+        _boostSig = BoostSig();
         _log?.Write("setting", new { boost = kind, on = cb.IsChecked == true });
+    }
+
+    string _boostSig = "";
+    string BoostSig() => string.Join(",", BoostCards.All.Select(b => $"{b.Kind}:{_settings.UseBoost(b.Kind)}:{_settings.BoostUsedOf(b.Kind)}"));
+
+    void BoostLimit_Changed(object sender, TextChangedEventArgs e)
+    {
+        // มีผลทันที ระหว่างฟาร์มก็ได้ · ช่องว่าง/0 = ไม่จำกัด
+        if (sender is not TextBox tb || tb.Tag is not string kind || !IsLoaded) return;
+        int n = int.TryParse(tb.Text.Trim(), out var v) ? Math.Clamp(v, 0, 999) : 0;
+        if (_settings.BoostLimitOf(kind) == n) return;
+        _settings.BoostLimit[kind] = n;
+        _settings.Save(SettingsPath);
+        _log?.Write("setting", new { boost_limit = kind, n });
     }
 
     void ShowBoosts(Observation o)
     {
+        // แอปปิดสวิตช์เองเมื่อใช้ครบจำนวน: ให้หน้าจอตรงกับค่าจริง แล้วบันทึกจำนวนที่ใช้ไป
+        foreach (var (kind, cb) in new[] { ("exp", CbBoostExp), ("job", CbBoostJob), ("drop", CbBoostDrop) })
+            if (cb.IsChecked != _settings.UseBoost(kind)) cb.IsChecked = _settings.UseBoost(kind);
+        if (BoostSig() is var sig && sig != _boostSig) { _boostSig = sig; _settings.Save(SettingsPath); }
         foreach (var (kind, tb) in new[] { ("exp", TxtBoostExp), ("job", TxtBoostJob), ("drop", TxtBoostDrop) })
         {
             if (o.Boosts is not { } bs || !bs.TryGetValue(kind, out var b))
@@ -1136,7 +1158,9 @@ public partial class MainWindow : Window
                 if (o.Screen == GameScreen.InGame) tb.Text = "อ่านจากเกมไม่ได้";
                 continue;
             }
-            tb.Text = $"มี {b.Have:#,0} ใบ · " + (b.LeftSeconds > 0 ? $"ได้ผลอีก {(b.LeftSeconds + 59) / 60} นาที" : b.Have > 0 ? "ยังไม่ได้ใช้" : "หมดแล้ว");
+            int lim = _settings.BoostLimitOf(kind);
+            tb.Text = $"มี {b.Have:#,0} ใบ · " + (b.LeftSeconds > 0 ? $"ได้ผลอีก {(b.LeftSeconds + 59) / 60} นาที" : b.Have > 0 ? "ยังไม่ได้ใช้" : "หมดแล้ว")
+                + (lim > 0 ? $" · ใช้ไป {Math.Min(_settings.BoostUsedOf(kind), lim)}/{lim} ใบ" : "");
         }
     }
 

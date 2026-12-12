@@ -63,7 +63,7 @@ public sealed partial class CdpGame
             "tog(S.questIn, w.Quest, { quest: '1' }, 'ส่งเควสเมื่อครบ'); tog(S.rise !== false, w.Rise, { rise: '1' }, 'ล้มแล้วใช้ใบเกิดที่เดิม');" +
             "tog(!!S.warpOut, w.WarpOut, { warpout: '1' }, 'HP ต่ำใช้ใบวาปกลับค่าย'); tog(!!S.stand, w.Stand, { stand: '1' }, 'ยืนตีอยู่กับที่');" +
             "tog(!!S.rest, w.Rest, { rest: '1' }, 'นั่งพักเมื่อยาหมด'); tog(!!S.boss, w.Boss, { boss: '1' }, 'ตีบอสด้วย');" +
-            "const loot = !S.loot ? 'off' : S.lootWhen === 'near' ? 'near' : 'fight'; if (loot !== w.Loot) p({ lootw: w.Loot }, 'เก็บของ');" +
+            "const loot = !S.loot ? 'off' : S.lootWhen === 'near' ? 'near' : 'fight'; if (loot !== w.Loot && !(window.__ncUnstick && window.__ncUnstick.until > Date.now())) p({ lootw: w.Loot }, 'เก็บของ');" +
             "const mode = !S.skills ? 'basic' : S.skillOnly ? 'only' : 'all'; if (mode !== w.Skills) p({ skills: w.Skills }, 'โหมดสกิล');" +
             "const ks = A.barKeys ? A.barKeys(g.player) : ['q','e','r','f']; for (const k of ks) { const on = S.slots[k] !== false, v = !w.SkillOff.includes(k); if (on !== v) p({ slot: k }, 'สกิล ' + k.toUpperCase() + (v ? ' เปิด' : ' ปิด')); }" +
             "if (S.range !== w.Range || (w.Range === 'near' && S.radius !== w.Radius)) { A.setRange(g, w.Range, w.Range === 'near' ? w.Radius : S.radius); ch.push('ระยะล่า'); }" +
