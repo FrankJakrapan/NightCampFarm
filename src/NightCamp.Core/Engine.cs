@@ -83,7 +83,7 @@ public sealed class Engine
     /// </summary>
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? SellPicksStep(Observation o, DateTimeOffset now)
     {
-        if (SellList.When is not (SellWhen.Now or SellWhen.NextTrip) || now < _sellRetryAt || SellList.Picks is not { Count: > 0 } picks) return null;
+        if (SellList.When is not (SellWhen.Now or SellWhen.NextTrip) || now < _sellRetryAt || SellList.Ordered is not { Count: > 0 } picks) return null;
         if (SellList.When == SellWhen.NextTrip && !IsCamp(o.MapName)) return null;
         var plan = $"ขายของในลิสต์ {picks.Count} รายการ";
         if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(plan + " · กลับแคมป์ไปหาลุงโกโก้", now);
@@ -1217,7 +1217,7 @@ public sealed class Engine
         if (_s.BuyPotions && _s.BuyBlueTo > 0) buy[SpPlan?.Best.Size.Id ?? "blue_m"] = _s.BuyBlueTo;
         return new ShopPlan
         {
-            Picks = SellList.When == SellWhen.NotYet ? [] : SellList.Picks,
+            Picks = SellList.When == SellWhen.NotYet ? [] : SellList.Ordered,
             Camp = _s.CampMap,
             Buy = buy,
             Reserve = reserve > 0 ? new() { ["red_l"] = reserve } : [],

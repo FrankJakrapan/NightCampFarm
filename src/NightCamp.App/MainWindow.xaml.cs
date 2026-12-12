@@ -127,7 +127,7 @@ public partial class MainWindow : Window
             _cdp = new ReconnectingCdp(_settings, ProfileDir);
             await _cdp.EnsureAsync(CancellationToken.None);
             _ = ShowActiveGpuAsync();
-            var game = new CdpGame(_cdp, _settings);
+            var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
             _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList };
