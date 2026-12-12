@@ -1091,18 +1091,14 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงฐานใน 60 วิ");
         }
         if (await AutoIsOn(ct)) await PressAutoAsync(false, ct); // ฐานไม่มีมอน ปิดได้ ไม่ใช่กลางการสู้
-        // เกมให้ย้าย CH เมื่อพ้นการต่อสู้ 5 วิ: ย้ายทันทีที่เกมยอม ไม่ยืนรอครบเวลา (WaitSeconds = รอนานสุด)
-        var why = await ChannelWhy(first.Pick, ct) ?? "";
-        for (int i = 0; i < c.WaitSeconds && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
-        {
-            await Task.Delay(1000, ct);
-            why = await ChannelWhy(first.Pick, ct) ?? "";
-        }
+        // ยืนรอที่ฐานให้ครบเวลาที่ตั้ง (ค่าตั้งต้น 60 วิ): หน้าเกมบอกว่าพ้นการต่อสู้แล้วหลัง 5 วิ
+        // แต่เซิร์ฟเวอร์ยังถือว่าสู้อยู่และไม่ให้ย้าย (12 ธ.ค. "ตัวละครยังอยู่ในการต่อสู้")
+        await Task.Delay(TimeSpan.FromSeconds(c.WaitSeconds), ct);
 
         var pick = await ReadChannels(mapId, ct);
         if (pick.Err != null) return CommandResult.Fail(pick.Err);
         if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่างเต็มหมด (ดู {pick.Count} CH)");
-        why = await ChannelWhy(pick.Pick, ct) ?? "";
+        var why = await ChannelWhy(pick.Pick, ct) ?? "";
         for (int i = 0; i < 15 && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
         {
             await Task.Delay(2000, ct);
