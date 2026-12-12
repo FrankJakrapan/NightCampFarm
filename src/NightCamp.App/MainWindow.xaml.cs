@@ -47,7 +47,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => CompactHeader(ActualWidth < 1120);
+        SizeChanged += (_, _) => { CompactHeader(ActualWidth < 1120); CompactNav(ActualWidth < 1080); };
+        PreviewKeyDown += SaveShortcut;
         Directory.CreateDirectory(Root);
         _settings = AppSettings.Load(SettingsPath);
         bool firstRun = !File.Exists(SettingsPath) || File.Exists(FirstRunMarker);
@@ -251,6 +252,18 @@ public partial class MainWindow : Window
         BtnHelp.Content = on ? "❓" : "❓ คำอธิบาย";
         BtnThemeLight.Content = on ? "☀" : "☀ สว่าง";
         BtnThemeDark.Content = on ? "🌙" : "🌙 มืด";
+    }
+
+    /// <summary>หน้าต่างแคบ: เมนูหมวดเหลือแต่ไอคอน (ชื่อหมวดอยู่ใน tooltip) ให้เนื้อหากว้างขึ้น</summary>
+    void CompactNav(bool on)
+    {
+        NavCol.Width = new GridLength(on ? 92 : 248);
+        foreach (var item in LstNav.Items.OfType<ListBoxItem>())
+        {
+            if (item.Content is not DockPanel dock || dock.Children.OfType<StackPanel>().FirstOrDefault() is not { } text) continue;
+            text.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            item.ToolTip = on ? text.Children.OfType<TextBlock>().First().Text : null;
+        }
     }
 
     void SetProblem(string? text)
@@ -1228,6 +1241,29 @@ public partial class MainWindow : Window
         SettingsScroll.ScrollToTop();
     }
 
+    /// <summary>ลิงก์ข้ามไปหมวดที่เกี่ยวข้อง (Tag = ชื่อหมวด)</summary>
+    void GoSection_Click(object sender, RoutedEventArgs e) =>
+        LstNav.SelectedItem = LstNav.Items.OfType<ListBoxItem>().First(i => (string)i.Tag == (string)((Button)sender).Tag);
+
+    void SaveShortcut(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.S || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control || !TabSettings.IsSelected) return;
+        e.Handled = true;
+        SaveSettings_Click(this, e);
+    }
+
+    /// <summary>ทิ้งค่าที่แก้ค้างไว้ กลับไปใช้ค่าที่บันทึกล่าสุด</summary>
+    void DiscardSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _loadingUi = true;
+        try { LoadSettingsToUi(); }
+        finally { _loadingUi = false; }
+        ValidateAll();
+        ShowError(_mainMapErr, null);
+        SetDirty(false);
+        SetSaved("คืนค่าที่บันทึกไว้ล่าสุดแล้ว", "Muted");
+    }
+
     void SetupDirtyTracking()
     {
         // ค่าบนจออยู่ครบเมื่อสลับหมวด (แค่ซ่อน) จึงจับเฉพาะการแก้จริงของผู้ใช้
@@ -1284,7 +1320,7 @@ public partial class MainWindow : Window
     {
         _dirty = on;
         UpdateNavSummaries();
-        TxtDirty.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        TxtDirty.Visibility = BtnDiscard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) TxtSaved.Text = "";
     }
 
@@ -1301,7 +1337,7 @@ public partial class MainWindow : Window
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
         R(TbBackupMin, 5, 240); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
-        R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999);
+        R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999);
         R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
         _rules[TbBuyRed] = () => Int(TbBuyRed.Text, 0, 2000) ??
@@ -1310,7 +1346,8 @@ public partial class MainWindow : Window
         R(TbPort, 1024, 65535); R(TbTick, 2, 60); R(TbStuck, 2, 60); R(TbCamp, 2, 60);
         R(TbRetry, 1, 10); R(TbCooldown, 1, 60); R(TbLogFile, 64, 102400); R(TbLogDays, 1, 90); R(TbLogTotal, 1, 1024);
 
-        foreach (var tb in _rules.Keys) _errors[tb] = AddErrorLine(tb.Parent is DockPanel d ? d : tb);
+        // ช่องที่มีปุ่ม −/+ และหน่วยอยู่ข้าง ๆ: ข้อความผิดอยู่ใต้ทั้งแถว
+        foreach (var tb in _rules.Keys) _errors[tb] = AddErrorLine(tb.Parent is StackPanel { Orientation: Orientation.Horizontal } row ? row : tb);
         _mainMapErr = AddErrorLine((FrameworkElement)CbMainMap.Parent);
     }
 
@@ -1352,7 +1389,9 @@ public partial class MainWindow : Window
                 LstNav.SelectedItem = LstNav.Items.OfType<ListBoxItem>().First(i => (string)i.Tag == fe.Name);
             cur = LogicalTreeHelper.GetParent(cur);
         }
-        Dispatcher.BeginInvoke(() => { field.BringIntoView(); field.Focus(); }, System.Windows.Threading.DispatcherPriority.Loaded);
+        // เลื่อนให้เห็นข้อความสีแดงใต้ช่องด้วย ไม่ใช่แค่ตัวช่อง
+        var err = field is TextBox tb ? _errors.GetValueOrDefault(tb) : _mainMapErr;
+        Dispatcher.BeginInvoke(() => { field.BringIntoView(); field.Focus(); err?.BringIntoView(); }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     // ---------- theme ----------
