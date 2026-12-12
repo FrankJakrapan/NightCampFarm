@@ -380,7 +380,7 @@ public partial class MainWindow
             + (_market.GetValueOrDefault("item:" + p.Id) is { Sales: >= ItemJudge.MinSales } m && ItemJudge.MarketNet(m, tax) is { } net && net >= Math.Max(1, p.Price) * 5 ? $"  (ตลาดกลางราว {net:N0})" : ""));
         var body = $"ขายให้ลุงโกโก้ {picks.Count} ชิ้น ได้ราว {picks.Sum(p => p.Price):N0} เหรียญ\n\n{string.Join("\n", names)}"
             + (picks.Count > 15 ? $"\nและอีก {picks.Count - 15} ชิ้น" : "") + "\n\nขายแล้วเอาคืนไม่ได้ ขายเลยไหม?";
-        if (MessageBox.Show(this, body, when == SellWhen.Now ? "ขายตอนนี้" : "ขายรอบหน้าที่กลับแคมป์", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (AppDialog.Show(this, body, when == SellWhen.Now ? "ขายตอนนี้" : "ขายรอบหน้าที่กลับแคมป์", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
             _sellList.Order(when);
     }
 }

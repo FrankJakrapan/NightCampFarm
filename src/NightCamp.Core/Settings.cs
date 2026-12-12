@@ -199,6 +199,15 @@ public sealed class AppSettings
     /// <summary>ปุ่มทดสอบ EXP: ลองฟาร์มกี่แมป แมปละกี่นาที</summary>
     public int ExpTestMaps { get; set; } = 10;
     public double ExpTestMinutes { get; set; } = 3;
+    /// <summary>เมนูทดสอบแมป EXP: แมปที่ติ๊กไว้ (ทดสอบก่อนตามลำดับที่ติ๊ก) แล้วแอปเลือกที่เหลือจนครบ ExpTestMaps · ว่าง = แอปเลือกเองทั้งหมด</summary>
+    public List<string> ExpTestList { get; set; } = [];
+    /// <summary>แมปที่แอปเลือกเอง: true = เลเวลมอนตัวสูงสุดของแมปต้องอยู่ในช่วง ExpTestLvMin–ExpTestLvMax · false = ตามเลเวลตัวละคร</summary>
+    public bool ExpTestLvOn { get; set; }
+    public int ExpTestLvMin { get; set; } = 1;
+    public int ExpTestLvMax { get; set; } = 99;
+    /// <summary>ทดสอบเสร็จ: เอาแมปอันดับ 1 ไปตั้งเป็นแมปหลัก อันดับถัดไปเป็นแมปสำรอง (ExpTestBackups แมป)</summary>
+    public bool ExpTestApply { get; set; }
+    public int ExpTestBackups { get; set; } = 2;
     public string SpPotionPlan { get; set; } = "smart";
     /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
     public int AutoHpPercent { get; set; } = 70;

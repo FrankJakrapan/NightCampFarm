@@ -637,6 +637,23 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task BossMapUnreachable_SkipsBossAfterTries_FarmsMainInsteadOfWaiting()
+    {
+        AddBoss(TimeSpan.FromMinutes(25));
+        _w.FailTravelTo.Add(BossMapName);
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        // วาร์ปไปแมปบอสไม่ได้ครบรอบ = ข้ามบอสตัวนี้ ไปฟาร์มแมปหลักเลย ไม่พักรอ 5 นาทีแล้วลองใหม่ซ้ำ
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+        Assert.Null(e.CurrentBoss);
+        Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "skip" && ev["reason"]!.ToString().StartsWith("ไปแมปบอสไม่ได้"));
+        Assert.DoesNotContain(Events("recover_fail"), ev => ev["step"]?.ToString() == "travel");
+    }
+
+    [Fact]
     public async Task BossNotLiveYet_FarmsMain_ThenGoesWhenItSpawns()
     {
         AddBoss(TimeSpan.FromMinutes(30), startsIn: TimeSpan.FromMinutes(6));
@@ -732,6 +749,34 @@ public sealed class FreeAutoTests : IDisposable
         var back = applied.Skip(on + 1).FirstOrDefault(a => !a.BossOnly);
         Assert.NotNull(back);
         Assert.False(back!.Boss);
+    }
+
+    [Fact]
+    public async Task BossHuntEnds_FarmMapGetsGameAutoRightAway()
+    {
+        // จบล่าบอสแล้ววาร์ปกลับแมปฟาร์ม: ตั้ง AUTO ของแมปนั้น (เลือกมอน) ทันทีที่ถึง ไม่รอ 1 นาทีนับจากตั้งครั้งก่อนที่แมปบอส
+        _s.ManageGameAuto = true;
+        AddBoss(TimeSpan.FromMinutes(30));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        _w.BossHp = 4;
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(BossMapName, _w.Map);
+        _w.BossKilled = true;
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        var cmds = _w.Commands;
+        int end = cmds.FindLastIndex(c => c.cmd is ApplyGameAutoCmd { Config.BossOnly: true });
+        Assert.True(end >= 0, "ล่าบอสแล้วต้องตั้ง AUTO ให้ตีเฉพาะบอส");
+        int go = cmds.FindIndex(end, c => c.cmd is TravelCmd tc && tc.Map.Name == FakeWorld.Main);
+        Assert.True(go >= 0, "จบล่าบอสแล้วต้องเดินทางกลับแมปหลัก");
+        // ถึงแมปหลัก = เปิด AUTO ก่อน แล้วตั้ง AUTO (เลือกมอน) รอบตรวจถัดไปเลย
+        int on = cmds.FindIndex(go, c => c.cmd is SetAutoCmd { On: true });
+        Assert.True(on >= 0, "ถึงแมปหลักแล้วต้องเปิด AUTO");
+        var apply = cmds.Skip(on + 1).FirstOrDefault(c => c.cmd is ApplyGameAutoCmd);
+        Assert.NotNull(apply.cmd);
+        Assert.True(apply.at - cmds[on].at <= TimeSpan.FromSeconds(10), $"ตั้ง AUTO ช้าไป {(apply.at - cmds[on].at).TotalSeconds:0} วิหลังเปิด AUTO ที่แมปหลัก");
     }
 
     [Fact]

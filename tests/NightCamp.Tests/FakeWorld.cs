@@ -35,8 +35,15 @@ public sealed class FakeWorld : IGame
     public long Gold { get; set; } = 390_000;
     public int Weight { get; set; } = 1500;
     public bool AlwaysFailTravel { get; set; }
+    /// <summary>รายชื่อแมปฟาร์มที่เกมให้แอปอ่าน (null = ไม่มี)</summary>
+    public List<MapInfo>? Book { get; set; }
+    public Task<IReadOnlyList<MapInfo>?> ReadMapBookAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapInfo>?>(Book);
+    /// <summary>แมปที่วาร์ปไปไม่ได้เสมอ (เช่นกดหมุดในแผนที่ไม่ติด)</summary>
+    public HashSet<string> FailTravelTo { get; } = [];
     public List<(DateTimeOffset at, GameCommand cmd)> Commands { get; } = [];
     public List<string> FarmMaps { get; } = [Main, Backup1, Backup2];
+    /// <summary>EXP% ต่อนาทีของแต่ละแมป (ไม่มี = 0.05)</summary>
+    public Dictionary<string, double> ExpRates { get; } = [];
 
     public FakeWorld(ManualClock clock)
     {
@@ -207,7 +214,7 @@ public sealed class FakeWorld : IGame
             Hp = Math.Min(981, Hp + (int)(300 * minutes));
         if (Screen == GameScreen.InGame && AutoOn && Hp > 0 && FarmMaps.Contains(Map) && minutes > 0)
         {
-            Exp += 0.05 * minutes;
+            Exp += (ExpRates.TryGetValue(Map, out var er) ? er : 0.05) * minutes;
             Gold += (long)(40 * minutes);
         }
         if (Screen == GameScreen.InGame && AutoOn && Map == Camp && minutes > 0)
@@ -336,6 +343,7 @@ public sealed class FakeWorld : IGame
 
     CommandResult Travel(TravelCmd c)
     {
+        if (FailTravelTo.Contains(c.Map.Name)) return CommandResult.Fail("วาร์ปไป " + c.Map.Name + " ไม่ได้: เลือกหมุด ไม่ติด");
         if (AlwaysFailTravel || _travelFailuresLeft > 0)
         {
             _travelFailuresLeft = Math.Max(0, _travelFailuresLeft - 1);

@@ -60,8 +60,7 @@ if ($Publish) {
     git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
     git pull -q --ff-only origin $main; if ($LASTEXITCODE) { throw "ดึง $main หลัง merge ไม่ผ่าน" }
     git diff --quiet $branch HEAD; if ($LASTEXITCODE) { throw "$main หลัง merge ไม่ตรงกับตัวที่ทดสอบ · ยังไม่ติดแท็ก ดูบน GitHub" }
-    git branch -q -D $branch
-    git push -q origin --delete $branch
+    # branch งานเก็บไว้ทั้งในเครื่องและบน GitHub (เจ้าของขอ 13 ธ.ค. 2026: ไม่ลบ branch หลัง merge)
     git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
     git push -q origin "v$ver"; if ($LASTEXITCODE) { throw 'push แท็กไม่ผ่าน' }
     gh release create "v$ver" $exe --title $name --notes-file $body --latest

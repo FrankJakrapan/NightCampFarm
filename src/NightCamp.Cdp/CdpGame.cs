@@ -104,7 +104,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // ทำผ่านตัวกรอง NC.LootFilter.leaves ที่ AUTO ใช้ข้ามของอยู่แล้ว · เฉพาะตอน AUTO เลือกของ: ระหว่าง NC.updateLoot (ของเข้าตัวเมื่อเดินทับ/สัตว์เลี้ยงส่งมา) ไม่ยุ่ง
       // ตั้ง Premium ให้ตัวละครช่วยเก็บ/ให้สัตว์เลี้ยงเก็บอย่างเดียว = ไม่ยุ่ง
       // สำรอง: ยังเจออาการ (2.5 วิ: หันกลับไปมา/สลับเก็บของ-ไล่ 4 ครั้ง · เดินได้ไม่ถึง 80 · มีเก็บของ · ไม่ได้ตี) = ของรอบตัว 750 ไม่เดินไปเก็บ 20 วิ
-      try { const O = window.__ncUnstick; if (O && (O.v || 0) < 4) { clearInterval(O.h); if (O.until && O.prev === 'near' && NC.Auto.set.lootWhen === 'fight') NC.Auto.set.lootWhen = 'near'; window.__ncUnstick = null; }
+      try { const O = window.__ncUnstick; if (O && (O.v || 0) < 4) { clearInterval(O.h); window.__ncUnstick = null; }
         if (!window.__ncUnstick && window.NC && NC.Auto && NC.Auto.set) { const U = window.__ncUnstick = { v: 4, n: 0, pet: 0, petOn: false, wait: 20000, petRare: false, buf: [], skip: new WeakMap(), born: new WeakMap(), last: 0 };
         const wrap = () => { const F = NC.LootFilter;
           if (typeof NC.updateLoot === 'function' && NC.updateLoot.__ncv !== 4) { const ou = NC.updateLoot; const wu = function () { NC.__ncInLoot = (NC.__ncInLoot || 0) + 1; try { return ou.apply(this, arguments); } finally { NC.__ncInLoot--; } }; wu.__ncv = 4; NC.updateLoot = wu; }
@@ -441,11 +441,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     async Task<CommandResult> SelectAllMonsters(CancellationToken ct)
     {
-        await CloseWindows(ct);
-        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
-        await Pause(ct);
-        bool ok = await ClickSelector("#sq .win[data-sq=auto] [data-af][data-all=on]", ct);
-        await Pause(ct);
+        if (!await OpenAutoWindow(ct)) { await CloseWindows(ct); return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้"); }
+        bool ok = await ClickAuto("[data-af][data-all=on]", ct);
         await CloseWindows(ct);
         return ok ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มเลือกมอนทั้งหมด");
     }
@@ -500,10 +497,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     /// </summary>
     async Task<CommandResult> GoShopNow(CancellationToken ct)
     {
-        await CloseWindows(ct);
-        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดแผงออโต้ไม่ได้");
-        await Pause(ct);
-        if (!await ClickRegex("^ตั้งค่า Premium$", ct, "#sq button")) { await CloseWindows(ct); return CommandResult.Fail("ไม่มี Premium"); }
+        if (!await OpenAutoWindow(ct)) { await CloseWindows(ct); return CommandResult.Fail("เปิดแผงออโต้ไม่ได้"); }
+        if (!await ClickAuto("[data-tab=prem]:not(.lk)", ct) && !await ClickRegex("^ตั้งค่า Premium$", ct, "#sq button")) { await CloseWindows(ct); return CommandResult.Fail("ไม่มี Premium"); }
         await Pause(ct);
         await ClickRegex("^ขายของ$", ct, "#sq .ap-rb");
         await Pause(ct);
@@ -515,9 +510,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     async Task<CommandResult> EnsurePremiumWarpBack(bool wanted, CancellationToken ct)
     {
-        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดแผงออโต้ไม่ได้");
-        await Pause(ct);
-        if (!await ClickRegex("^ตั้งค่า Premium$", ct, "#sq button"))
+        // ไม่มีแพ็ก Premium = ไม่ต้องเปิดหน้าต่าง (ไม่ถ่วงการเปิด AUTO) · เปิดหน้าต่าง AUTO ไม่ได้ = ข้ามสวิตช์นี้ ไม่ให้ขวางการเปิด AUTO
+        if (!await EvalAsync<bool>("(() => { try { const P = window.NC && NC.AutoPremium; return !!(P && P.has && P.has()); } catch (e) { return false; } })()", ct))
+            return CommandResult.Success("ไม่มี Premium");
+        if (!await OpenAutoWindow(ct)) { await CloseWindows(ct); return CommandResult.Success("เปิดแผงออโต้ไม่ได้ · ข้าม"); }
+        if (!await ClickAuto("[data-tab=prem]:not(.lk)", ct) && !await ClickRegex("^ตั้งค่า Premium$", ct, "#sq button"))
         {
             await CloseWindows(ct);
             return CommandResult.Success("ไม่มี Premium");
@@ -875,8 +872,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                   const TH = id => ((NC.ELEMENT_INFO || {})[id] || {}).th || id;
                   let mine = 0; try { mine = L && L.lvOf ? L.lvOf(p, 'mine') || 0 : 0; } catch (e) {}
                   const out = [];
+                  // ดันเจี้ยนรายวัน (โพรงเนื้อหนาม ฯลฯ): ไม่ใช่แมปฟาร์ม ไม่เอาเข้ารายชื่อแมปเลย (ไม่เลือก/ไม่ทดสอบ/ไม่เดินทางไป)
+                  const daily = new Set(Object.values(NC.MAPS).map(m => m && m.dailyDun).filter(Boolean));
                   for (const [id, M] of Object.entries(NC.MAPS)) {
                     if (!M || !M.name || M.pvp || M.gwar) continue;
+                    if (M.dailyDun || daily.has(id)) continue;
                     if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
                     let info = null; try { info = NC.mapInfo(id); } catch (e) {}
                     const lv = info && info.lv; if (!lv || !(lv[1] > 0)) continue; // ไม่มีมอน = ฟาร์มไม่ได้
@@ -1306,7 +1306,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     /// detail panel text, only once the panel shows this map. Null if it never does.</summary>
     async Task<string?> SelectPinDetail(string name, CancellationToken ct)
     {
-        for (int attempt = 0; attempt < 3; attempt++)
+        int zooms = 0;
+        for (int attempt = 0; attempt < 5; attempt++)
         {
             var drag = await EvalAsync<string>($$"""
                 (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(name)}});
@@ -1333,7 +1334,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 await MapPause(ct);
                 continue;
             }
-            if (!await ClickPin(name, ct)) return null;
+            if (!await ClickPin(name, ct))
+            {
+                // ทั้งหมุดโดนป้ายบอกทางไปภูมิภาคอื่นบัง (ภูมิภาคที่แมปเยอะ หมุดเล็ก): กดซูมเข้า (+) ของเกม แล้วเลื่อนหาหมุดใหม่
+                if (zooms++ >= 2 || !await ClickInView("#mw-world .wmr-zoom [data-z=\"1.5\"]", ct)) return null;
+                await MapPause(ct);
+                continue;
+            }
             await MapPause(ct);
             var panel = await MapPanel(ct);
             if (panel.StartsWith(name, StringComparison.Ordinal)) return panel;
@@ -1377,14 +1384,22 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         return d;
     }
 
+    /// <summary>
+    /// กดหมุดตรงจุดที่เห็นหมุดจริง: กลางหมุดอาจมีป้ายบอกทางไปภูมิภาคอื่นทับอยู่ (เคยกดโดนป้ายแทนหมุด ไร่ฟักทอง ทุกครั้ง
+    /// ล่าบอสนางพญามดวาร์ปไม่ได้) จึงไล่หาจุดบนหมุดที่ไม่มีอะไรบัง ใกล้กลางหมุดที่สุด · false = ไม่เจอหมุด หรือโดนบังทั้งหมุด
+    /// </summary>
     async Task<bool> ClickPin(string name, CancellationToken ct)
     {
         var js = $$"""
             (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(name)}});
-              if (!e) return ''; const r = e.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2;
-              if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) { e.scrollIntoView({ block: 'center', inline: 'center' }); const r2 = e.getBoundingClientRect();
-                return JSON.stringify({ x: r2.x + r2.width / 2, y: r2.y + r2.height / 2 }); }
-              return JSON.stringify({ x, y }); })()
+              if (!e) return ''; let r = e.getBoundingClientRect();
+              if (r.x + r.width / 2 < 0 || r.y + r.height / 2 < 0 || r.x + r.width / 2 > innerWidth || r.y + r.height / 2 > innerHeight) { e.scrollIntoView({ block: 'center', inline: 'center' }); r = e.getBoundingClientRect(); }
+              const f = [0.5, 0.35, 0.65, 0.2, 0.8], pts = [];
+              for (const fy of f) for (const fx of f) pts.push([r.x + r.width * fx, r.y + r.height * fy, Math.hypot(fx - 0.5, fy - 0.5)]);
+              pts.sort((a, b) => a[2] - b[2]);
+              for (const [x, y] of pts) { if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+                const h = document.elementFromPoint(x, y); if (h && h.closest('.mw-pin') === e) return JSON.stringify({ x, y }); }
+              return ''; })()
             """;
         return await ClickAt(await EvalAsync<string>(js, ct), ct);
     }
