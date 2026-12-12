@@ -75,7 +75,7 @@ public partial class MainWindow : Window
                 Tabs.SelectedIndex = 1;
                 MessageBox.Show(this,
                     "ยินดีต้อนรับ! ก่อนเริ่มฟาร์มให้ตั้งค่า 3 อย่างนี้แล้วกด \"บันทึกการตั้งค่า\":\n\n" +
-                    "1. แมปและการฟาร์ม → เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร (และแมปสำรอง ถ้าใช้)\n" +
+                    "1. แมปและการฟาร์ม → เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร (และแมปสำรอง ถ้าใช้) · ต้องเลือกก่อนถึงจะเริ่มฟาร์มได้\n" +
                     "2. ตัวละครและระบบ → เลือกเซิร์ฟเวอร์ และช่องตัวละคร\n" +
                     "3. ตัวกรองการขาย → เลือกธาตุอาวุธที่จะเก็บไว้\n\n" +
                     "จากนั้นกด ▶ เริ่มฟาร์ม แอปจะเปิดเบราว์เซอร์ให้ ล็อกอินเกมเองในหน้าต่างนั้นครั้งแรกครั้งเดียว",
@@ -104,6 +104,14 @@ public partial class MainWindow : Window
     async void Start_Click(object sender, RoutedEventArgs e)
     {
         if (_runner?.Running == true) return;
+        if (!_settings.HasMainMap)
+        {
+            TxtRun.Text = "ยังไม่ได้เลือกแมปหลัก";
+            Tabs.SelectedIndex = 1;
+            ShowError(_mainMapErr, CbMainMap.SelectedItem is MapItem ? "เลือกแมปแล้ว กด 💾 บันทึกการตั้งค่า ก่อนเริ่มฟาร์ม" : "เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร แล้วกด 💾 บันทึกการตั้งค่า ก่อนเริ่มฟาร์ม");
+            RevealField(CbMainRegion);
+            return;
+        }
         try
         {
             SetRunUi(running: true);
@@ -989,7 +997,9 @@ public partial class MainWindow : Window
         if (keep != null && keep.Region == regions.SelectedItem as string && list.All(m => m.Info.Name != keep.Name))
             list.Insert(0, new MapItem(Find(keep)));
         foreach (var m in list) maps.Items.Add(m);
-        maps.SelectedItem = list.FirstOrDefault(m => m.Info.Name == keep?.Name) ?? list.FirstOrDefault();
+        maps.SelectedItem = list.FirstOrDefault(m => m.Info.Name == keep?.Name) 
+                            // ยังไม่เคยเลือกแมปหลัก: เว้นว่างไว้ให้เลือกเอง ไม่หยิบแมปแรกของโซนให้
+                            ?? (maps == CbMainMap && !_settings.HasMainMap ? null : list.FirstOrDefault());
     }
 
     void MainRegion_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>

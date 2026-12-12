@@ -71,7 +71,7 @@ public sealed class StopCancelsPendingClickTests
     {
         var dir = Path.Combine(Path.GetTempPath(), "ncm-stop-" + Guid.NewGuid().ToString("N")[..6]);
         var clock = new SystemClock();
-        var s = new AppSettings { CampIdleGraceSeconds = 0, RouteIdleGraceSeconds = 0, AutoPickMap = false, UsePremiumShop = true, ManageGameAuto = false };
+        var s = new AppSettings { MainMap = TestMaps.Main, BackupMaps = TestMaps.Backups, CampIdleGraceSeconds = 0, RouteIdleGraceSeconds = 0, AutoPickMap = false, UsePremiumShop = true, ManageGameAuto = false };
         var game = new SlowGame();
         using var log = new EventLog(dir, clock, s.Log, "t");
         var engine = new Engine(game, clock, s, new StateStore(Path.Combine(dir, "state.json")), log);
