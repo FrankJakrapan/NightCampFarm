@@ -20,6 +20,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     /// <summary>Delay between UI steps (lets the game animate). Tests set it to zero.</summary>
     public TimeSpan StepDelay { get; set; } = TimeSpan.FromMilliseconds(700);
+    /// <summary>เว้นระหว่างกดในหน้าต่างแผนที่ (กด M → แท็บภูมิภาค → หมุดแมป → ปุ่มวาร์ป) · ช้ากว่าปุ่มอื่น: กดไวไปเกมยังเปิดหน้าต่าง/เลื่อนแผนที่ไม่เสร็จ</summary>
+    public TimeSpan MapStepDelay { get; set; } = TimeSpan.FromMilliseconds(1200);
 
     // ---------- observe ----------
 
@@ -537,18 +539,18 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         await CloseWindows(ct);
         var startZone = await Zone(ct);
         await Key("m", ct);
-        await Pause(ct);
+        await MapPause(ct);
         if (!await IsVisibleText("#sq .tabs .tab", c.Map.Region, ct))
         {
             await ClickSelector("#sq [data-a=M]", ct);
-            await Pause(ct);
+            await MapPause(ct);
         }
         if (!await ClickRegex("^" + Regex.Escape(c.Map.Region) + "$", ct, "#sq .tabs .tab"))
         {
             await CloseWindows(ct);
             return CommandResult.Fail(FailCodes.MapNotFound);
         }
-        await Pause(ct);
+        await MapPause(ct);
         var pin = await EvalAsync<string>($$"""
             (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(c.Map.Name)}});
               return e ? 'ok' : 'missing'; })()
@@ -563,7 +565,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (detail != null && await ClickRegex("^ยกเลิกนำทาง$", ct, "#sq button"))
         {
             // A route left from an earlier try hides the warp/hunt buttons.
-            await Pause(ct);
+            await MapPause(ct);
             detail = await SelectPinDetail(c.Map.Name, ct);
         }
         if (detail == null)
@@ -578,6 +580,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             int lo = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), hi = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
             if (lo < min || hi > max) { await CloseWindows(ct); return CommandResult.Fail(FailCodes.LevelOutOfRange); }
         }
+        await MapPause(ct); // (เลือกหมุดแล้วรอแผงรายละเอียดขึ้นครบก่อนกดวาร์ป)
         bool sent = false;
         if (warpOnly) sent = await ClickRegex("^วาร์ป", ct, "#sq button");
         // วาร์ปเสมอถ้ามีปุ่ม: ต่อให้ลงแมปข้าง ๆ (เช่นขอบแมป) แล้วให้บอทเดินต่อ ก็ยังเร็วกว่าเดินจากแคมป์ทั้งทาง
@@ -659,7 +662,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         string how;
         if (plan.WarpId != null)
         {
-            await EvalAsync<bool>($"(() => {{ NC.MapWin.kit.warpTo({JsonSerializer.Serialize(plan.WarpId)}); return true; }})()", ct);
+            // กดผ่านหน้าต่างแผนที่ของเกมเหมือนคนเล่น ไม่เรียกฟังก์ชันวาร์ปของเกมตรง ๆ (เดิมล่าบอส/ดันเจี้ยนวาร์ปหายไปเลยโดยไม่เปิดแผนที่)
+            var why = await WarpViaMapWindow(plan.WarpId, ct);
+            if (why != null) { await CloseWindows(ct); return CommandResult.Fail($"วาร์ปไป {plan.WarpName} ไม่ได้: {why}"); }
             bool landed = false;
             for (int i = 0; i < 80 && !landed; i++)
             {
@@ -687,6 +692,57 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // ก้าวเข้าแมปเป้าหมายปุ๊บเปิด AUTO ในเกมทันที ไม่รอแอปเห็นรอบถัดไป (เคยยืนเฉยให้มอนรุมจนตายตอนถึง)
         await ArriveWatch(plan.To, null, null, 0, ct);
         return CommandResult.Success($"ยังไม่เคยไป {c.Map.Name}: {how}") with { Walking = true };
+    }
+
+    /// <summary>
+    /// วาร์ปผ่านหน้าต่างแผนที่ของเกมเหมือนคนกด: M → แท็บภูมิภาค → หมุดแมป → (ชั้นดันเจี้ยน: กดชั้นลงไปทีละชั้นในแผงรายละเอียด) → ปุ่มวาร์ป
+    /// แต่ละขั้นเว้น MapStepDelay · คืนเหตุผลถ้ากดไม่ครบ (null = กดวาร์ปแล้ว)
+    /// </summary>
+    async Task<string?> WarpViaMapWindow(string mapId, CancellationToken ct)
+    {
+        if (!Regex.IsMatch(mapId, "^[A-Za-z0-9_-]+$")) return "รหัสแมปแปลก";
+        var json = await EvalAsync<string>($$"""
+            (id => { const W = NC.MapWin, M = NC.MAPS && NC.MAPS[id]; if (!W || !M || !W.rootOf || !W.regOf) return '';
+              const root = W.rootOf(id), R = (NC.WORLD_REGIONS || []).find(r => r.id === W.regOf(id));
+              if (!root || !R || !NC.MAPS[root] || !((W.pins && W.pins()) || {})[root]) return '';
+              const chain = []; for (let k = id, n = 0; k && k !== root && n < 20; k = (NC.MAPS[k] || {}).parent, n++) chain.unshift(k);
+              return JSON.stringify({ region: R.name, root: NC.MAPS[root].name, floors: chain.map(k => [k, NC.MAPS[k].name]) }); })({{JsonSerializer.Serialize(mapId)}})
+            """, ct) ?? "";
+        if (json.Length == 0) return "แมปนี้ไม่มีหมุดในหน้าต่างแผนที่";
+        string region, root;
+        List<(string Id, string Name)> floors;
+        using (var d = JsonDocument.Parse(json))
+        {
+            var r = d.RootElement;
+            region = r.GetProperty("region").GetString() ?? "";
+            root = r.GetProperty("root").GetString() ?? "";
+            floors = [.. r.GetProperty("floors").EnumerateArray().Select(f => (f[0].GetString() ?? "", f[1].GetString() ?? ""))];
+        }
+        await CloseWindows(ct);
+        await Key("m", ct);
+        await MapPause(ct);
+        if (!await IsVisibleText("#sq .tabs .tab", region, ct))
+        {
+            await ClickSelector("#sq [data-a=M]", ct);
+            await MapPause(ct);
+        }
+        if (!await ClickRegex("^" + Regex.Escape(region) + "$", ct, "#sq .tabs .tab")) return $"ไม่เห็นแท็บ {region}";
+        await MapPause(ct);
+        var detail = await SelectPinDetail(root, ct);
+        if (detail != null && await ClickRegex("^ยกเลิกนำทาง$", ct, "#sq button"))
+        {
+            await MapPause(ct);
+            detail = await SelectPinDetail(root, ct);
+        }
+        if (detail == null) return $"เลือกหมุด {root} ไม่ติด";
+        foreach (var (id, name) in floors)
+        {
+            if (!await ClickInView($"#sq button[data-map=\"{id}\"]:not(.mw-pin)", ct)) return $"ไม่เห็นปุ่มชั้น {name}";
+            await MapPause(ct);
+            if (!(await MapPanel(ct)).StartsWith(name, StringComparison.Ordinal)) return $"เลือกชั้น {name} ไม่ติด";
+        }
+        await MapPause(ct);
+        return await ClickInView($"#sq [data-warp=\"{mapId}\"]:not([disabled])", ct) ? null : "ไม่เห็นปุ่มวาร์ป";
     }
 
     async Task<CommandResult> TravelById(TravelCmd c, CancellationToken ct)
@@ -1240,20 +1296,38 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 for (int i = 1; i <= 8; i++)
                     await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mouseMoved", x = cx + dx * i / 8, y = cy + dy * i / 8, button = "left", buttons = 1 }, ct);
                 await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mouseReleased", x = cx + dx, y = cy + dy, button = "left", clickCount = 1 }, ct);
-                await Pause(ct);
+                await MapPause(ct);
                 continue;
             }
             if (!await ClickPin(name, ct)) return null;
-            await Pause(ct);
-            var text = await EvalAsync<string>("""
-                (() => { const w = [...document.querySelectorAll('#sq .win')].find(w => w.getBoundingClientRect().width > 0 && (w.querySelector('.tb')?.textContent || '').includes('แผนที่'));
-                  return w ? w.innerText : ''; })()
-                """, ct) ?? "";
-            var i0 = text.IndexOf(DetailMarker, StringComparison.Ordinal);
-            var panel = i0 >= 0 ? text[(i0 + DetailMarker.Length)..].TrimStart() : "";
+            await MapPause(ct);
+            var panel = await MapPanel(ct);
             if (panel.StartsWith(name, StringComparison.Ordinal)) return panel;
         }
         return null;
+    }
+
+    /// <summary>ข้อความแผงรายละเอียดของหน้าต่างแผนที่ (เริ่มที่ชื่อแมปที่เลือกอยู่) · "" ถ้าไม่ได้เปิด</summary>
+    async Task<string> MapPanel(CancellationToken ct)
+    {
+        var text = await EvalAsync<string>("""
+            (() => { const w = [...document.querySelectorAll('#sq .win')].find(w => w.getBoundingClientRect().width > 0 && (w.querySelector('.tb')?.textContent || '').includes('แผนที่'));
+              return w ? w.innerText : ''; })()
+            """, ct) ?? "";
+        var i0 = text.IndexOf(DetailMarker, StringComparison.Ordinal);
+        return i0 >= 0 ? text[(i0 + DetailMarker.Length)..].TrimStart() : "";
+    }
+
+    /// <summary>เลื่อนปุ่มให้อยู่ในจอก่อน (ปุ่มในแผงรายละเอียดที่เลื่อนได้) แล้วคลิกตรงกลางปุ่ม</summary>
+    async Task<bool> ClickInView(string selector, CancellationToken ct)
+    {
+        var js = $$"""
+            (() => { const e = [...document.querySelectorAll({{JsonSerializer.Serialize(selector)}})].find(e => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0);
+              if (!e) return ''; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect();
+              const x = r.x + r.width / 2, y = r.y + r.height / 2; if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return '';
+              return JSON.stringify({ x, y }); })()
+            """;
+        return await ClickAt(await EvalAsync<string>(js, ct), ct);
     }
 
     /// <summary>Harness helper: open the map and read a pin's detail without travelling.</summary>
@@ -1356,6 +1430,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     }
 
     Task Pause(CancellationToken ct) => StepDelay > TimeSpan.Zero ? Task.Delay(StepDelay, ct) : Task.CompletedTask;
+    Task MapPause(CancellationToken ct) => MapStepDelay > TimeSpan.Zero ? Task.Delay(MapStepDelay, ct) : Task.CompletedTask;
 
     async Task<T?> EvalAsync<T>(string expression, CancellationToken ct, bool awaitPromise = false)
     {
