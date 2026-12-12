@@ -279,6 +279,8 @@ public sealed class AppSettings
     /// <summary>โฟลเดอร์โปรไฟล์ Edge ที่ล็อกอินเกมไว้ (ว่าง = โปรไฟล์ของแอป)</summary>
     public string? EdgeProfileDir { get; set; }
     public string EdgePath { get; set; } = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+    /// <summary>การ์ดจอที่ใช้เปิดเบราว์เซอร์เกม: ว่าง = การ์ดแยก (ถ้ามี) · "auto" = ให้ Windows เลือก · อื่น ๆ = รหัสการ์ด เช่น 10DE:1C20</summary>
+    public string? BrowserGpu { get; set; }
     public string GameUrl { get; set; } = "https://play.nightcamp.app";
     public int MinViewportWidth { get; set; } = 700;
 

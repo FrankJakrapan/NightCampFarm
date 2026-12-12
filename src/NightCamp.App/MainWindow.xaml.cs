@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         SetupValidation();
         _loadingUi = true;
         LoadSettingsToUi();
+        LoadGpus();
         _loadingUi = false;
         ValidateAll();
         SetupDirtyTracking();
@@ -110,6 +111,7 @@ public partial class MainWindow : Window
             await EnsureOwnPortAsync();
             _cdp = new ReconnectingCdp(_settings, ProfileDir);
             await _cdp.EnsureAsync(CancellationToken.None);
+            _ = ShowActiveGpuAsync();
             var game = new CdpGame(_cdp, _settings);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
@@ -166,6 +168,42 @@ public partial class MainWindow : Window
         ShowSummary();
     }
 
+    // ---------- การ์ดจอของเบราว์เซอร์เกม ----------
+
+    List<Gpu> _gpus = [];
+
+    void LoadGpus()
+    {
+        _gpus = GpuList.Read();
+        CbGpu.Items.Clear();
+        CbGpu.Items.Add(new ComboBoxItem { Tag = GpuList.Auto, Content = "ให้ Windows เลือกเอง" });
+        foreach (var g in _gpus)
+            CbGpu.Items.Add(new ComboBoxItem { Tag = g.Id, Content = g.Name + (_gpus.Count < 2 ? "" : g.Discrete ? " (การ์ดแยก)" : " (ออนบอร์ด)") });
+        Pick(CbGpu, GpuList.Resolve(_gpus, _settings.BrowserGpu)?.Id ?? GpuList.Auto);
+    }
+
+    async void Gpu_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingUi || CbGpu.SelectedItem == null) return;
+        _settings.BrowserGpu = Tag(CbGpu); // บันทึกทันที ไม่ต้องกดบันทึกการตั้งค่า
+        _settings.Save(SettingsPath);
+        await ShowActiveGpuAsync();
+    }
+
+    /// <summary>บอกการ์ดจอที่หน้าต่างเกมใช้อยู่จริง · หน้าต่างเดิมเปิดค้างด้วยการ์ดอื่น = เตือนให้ปิดก่อน (เปลี่ยนการ์ดได้ตอนเปิดใหม่เท่านั้น)</summary>
+    async Task ShowActiveGpuAsync()
+    {
+        var active = await EdgeLauncher.ActiveGpuAsync(_settings.CdpPort, CancellationToken.None);
+        TxtGpu.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
+        if (active == null) return;
+        var want = GpuList.Resolve(_gpus, _settings.BrowserGpu);
+        bool ok = want == null || active.Contains(want.Name, StringComparison.OrdinalIgnoreCase);
+        var name = _gpus.FirstOrDefault(g => active.Contains(g.Name, StringComparison.OrdinalIgnoreCase))?.Name ?? active;
+        TxtGpu.Text = ok ? $"✔ หน้าต่างเกมใช้ {name} อยู่"
+            : $"หน้าต่างเกมที่เปิดอยู่ยังใช้ {name} · กดหยุด ปิดหน้าต่างเกม แล้วกด ▶ เริ่มฟาร์มใหม่ เพื่อเปลี่ยนเป็น {want!.Name}";
+        TxtGpu.SetResourceReference(TextBlock.ForegroundProperty, ok ? "GoodText" : "BadText");
+    }
+
     void NewNight_Click(object sender, RoutedEventArgs e)
     {
         if (_runner?.Running == true)
@@ -184,6 +222,7 @@ public partial class MainWindow : Window
         BtnStart.IsEnabled = !running;
         BtnPause.IsEnabled = running;
         BtnStop.IsEnabled = running;
+        CbGpu.IsEnabled = !running;
         BtnNewNight.IsEnabled = !running;
         ChkObserve.IsEnabled = !running;
         BtnPause.Content = "⏸ พัก";

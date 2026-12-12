@@ -166,7 +166,7 @@ public static class EdgeLauncher
         catch (Exception) when (!ct.IsCancellationRequested) { return false; }
     }
 
-    public static async Task EnsureStartedAsync(string edgePath, int port, string profileDir, string url, CancellationToken ct)
+    public static async Task EnsureStartedAsync(string edgePath, int port, string profileDir, string url, string? gpuChoice, CancellationToken ct)
     {
         if (await IsUpAsync(port, ct)) return;
         if (!File.Exists(edgePath)) edgePath = FindBrowser() ?? throw new CdpException($"ไม่พบเบราว์เซอร์ที่ {edgePath} (ติดตั้ง Edge หรือ Chrome หรือแก้ที่อยู่ในหน้าตั้งค่า)");
@@ -179,6 +179,8 @@ public static class EdgeLauncher
                      "--disable-backgrounding-occluded-windows", "--window-size=1280,860", url,
                  })
             psi.ArgumentList.Add(a);
+        // ระบุการ์ดจอเฉพาะหน้าต่างเกมนี้ (ไม่แก้ค่ากราฟิกของ Windows ซึ่งจะมีผลกับเบราว์เซอร์ที่ใช้ปกติด้วย)
+        if (GpuList.Resolve(GpuList.Read(), gpuChoice) is { } gpu) psi.ArgumentList.Add($"--use-adapter-luid={gpu.Luid}");
         Process.Start(psi);
         for (int i = 0; i < 40; i++)
         {
@@ -186,6 +188,21 @@ public static class EdgeLauncher
             if (await IsUpAsync(port, ct)) return;
         }
         throw new CdpException("เปิดเบราว์เซอร์แบบ remote debugging ไม่สำเร็จ");
+    }
+
+    /// <summary>การ์ดจอที่เบราว์เซอร์ที่พอร์ตนี้ใช้วาดจริง (ข้อความจากตัวเบราว์เซอร์) · null = อ่านไม่ได้</summary>
+    public static async Task<string?> ActiveGpuAsync(int port, CancellationToken ct)
+    {
+        try
+        {
+            var ver = await Http.GetFromJsonAsync<JsonObject>($"http://127.0.0.1:{port}/json/version", ct);
+            if (ver?["webSocketDebuggerUrl"]?.GetValue<string>() is not { } ws) return null;
+            await using var conn = new CdpConnection();
+            await conn.ConnectAsync(new Uri(ws), ct);
+            var info = await conn.SendAsync("SystemInfo.getInfo", null, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+            return info.GetProperty("gpu").TryGetProperty("auxAttributes", out var aux) && aux.TryGetProperty("glRenderer", out var r) ? r.GetString() : null;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { return null; }
     }
 
     /// <summary>

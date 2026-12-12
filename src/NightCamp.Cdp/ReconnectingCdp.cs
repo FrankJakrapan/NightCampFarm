@@ -27,7 +27,7 @@ public sealed class ReconnectingCdp(AppSettings settings, string profileDir) : I
         {
             if (_conn is { IsOpen: true }) return _conn;
             if (_conn != null) await _conn.DisposeAsync();
-            await EdgeLauncher.EnsureStartedAsync(settings.EdgePath, settings.CdpPort, profileDir, settings.GameUrl, ct);
+            await EdgeLauncher.EnsureStartedAsync(settings.EdgePath, settings.CdpPort, profileDir, settings.GameUrl, settings.BrowserGpu, ct);
             var ws = await EdgeLauncher.FindGameTabAsync(settings.CdpPort, settings.GameUrl, ct);
             var conn = new CdpConnection();
             await conn.ConnectAsync(ws, ct);
