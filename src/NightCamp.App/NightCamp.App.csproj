@@ -11,8 +11,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- ใช้แค่ NotifyIcon (แจ้งเตือนของ Windows) ใน Tray.cs · เอา using อัตโนมัติออกกันชื่อชนกับ WPF -->
+    <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Update="maps.json" CopyToOutputDirectory="PreserveNewest" />

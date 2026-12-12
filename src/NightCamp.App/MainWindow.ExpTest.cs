@@ -58,14 +58,16 @@ public partial class MainWindow
     {
         if (_expLoading || !IsLoaded) return;
         var s = _settings;
+        var picks = (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax);
         static int I(string t, int def, int lo, int hi) => int.TryParse(t.Trim(), out var v) ? Math.Clamp(v, lo, hi) : def;
-        s.ExpTestMinutes = double.TryParse(TbExpMin.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, 1, 30) : s.ExpTestMinutes;
+        s.ExpTestMinutes = double.TryParse(TbExpMin.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, AppSettings.MinExpTestMinutes, 30) : s.ExpTestMinutes;
         s.ExpTestMaps = I(TbExpMaps.Text, s.ExpTestMaps, 1, 30);
         s.ExpTestLvOn = CbExpLv.IsChecked == true;
         s.ExpTestLvMin = I(TbExpLvMin.Text, s.ExpTestLvMin, 1, 999);
         s.ExpTestLvMax = I(TbExpLvMax.Text, s.ExpTestLvMax, 1, 999);
         s.ExpTestApply = CbExpApply.IsChecked == true;
         s.ExpTestBackups = I(TbExpBackups.Text, s.ExpTestBackups, 0, 10);
+        if (picks != (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax)) ReplanExpTest();
         s.Save(SettingsPath);
         _log?.Write("setting", new { exp_test = true, minutes = s.ExpTestMinutes, maps = s.ExpTestMaps, listed = s.ExpTestList.Count, lv_on = s.ExpTestLvOn, lv = $"{s.ExpTestLvMin}-{s.ExpTestLvMax}", apply = s.ExpTestApply, backups = s.ExpTestBackups });
         _expLoading = true;
@@ -81,6 +83,16 @@ public partial class MainWindow
         finally { _expLoading = false; }
         _expListSig = null;
         RefreshExpTest(null);
+    }
+
+    List<MapInfo> OpenMaps() => _catalog.Where(m => m.Blocked == null).ToList();
+
+    /// <summary>กำลังทดสอบอยู่: แมปที่ติ๊กเพิ่ม/เอาออกและจำนวนแมปที่แก้ มีผลกับแมปที่ยังไม่ถึงคิวในรอบนี้เลย</summary>
+    void ReplanExpTest()
+    {
+        if (_engine is not { ExpTestRunning: true } en) return;
+        if (_catalog.Count == 0) LoadCatalog();
+        if (OpenMaps() is { Count: > 0 } cat) en.ReplanExpTest(cat);
     }
 
     void ExpSetting_Changed(object sender, RoutedEventArgs e) => SaveExpSettings();
@@ -108,15 +120,17 @@ public partial class MainWindow
         }
         if (en.ExpTestRunning)
         {
-            if (AppDialog.Show(this, "กำลังทดสอบอยู่ ต้องการยกเลิกไหม?\n\nแมปที่ทดสอบเสร็จแล้วยังดูได้ในแท็บผลลัพธ์ · แอปกลับไปฟาร์มแมปหลักเดิม", title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (AppDialog.Show(this, "กำลังทดสอบอยู่ ต้องการยกเลิกไหม?\n\nแมปที่ทดสอบเสร็จแล้วยังดูได้ในแท็บผลลัพธ์ · แอปกลับไปฟาร์มแมปหลักเดิม\n(อยากเพิ่มแมปไม่ต้องยกเลิก ติ๊กในรายการได้เลย)", title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             en.CancelExpTest();
             _log?.Write("exp_test_cancel_click", new { });
+            _expListSig = null; _expSig = null;
+            RefreshExpTest(null);
             TxtExpNow.Text = "ยกเลิกการทดสอบแล้ว · กลับไปฟาร์มแมปหลัก";
             return;
         }
         if (_runner.Paused) { AppDialog.Show(this, "แอปพักอยู่ (ดูอย่างเดียว) กด ▶ ทำต่อ ก่อน", title); return; }
         if (_catalog.Count == 0) LoadCatalog();
-        var cat = _catalog.Where(m => m.Blocked == null).ToList();
+        var cat = OpenMaps();
         if (cat.Count == 0) { AppDialog.Show(this, "ยังไม่มีข้อมูลแมป: แอปอ่านจากเกมเองหลังเข้าเกม รอสักครู่แล้วกดใหม่", title); return; }
         if (ExpCharLv is not { } lv) { AppDialog.Show(this, "ยังไม่รู้เลเวลตัวละคร: รอแอปอ่านจอเกมสักรอบแล้วกดใหม่", title); return; }
         var q = ExpTestPlan.Pick(cat, _settings, lv, en.State.MapStats);
@@ -191,7 +205,7 @@ public partial class MainWindow
         }
         bool running = en?.ExpTestRunning == true;
         BtnExpRun.Content = running ? "⏹ ยกเลิกการทดสอบ" : "▶ เริ่มทดสอบ";
-        if (running && en!.State.TestQueue is { } tq)
+        if (running && en!.ExpTestQueue is { } tq)
         {
             int i = Math.Min(en.State.TestIndex + 1, tq.Count);
             var cur = en.State.TestIndex >= 0 && en.State.TestIndex < tq.Count ? tq[en.State.TestIndex].Name : "-";
@@ -223,19 +237,34 @@ public partial class MainWindow
         if (_catalog.Count == 0) LoadCatalog();
         var lv = ExpCharLv;
         var find = TbExpFind.Text.Trim();
-        var sig = $"{string.Join(",", s.ExpTestList)}|{lv}|{_catalog.Count}|{s.ExpTestMaps}|{s.ExpTestLvOn}|{s.ExpTestLvMin}|{s.ExpTestLvMax}|{find}";
+        // กำลังทดสอบ: โชว์คิวจริงของรอบนี้ (รวมที่เพิ่งติ๊กเพิ่ม) ไม่ใช่รายการของรอบหน้า
+        var running = _engine is { ExpTestRunning: true } ? _engine.ExpTestQueue : null;
+        int at = _engine?.State.TestIndex ?? -1;
+        var sig = $"{(running == null ? "" : at + ":" + string.Join(",", running.Select(m => m.Name)) + _engine!.ExpTestReplanPending)}|{string.Join(",", s.ExpTestList)}|{lv}|{_catalog.Count}|{s.ExpTestMaps}|{s.ExpTestLvOn}|{s.ExpTestLvMin}|{s.ExpTestLvMax}|{find}";
         if (sig == _expListSig) return;
         _expListSig = sig;
         ExpMapList.Children.Clear();
         ExpQueueList.Children.Clear();
         TxtExpTickHead.Text = s.ExpTestList.Count > 0 ? $"ติ๊กแล้ว {s.ExpTestList.Count} แมป · ลองก่อนตามลำดับที่ติ๊ก (#1, #2, …)" : "ไม่ติ๊กเลย = แอปเลือกเองทั้งหมด";
+        if (running != null) TxtExpTickHead.Text += "\nกำลังทดสอบอยู่: ติ๊กเพิ่มแล้วเข้าคิวรอบนี้ให้เลย ต่อจากแมปที่กำลังทดสอบ";
         if (_catalog.Count == 0)
         {
             TxtExpListSub.Text = "ยังไม่มีข้อมูลแมป: แอปอ่านจากเกมเองหลังเข้าเกม (ครั้งเดียว เก็บไว้ใช้ต่อ)";
             return;
         }
-        var open = _catalog.Where(m => m.Blocked == null).ToList();
-        if (lv is { } clv)
+        var open = OpenMaps();
+        if (running != null)
+        {
+            var q = _engine!.ExpTestReplanPending && lv is { } rlv ? ExpTestPlan.Replan(running, at, open, s, rlv, _engine.State.MapStats) : running;
+            int left = Math.Max(0, q.Count - at - 1);
+            TxtExpListSub.Text = $"คิวของรอบที่กำลังทดสอบ {q.Count} แมป · เหลืออีก {left} แมปหลังจากแมปนี้";
+            for (int i = 0; i < q.Count; i++)
+            {
+                bool mine = s.ExpTestList.Contains(q[i].Name);
+                ExpQueueList.Children.Add(ExpQueueRow(i + 1, mine, q[i].Name, MapLine(q[i]), i == q.Count - 1, i < at ? "✔ ผ่านไปแล้ว" : i == at ? "⏳ กำลังทดสอบ" : null));
+            }
+        }
+        else if (lv is { } clv)
         {
             var q = ExpTestPlan.Pick(open, s, clv, _engine?.State.MapStats);
             int mine = q.Count(m => s.ExpTestList.Contains(m.Name));
@@ -269,11 +298,13 @@ public partial class MainWindow
     void ExpMapTick_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox { Tag: string name } cb) return;
-        var l = _settings.ExpTestList;
-        l.Remove(name);
+        // สร้างรายการใหม่แทนการแก้ของเดิม: แอปอาจกำลังอ่านรายการเดิมอยู่อีก thread
+        var l = _settings.ExpTestList.Where(n => n != name).ToList();
         if (cb.IsChecked == true) l.Add(name);
+        _settings.ExpTestList = l;
         _settings.Save(SettingsPath);
         _log?.Write("setting", new { exp_test_list = l.Count, map = name, on = cb.IsChecked == true });
+        ReplanExpTest();
         _expListSig = null;
         RenderExpMapList();
     }
@@ -288,14 +319,14 @@ public partial class MainWindow
     }
 
     /// <summary>แถวในคิวทดสอบ: เลขลำดับในวงกลม (ทองตอนติ๊กไว้) ชื่อแมป รายละเอียด และป้ายว่าใครเลือก</summary>
-    static Border ExpQueueRow(int n, bool mine, string name, string sub, bool last)
+    static Border ExpQueueRow(int n, bool mine, string name, string sub, bool last, string? state = null)
     {
         var num = new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), FontSize = 13, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         num.SetResourceReference(TextBlock.ForegroundProperty, mine ? "AccentFg" : "SecondaryBtnFg");
         var badge = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Child = num, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 12, 0) };
         badge.SetResourceReference(Border.BackgroundProperty, mine ? "Accent" : "SecondaryBtnBg");
         DockPanel.SetDock(badge, Dock.Left);
-        var tag = new TextBlock { Text = mine ? "📌 ติ๊กไว้" : "🤖 แอปเลือก", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 3, 0, 0) };
+        var tag = new TextBlock { Text = state ?? (mine ? "📌 ติ๊กไว้" : "🤖 แอปเลือก"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 3, 0, 0) };
         tag.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         DockPanel.SetDock(tag, Dock.Right);
         var title = new TextBlock { Text = name, FontSize = 14.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -317,8 +348,8 @@ public partial class MainWindow
         var rep = ExpReport;
         var en = _engine;
         bool running = en?.ExpTestRunning == true;
-        var tq = running ? en!.State.TestQueue : null;
-        var sig = rep == null ? "none" : $"{rep.StartedAt:O}|{rep.Results.Count}|{rep.FinishedAt:O}|{rep.AppliedMain}|{rep.Cancelled}|{running}|{en?.State.TestIndex}|{_settings.MaxPotionsPerMinute}";
+        var tq = running ? en!.ExpTestQueue : null;
+        var sig = rep == null ? "none" : $"{rep.StartedAt:O}|{rep.Results.Count}|{rep.FinishedAt:O}|{rep.AppliedMain}|{rep.Cancelled}|{running}|{(tq == null ? "" : string.Join(",", tq.Select(m => m.Name)))}|{en?.State.TestIndex}|{_settings.MaxPotionsPerMinute}";
         if (sig == _expSig) return;
         _expSig = sig;
         ExpRows.Children.Clear();

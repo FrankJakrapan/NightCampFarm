@@ -58,6 +58,9 @@ public sealed record Observation
     public int? OthersOnMap { get; init; }
     /// <summary>หน้าเกมเปิด (โหลด) มากี่วินาทีแล้ว (null = อ่านไม่ได้)</summary>
     public long? PageUpSeconds { get; init; }
+    /// <summary>บอสที่ยังไม่ตายซึ่งเห็นอยู่ใกล้ตัว (BossId) · ประกาศตำแหน่งบอสย่านในแชนแนลนี้</summary>
+    public IReadOnlyList<string>? BossesNear { get; init; }
+    public IReadOnlyList<BossSpotNews>? BossNews { get; init; }
     public bool InParty { get; init; }
     /// <summary>แชนแนลที่อยู่ (CH)</summary>
     public string? Channel { get; init; }
@@ -101,6 +104,9 @@ public sealed class MapRef
 }
 
 /// <summary>แมปหนึ่งในย่านที่บอส "ย่าน" สุ่มไปเกิด · Weight มาก = มีโอกาสมาก</summary>
+/// <summary>เกมประกาศว่าบอสย่านอยู่แมปไหน (แชนแนลที่เราอยู่)</summary>
+public sealed record BossSpotNews(string BossId, string MapId, string MapName);
+
 public sealed record BossSpot(string Id, string Name, int Weight);
 
 /// <summary>

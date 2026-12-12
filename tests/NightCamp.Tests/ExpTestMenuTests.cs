@@ -196,6 +196,96 @@ public sealed class ExpTestMenuTests : IDisposable
     }
 
     [Fact]
+    public void Replan_KeepsDoneAndCurrent_AddsEveryTickedMap_ThenFillsToTheCount()
+    {
+        MapInfo M(string n, int hi) => new("เหนือ", n, hi - 4, hi);
+        MapInfo[] book = [M("A", 50), M("B", 51), M("C", 52), M("D", 53), M("E", 49), M("F", 48)];
+        var queue = new List<MapInfo> { M("A", 50), M("B", 51), M("C", 52) };
+        string[] Names(AppSettings s, int at) => [.. ExpTestPlan.Replan(queue, at, book, s, 50).Select(m => m.Name)];
+
+        Assert.Equal(["A", "B", "F", "E"], Names(new() { ExpTestMaps = 2, ExpTestList = ["F", "E"] }, 1));       // ครบจำนวนแล้ว ที่ติ๊กก็ยังได้ลองทุกแมป
+        Assert.Equal(["A", "F"], Names(new() { ExpTestMaps = 2, ExpTestList = ["F", "A"] }, 0));                 // A กำลังทดสอบอยู่ ไม่ใส่ซ้ำ
+        Assert.Equal(4, Names(new() { ExpTestMaps = 4, ExpTestList = ["F"] }, 0).Length);                        // ที่ขาดแอปเลือกเติม
+        Assert.Equal("F", Names(new() { ExpTestMaps = 4, ExpTestList = ["F"] }, 0)[1]);
+        Assert.Equal(["A", "B"], Names(new() { ExpTestMaps = 1 }, 1));                                           // ลดจำนวน = จบหลังแมปนี้
+    }
+
+    (FakeWorld W, AppSettings S, EventLog Log, Engine E, string State) TestRig(string[] maps, List<string> ticked, int count)
+    {
+        var w = new FakeWorld(_clock);
+        foreach (var m in maps) { w.MapLevels[m] = (60, 70); w.FarmMaps.Add(m); w.ExpRates[m] = 0.1; }
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = count, ExpTestList = ticked, ExpTestMinutes = 2,
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var state = Path.Combine(_dir, "state.json");
+        return (w, s, log, new Engine(w, _clock, s, new StateStore(state), log), state);
+    }
+
+    async Task Ticks(Engine e, AppSettings s, int n)
+    {
+        for (int i = 0; i < n; i++) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+    }
+
+    [Fact]
+    public async Task Engine_MapTickedWhileTesting_IsTestedInTheSameRun()
+    {
+        const string Canyon = "ใจกลางหุบผา", Oasis = "โอเอซิสแห้งขอด";
+        var (_, s, log, e, _) = TestRig([Canyon, Oasis], [Canyon], 1);
+        MapInfo[] cat = [new("แดนใต้สีแดง", Canyon, 60, 70), new("แดนใต้สีแดง", Oasis, 60, 70)];
+        await Ticks(e, s, 10);
+        e.RequestExpTest(cat);
+        await Ticks(e, s, 20);
+        Assert.Equal([Canyon], e.ExpTestQueue!.Select(m => m.Name));
+        s.ExpTestList = [Canyon, Oasis];
+        e.ReplanExpTest(cat);
+        var t0 = _clock.UtcNow;
+        while (e.ExpTestRunning && _clock.UtcNow - t0 < TimeSpan.FromMinutes(30)) await Ticks(e, s, 1);
+        log.Dispose();
+        Assert.Equal([Canyon, Oasis], e.LastExpTest!.Results.Select(r => r.Name));
+        Assert.All(e.LastExpTest!.Results, r => Assert.True(r.ExpPerMin > 0));
+    }
+
+    [Fact]
+    public async Task Engine_CancelThenStopBeforeNextTick_DoesNotResumeTheOldTest()
+    {
+        const string Canyon = "ใจกลางหุบผา";
+        var (w, s, log, e, state) = TestRig([Canyon], [Canyon], 1);
+        await Ticks(e, s, 10);
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        await Ticks(e, s, 5);
+        e.CancelExpTest();
+        Assert.False(e.ExpTestRunning);   // เริ่มรอบใหม่ได้ทันที ไม่ต้องรอรอบตรวจ
+        e.Shutdown("กดหยุด");              // หยุดก่อนแอปได้ทำรอบถัดไป
+        var again = new Engine(w, _clock, s, new StateStore(state), log);
+        Assert.False(again.ExpTestRunning);
+        Assert.Equal(FakeWorld.Main, again.MainTarget.Name);
+        Assert.True(again.LastExpTest!.Cancelled);
+        log.Dispose();
+    }
+
+    [Fact]
+    public async Task Engine_CancelThenStartAgain_UsesTheNewPicks()
+    {
+        const string Canyon = "ใจกลางหุบผา", Oasis = "โอเอซิสแห้งขอด";
+        var (_, s, log, e, _) = TestRig([Canyon, Oasis], [Canyon], 1);
+        MapInfo[] cat = [new("แดนใต้สีแดง", Canyon, 60, 70), new("แดนใต้สีแดง", Oasis, 60, 70)];
+        await Ticks(e, s, 10);
+        e.RequestExpTest(cat);
+        await Ticks(e, s, 5);
+        e.CancelExpTest();
+        s.ExpTestList = [Oasis];
+        e.RequestExpTest(cat);
+        var t0 = _clock.UtcNow;
+        while (e.ExpTestRunning && _clock.UtcNow - t0 < TimeSpan.FromMinutes(30)) await Ticks(e, s, 1);
+        log.Dispose();
+        Assert.Equal([Oasis], e.LastExpTest!.Results.Select(r => r.Name));
+        Assert.False(e.LastExpTest!.Cancelled);
+    }
+
+    [Fact]
     public async Task Engine_Cancel_GoesBackToOwnMainMap()
     {
         const string Canyon = "ใจกลางหุบผา";

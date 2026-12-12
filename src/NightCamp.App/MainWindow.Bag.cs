@@ -315,6 +315,7 @@ public partial class MainWindow
         _sellNote = null;
         _errandSale = true;
         bool stopped = false;
+        string? trouble = null;
         var said = await ErrandAsync("กำลังพาตัวละครไปขายให้ลุงโกโก้", async (game, ct) =>
         {
             using var log = new EventLog(LogDir, _clock, _settings.Log, "sell");
@@ -331,7 +332,7 @@ public partial class MainWindow
                     if (r.PickSale is { } sale) { Engine.NoteSale(log, _sellList, sale); sold = true; }
                     log.Write("result", new { step = "sell-picks", result = r.Ok ? "ok" : "fail", detail = r.Detail });
                     last = r.Ok ? r.Detail : "ขายไม่สำเร็จ: " + Why(r);
-                    if (!r.Ok || r.PickSale == null || picks.Any(p => _sellList.IsOrdered(p.U))) break;
+                    if (!r.Ok || r.PickSale == null || picks.Any(p => _sellList.IsOrdered(p.U))) { trouble = last; break; }
                 }
             }
             catch (OperationCanceledException) { stopped = true; log.Write("action_cancelled", new { step = "sell-picks" }); throw; }
@@ -345,6 +346,7 @@ public partial class MainWindow
             return last;
         });
         EndSale();
+        if (trouble != null && !stopped && !_closing && _settings.AlertsOn) Notify("ขายของไม่ครบ", trouble);
         // หยุดกลางคัน: บางชิ้นอาจขายไปแล้ว อ่านกระเป๋าใหม่ให้ลิสต์ตรงกับของที่เหลือจริง
         if (stopped && !_closing) await ReadBagAsync();
         _sellNote = said;

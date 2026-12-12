@@ -64,6 +64,9 @@ public sealed class RunState
     public DateTimeOffset? BackupStartedUtc { get; set; }
     public DateTimeOffset? BackupDeadlineUtc { get; set; }
     public DateTimeOffset? MainReturnOrderedUtc { get; set; }
+    /// <summary>กำลังหลบบอสไปฟาร์มแมปอื่นชั่วคราว (null = ฟาร์มตามรอบปกติ) · เวลาที่ตายในแมปที่หลบไป</summary>
+    public BossDetour? Avoid { get; set; }
+    public List<DateTimeOffset> AvoidDeaths { get; set; } = [];
 
     public PendingStep? Pending { get; set; }
     public Dictionary<string, int> Attempts { get; set; } = [];
