@@ -164,6 +164,9 @@ public sealed class FakeWorld : IGame
     /// <summary>เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว (event bossRace "down")</summary>
     public bool BossDownHere { get; set; }
     public string? BossOnMap { get; set; }
+    /// <summary>หนีบอส: บอสที่เห็นใกล้ตัว · ประกาศว่าบอสย่านอยู่แมปไหน</summary>
+    public List<string> BossesNear { get; set; } = [];
+    public List<BossSpotNews> BossNews { get; set; } = [];
     /// <summary>เลือดบอสที่เห็นตอนตี (%)</summary>
     public int? BossHp { get; set; }
     public SeasonInfo? Season { get; set; }
@@ -244,6 +247,8 @@ public sealed class FakeWorld : IGame
                 OthersOnMap = OthersOnMap,
                 PageUpSeconds = PageLoadedAt is { } pl ? (long)(_clock.UtcNow - pl).TotalSeconds : null,
                 InParty = InParty,
+                BossesNear = BossesNear,
+                BossNews = BossNews,
                 Channel = Channel.ToString(),
                 Boosts = BoostHave?.ToDictionary(kv => kv.Key, kv => new BoostInfo(kv.Value,
                     BoostUntil.TryGetValue(kv.Key, out var u) && u > _clock.UtcNow ? (int)Math.Ceiling((u - _clock.UtcNow).TotalSeconds) : 0)),

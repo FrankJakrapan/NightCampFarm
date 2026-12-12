@@ -75,17 +75,31 @@ public static class ExpTestPlan
     /// แอปเลือก: แมปที่เข้าได้และเลเวลมอนตัวสูงสุดอยู่ในช่วง เรียงจาก EXP ที่นี่ % ของเกม แล้วผลฟาร์มจริงที่เคยวัด
     /// แล้วเลเวลมอนใกล้ตัว · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป (ได้ลองหลายระดับความยาก)
     /// </summary>
-    public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null)
+    public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null) =>
+        Pick(book, s, charLv, stats, []);
+
+    /// <summary>
+    /// แก้รายการแมประหว่างทดสอบ: แมปที่ทดสอบแล้วกับแมปที่กำลังทดสอบ (ถึงลำดับ index) คงเดิม ที่เหลือเลือกใหม่ตามตั้งค่าตอนนี้
+    /// แมปที่ติ๊กไว้มาต่อจากแมปที่กำลังทดสอบและได้ทดสอบทุกแมป แม้รวมแล้วเกินจำนวนที่ตั้ง · แอปเลือกเพิ่มเฉพาะที่ยังไม่ครบจำนวน
+    /// </summary>
+    public static List<MapInfo> Replan(IReadOnlyList<MapInfo> queue, int index, IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null)
     {
+        var kept = queue.Take(index + 1).ToList();
+        return [.. kept, .. Pick(book, s, charLv, stats, kept)];
+    }
+
+    static List<MapInfo> Pick(IReadOnlyList<MapInfo> all, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats, List<MapInfo> kept)
+    {
+        var book = all.Where(m => !kept.Any(k => k.Name == m.Name)).ToList();
         bool Open(MapInfo m) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name);
         var listed = s.ExpTestList.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(Open).DistinctBy(m => m.Name).ToList();
-        int want = Math.Clamp(s.ExpTestMaps, 1, 30);
+        int want = Math.Max(0, Math.Clamp(s.ExpTestMaps, 1, 30) - kept.Count);
         if (listed.Count >= want) return listed;
         var (lo, hi) = LvWindow(s, charLv);
         double Measured(MapInfo m) => stats != null && stats.TryGetValue(m.Name, out var st) && st.Minutes >= 3 ? st.ExpPerHour : -1;
         var auto = book.Where(m => Open(m) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
-            .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2))
+            .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2 - kept.Count(k => (k.LvMin, k.LvMax) == g.Key)))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
             .Take(want - listed.Count);
         return [.. listed, .. auto];

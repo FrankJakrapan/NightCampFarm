@@ -806,17 +806,6 @@
                                         <TabControl x:Name="SubMap" Style="{StaticResource SubTabs}" SelectionChanged="Sub_Changed">
                                             <TabItem x:Name="SubMapMain" Header="แมปหลัก" Style="{StaticResource SubTab}">
                                                 <StackPanel Margin="0,16,0,0">
-                                                    <Border Style="{StaticResource SetCard}">
-                                                        <StackPanel>
-                                                            <DockPanel>
-                                                                <Button x:Name="BtnRecRead" DockPanel.Dock="Right" Content="อ่านจากเกมใหม่" Click="RecRead_Click" Style="{StaticResource Btn2}" Padding="12,4" Margin="8,0,0,0" VerticalAlignment="Top"/>
-                                                                <TextBlock Text="⭐  แมปที่เหมาะกับเรา" Style="{StaticResource CardTitle}"/>
-                                                            </DockPanel>
-                                                            <TextBlock x:Name="TxtRecNote" Style="{StaticResource Label}"/>
-                                                            <StackPanel x:Name="PnlRecMaps" Margin="0,8,0,0"/>
-                                                            <Button x:Name="BtnRecMore" Content="ดูเพิ่ม" Click="RecMore_Click" Style="{StaticResource LinkBtn}" Margin="0,8,0,0" HorizontalAlignment="Left"/>
-                                                        </StackPanel>
-                                                    </Border>
                                                     <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
@@ -830,13 +819,24 @@
                                                                 <TextBlock Text="เลือกโซนก่อน แล้วเลือกแมป · ตัวเลขคือเลเวลมอน · ⛔ = ตอนนี้เข้าไม่ได้" Style="{StaticResource Label}" Margin="0"/>
                                                             </StackPanel>
                                                         </Border>
-                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
                                                                 <TextBlock Text="🔎  หาแมปจากชื่อมอนหรือไอเทม" Style="{StaticResource CardTitle}"/>
                                                                 <TextBox x:Name="TbMapSearch" TextChanged="MapSearch_Changed" AutomationProperties.Name="ค้นหามอน ไอเทม หรือชื่อแมป"/>
                                                                 <TextBlock x:Name="TxtMapSearchNote" Style="{StaticResource Label}" Margin="0,8,0,0"
                                                                            Text="พิมพ์ชื่อมอน ของที่ดรอป หรือชื่อแมป แล้วกดตั้งเป็นแมปหลัก/สำรองได้เลย"/>
                                                                 <StackPanel x:Name="PnlMapSearch" Margin="0,4,0,0"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <DockPanel>
+                                                                    <Button x:Name="BtnRecRead" DockPanel.Dock="Right" Content="อ่านจากเกมใหม่" Click="RecRead_Click" Style="{StaticResource Btn2}" Padding="12,4" Margin="8,0,0,0" VerticalAlignment="Top"/>
+                                                                    <TextBlock Text="⭐  แมปที่เหมาะกับเรา" Style="{StaticResource CardTitle}"/>
+                                                                </DockPanel>
+                                                                <TextBlock x:Name="TxtRecNote" Style="{StaticResource Label}"/>
+                                                                <StackPanel x:Name="PnlRecMaps" Margin="0,8,0,0"/>
+                                                                <Button x:Name="BtnRecMore" Content="ดูเพิ่ม" Click="RecMore_Click" Style="{StaticResource LinkBtn}" Margin="0,8,0,0" HorizontalAlignment="Left"/>
                                                             </StackPanel>
                                                         </Border>
                                                     </local:ResponsiveColumns>
@@ -874,6 +874,27 @@
                                                                     <Button Content="＋ เพิ่ม" Click="AddBackup_Click" Style="{StaticResource Btn2}" Padding="14,5"/>
                                                                     <Button Content="ลบที่เลือก" Click="RemoveBackup_Click" Style="{StaticResource Btn2}" Padding="14,5"/>
                                                                 </WrapPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
+                                                                <TextBlock Text="👹  หนีบอส" Style="{StaticResource CardTitle}"/>
+                                                                <CheckBox x:Name="CbAvoidBoss" Style="{StaticResource Switch}" Click="AvoidBoss_Changed" AutomationProperties.Name="หนีบอสไปแมปสำรอง" Margin="0,0,0,10">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="แมปที่ฟาร์มมีบอสเกิด → ไปแมปสำรองก่อน" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ออกก่อนบอสเกิด 1 นาที แล้วกลับเมื่อหมดรอบ (30 นาที) หรือบอสถูกล้ม" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                                <StackPanel Visibility="{Binding IsChecked, ElementName=CbAvoidBoss, Converter={StaticResource BoolVis}}">
+                                                                    <TextBlock Text="ไม่ต้องหนีบอสที่ต่ำกว่าเราเกิน" Style="{StaticResource FLabel}"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbAvoidBossLv|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ไม่ต้องหนีบอสที่ต่ำกว่าเราเกิน"/>
+                                                                        <TextBox x:Name="TbAvoidBossLv" Style="{StaticResource StepBox}" TextChanged="AvoidBoss_Changed" AutomationProperties.Name="ไม่ต้องหนีบอสที่ต่ำกว่าเราเกิน"/>
+                                                                        <Button Content="+" Tag="TbAvoidBossLv|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ไม่ต้องหนีบอสที่ต่ำกว่าเราเกิน"/>
+                                                                        <TextBlock Text="เวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                    <TextBlock x:Name="TxtAvoidBoss" Style="{StaticResource Label}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                                                                </StackPanel>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
@@ -1650,6 +1671,29 @@
                                                                 <Button x:Name="BtnNewNight" Content="🔄 เริ่มคืนใหม่" Click="NewNight_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
                                                             </StackPanel>
                                                         </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
+                                                                <TextBlock Text="📺  หน้าต่างเล็กลอย" Style="{StaticResource CardTitle}"/>
+                                                                <CheckBox x:Name="CbMini" Style="{StaticResource Switch}" Click="MiniSetting_Click" AutomationProperties.Name="หน้าต่างเล็กลอยตอนแอปถูกบัง" Margin="0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="แสดงตอนแอปอื่นบังหรือย่อแอปอยู่" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="บอกแมป EXP HP เงิน และยา ลอยอยู่บนแอปอื่น ลากย้ายได้" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <TextBlock Text="🔔  แจ้งเตือนใน Windows" Style="{StaticResource CardTitle}"/>
+                                                                <CheckBox x:Name="CbAlerts" Style="{StaticResource Switch}" Click="MiniSetting_Click" AutomationProperties.Name="แจ้งเตือนใน Windows เมื่อมีปัญหา" Margin="0,0,0,10">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="แจ้งเตือนเมื่อฟาร์มมีปัญหา" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="เช่น หลุดล็อกอิน ตายซ้ำ ค้าง หน้าต่างเกมถูกย่อ ขายของไม่ครบ" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                                <Button Content="🔔 ลองแจ้งเตือน" Click="TryAlert_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
+                                                            </StackPanel>
+                                                        </Border>
                                                 <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
                                                     <StackPanel>
                                                         <TextBlock Text="🎲  หน่วงเวลาการกด (สุ่ม)" Style="{StaticResource CardTitle}"/>
@@ -2157,7 +2201,7 @@
                                                     <StackPanel Orientation="Horizontal">
                                                         <Button Content="−" Tag="TbExpMin|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ทดสอบแมปละ"/>
                                                         <TextBox x:Name="TbExpMin" Style="{StaticResource StepBox}" LostFocus="ExpSetting_Changed" KeyDown="ExpSetting_Key" AutomationProperties.Name="ทดสอบแมปละ"
-                                                                 ToolTip="จับเวลาหลังถึงแมปและ AUTO ตีไปแล้ว 20 วิ · นานขึ้น = ผลแม่นขึ้น (1–30 นาที)"/>
+                                                                 ToolTip="จับเวลาหลังถึงแมปและ AUTO ตีไปแล้ว 20 วิ · นานขึ้น = ผลแม่นขึ้น (5–30 นาที)"/>
                                                         <Button Content="+" Tag="TbExpMin|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ทดสอบแมปละ"/>
                                                         <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                     </StackPanel>

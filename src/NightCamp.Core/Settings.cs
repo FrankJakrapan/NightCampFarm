@@ -28,6 +28,10 @@ public sealed class AppSettings
     public bool BackupEnabled { get; set; } = true;
     public List<MapRef> BackupMaps { get; set; } = [];
     public int BackupMinutes { get; set; } = 40;
+    /// <summary>หนีบอส: แมปที่จะฟาร์มมีบอสเกิด → ไปแมปสำรองที่ไม่มีบอสก่อน แล้วกลับเมื่อหมดรอบ (ต้องเปิดแมปสำรอง)</summary>
+    public bool AvoidBoss { get; set; }
+    /// <summary>บอสที่เลเวลต่ำกว่าตัวเราเกินเท่านี้ ไม่ต้องหนี</summary>
+    public int AvoidBossLvBelow { get; set; } = 10;
 
     /// <summary>ล่าบอส: บอสที่เลือกเกิดเมื่อไหร่ไปตี (ไล่ตามลำดับ) ไม่มีตัวไหนเกิดก็ฟาร์มแมปหลัก</summary>
     public bool BossHuntOn { get; set; }
@@ -204,7 +208,9 @@ public sealed class AppSettings
     public int MapRestMinutes { get; set; } = 35;
     /// <summary>ปุ่มทดสอบ EXP: ลองฟาร์มกี่แมป แมปละกี่นาที</summary>
     public int ExpTestMaps { get; set; } = 10;
-    public double ExpTestMinutes { get; set; } = 3;
+    public double ExpTestMinutes { get; set; } = MinExpTestMinutes;
+    /// <summary>สั้นกว่านี้ผลแกว่งจนแยกแมปที่ใกล้กันไม่ออก</summary>
+    public const double MinExpTestMinutes = 5;
     /// <summary>เมนูทดสอบแมป EXP: แมปที่ติ๊กไว้ (ทดสอบก่อนตามลำดับที่ติ๊ก) แล้วแอปเลือกที่เหลือจนครบ ExpTestMaps · ว่าง = แอปเลือกเองทั้งหมด</summary>
     public List<string> ExpTestList { get; set; } = [];
     /// <summary>แมปที่แอปเลือกเอง: true = เลเวลมอนตัวสูงสุดของแมปต้องอยู่ในช่วง ExpTestLvMin–ExpTestLvMax · false = ตามเลเวลตัวละคร</summary>
@@ -286,6 +292,13 @@ public sealed class AppSettings
     public bool BrowserRestartOn { get; set; } = true;
     public int BrowserRestartHours { get; set; } = 5;
 
+    /// <summary>หน้าต่างเล็กลอยตอนแอปถูกบังหรือย่ออยู่ · ตำแหน่งที่ลากไว้ล่าสุด (null = มุมขวาบน)</summary>
+    public bool MiniWindowOn { get; set; } = true;
+    public double? MiniLeft { get; set; }
+    public double? MiniTop { get; set; }
+    /// <summary>เด้งแจ้งเตือนของ Windows เมื่อฟาร์มมีปัญหา</summary>
+    public bool AlertsOn { get; set; } = true;
+
     public int CdpPort { get; set; } = 9333;
     /// <summary>โฟลเดอร์โปรไฟล์ Edge ที่ล็อกอินเกมไว้ (ว่าง = โปรไฟล์ของแอป)</summary>
     public string? EdgeProfileDir { get; set; }
@@ -304,7 +317,9 @@ public sealed class AppSettings
     public static AppSettings Load(string path)
     {
         if (!File.Exists(path)) return new AppSettings();
-        return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
+        var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
+        s.ExpTestMinutes = Math.Max(s.ExpTestMinutes, MinExpTestMinutes); // ตั้งไว้ก่อนมีขั้นต่ำ
+        return s;
     }
 
     public void Save(string path) => AtomicFile.WriteAllText(path, JsonSerializer.Serialize(this, Json));

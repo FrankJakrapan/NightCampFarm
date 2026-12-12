@@ -99,6 +99,7 @@ public partial class MainWindow : Window
         ShowSummary();
         LoadBossesFromState();
         SetupBag();
+        SetupMini();
         var args = Environment.GetCommandLineArgs();
         if (args.Contains("--new-night")) new StateStore(StatePath).NewNight(DateTimeOffset.UtcNow);
         if (args.Contains("--start")) Loaded += (_, _) => Start_Click(this, new RoutedEventArgs());
@@ -138,12 +139,15 @@ public partial class MainWindow : Window
             _runner.Faulted += ex => Dispatcher.BeginInvoke(() =>
             {
                 SetProblem("ข้อผิดพลาด: " + ex.Message);
+                _fault = ex.Message;
                 _log?.Problem("exception", ex.GetType().Name + ": " + ex.Message);
             });
+            _lastSeen = null; _fault = null; _lastTickAt = DateTimeOffset.UtcNow;
             _runner.Start();
             KeepAwake(true); // no sleep / screen-off while farming
             SetPill(_runner.Paused ? "เฝ้าดูอย่างเดียว" : "กำลังฟาร์ม", _runner.Paused ? PillWarn : PillRun);
             ShowSellBar();
+            ReplanExpTest(); // รอบทดสอบที่ค้างจากครั้งก่อน: เอาแมปที่ติ๊กตอนแอปหยุดเข้าคิวด้วย
             if (_expTestOnStart) { _expTestOnStart = false; ExpTest_Click(this, new RoutedEventArgs()); }
         }
         catch (Exception ex)
@@ -337,6 +341,7 @@ public partial class MainWindow : Window
     {
         TxtSeen.Text = r.Seen;
         TxtPlan.Text = r.Plan;
+        _lastSeen = r.Observation; _lastPlanText = r.Plan; _lastTickAt = DateTimeOffset.UtcNow; _fault = null;
         ShowLive(r.Observation);
         RefreshExpTest(r.Observation);
         if (_engine is { } en)
@@ -348,6 +353,8 @@ public partial class MainWindow : Window
                 ? $"แมปหลัก: {main.Name}" + (s.AutoMain != null ? $"  (แอปเลือกเอง · EXP {s.AutoMainExp?.ToString() ?? "?"}%)" : "")
                 : $"แมปสำรอง: {en.CurrentTarget.Name}" +
                   (s.BackupDeadlineUtc is { } d ? $" · กลับหลัก {TimeZoneInfo.ConvertTime(d, tz):HH:mm}" : " · เริ่มนับเมื่อยืนยันฟาร์ม");
+            if (s.Avoid is { } av) TxtGoal.Text = $"หลบบอส {av.Boss} Lv {av.Lv}: ฟาร์มที่ {av.To.Name} แทน {av.From} · ถึงราว {TimeZoneInfo.ConvertTime(av.UntilUtc, tz):HH:mm}\n" + TxtGoal.Text;
+            if (en.AvoidNote is { } an) TxtGoal.Text += "\n⚠ " + an;
             if (s.GoalReason != null) TxtGoal.Text += $"\n({s.GoalReason})";
             if (s.LastMapCheckUtc is { } mc) TxtGoal.Text += $"\nเช็ก EXP% ล่าสุด {TimeZoneInfo.ConvertTime(mc, tz):HH:mm}";
             SetProblem(s.StuckStep != null ? $"ติดที่ขั้น {s.StuckStep}: {s.StuckReason}" : null);
@@ -385,6 +392,7 @@ public partial class MainWindow : Window
             if (s.BossListUtc != _bossShownAt || en.BossReadError != _bossErrShown || DateTimeOffset.UtcNow - _bossRenderedAt > TimeSpan.FromSeconds(30))
             {
                 if (s.BossList is { } bl) _bosses = bl;
+                ShowAvoidBoss();
                 if (s.BossWiki is { Count: > 0 } bw) { _bossWiki = bw; _wikiAt = s.WikiAt; }
                 _bossShownAt = s.BossListUtc;
                 _bossErrShown = en.BossReadError;
@@ -489,6 +497,8 @@ public partial class MainWindow : Window
         TbPort.Text = s.CdpPort.ToString();
         CbBackup.IsChecked = s.BackupEnabled;
         TbBackupMin.Text = s.BackupMinutes.ToString();
+        CbAvoidBoss.IsChecked = s.AvoidBoss;
+        TbAvoidBossLv.Text = s.AvoidBossLvBelow.ToString();
         CbChannelHop.IsChecked = s.ChannelHop;
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
         TbHopWait.Text = s.HopWaitAtCampSeconds.ToString();
@@ -791,6 +801,8 @@ public partial class MainWindow : Window
             s.BackupEnabled = CbBackup.IsChecked == true;
             s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon ? m.Info.Id : null }).ToList();
             s.BackupMinutes = I(TbBackupMin.Text, 5, 240);
+            s.AvoidBoss = CbAvoidBoss.IsChecked == true;
+            s.AvoidBossLvBelow = I(TbAvoidBossLv.Text, 0, 99);
             s.ChannelHop = CbChannelHop.IsChecked == true;
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
@@ -970,6 +982,32 @@ public partial class MainWindow : Window
         ShowMapInfo((CbMainMap.SelectedItem as MapItem)?.Info, TxtMainMapInfo, TxtMainMapWarn);
         ShowRecommended();
     }
+    void AvoidBoss_Changed(object sender, RoutedEventArgs e) => ShowAvoidBoss();
+
+    /// <summary>การ์ดหนีบอส: แมปหลักและแมปสำรองที่เลือกไว้มีบอสอะไร เกิดเมื่อไหร่ ต้องหนีไหม</summary>
+    void ShowAvoidBoss()
+    {
+        if (TxtAvoidBoss == null || _bosses == null) return;
+        if (_bosses.Count == 0) { TxtAvoidBoss.Text = "ยังไม่มีตารางบอส · แอปอ่านให้ตอนฟาร์ม"; return; }
+        var now = DateTimeOffset.UtcNow;
+        var tz = Tz();
+        string Hm(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, tz).ToString("HH:mm");
+        int min = CharLevel is { } lv && int.TryParse(TbAvoidBossLv.Text, out var below) ? lv - below : 0;
+        string Line(string head, MapInfo m)
+        {
+            var at = new MapRef { Region = m.Region, Name = m.Name, Id = m.Dungeon ? m.Id : null };
+            var parts = _bosses.Where(b => BossWatch.Fixed(b, at)).Select(b => $"{b.Name} Lv {b.Lv} "
+                    + (b.Lv < min ? "(อ่อนกว่า ไม่หนี)" : BossWatch.FixedUntil(b, now, TimeSpan.Zero) is { } u ? $"เกิดอยู่ถึง {Hm(u)}" : b.Next is { } n && n > now ? $"เกิด {Hm(n)}" : "รออ่านเวลาเกิด"))
+                .Concat(_bosses.Where(b => BossWatch.MayRoam(b, at)).Select(b => $"{b.Name} Lv {b.Lv} " + (b.Lv < min ? "(อ่อนกว่า ไม่หนี)" : "เดินสุ่มแมปในย่าน หนีเมื่อมาแมปนี้"))).ToList();
+            return $"{head} {m.Name}: " + (parts.Count == 0 ? "ไม่มีบอส" : string.Join(" · ", parts));
+        }
+        var lines = new List<string>();
+        if (CbMainMap.SelectedItem is MapItem main) lines.Add(Line("แมปหลัก", main.Info));
+        lines.AddRange(LstBackups.Items.OfType<MapItem>().Select(x => Line("สำรอง", x.Info)));
+        if (LstBackups.Items.Count == 0) lines.Add("⚠ ยังไม่มีแมปสำรองให้หนีไป เพิ่มอย่างน้อย 1 แมป");
+        TxtAvoidBoss.Text = string.Join("\n", lines);
+    }
+
     void BackupMap_Changed(object sender, SelectionChangedEventArgs e)
     {
         var m = (CbBackupMap.SelectedItem as MapItem)?.Info;
@@ -1077,6 +1115,7 @@ public partial class MainWindow : Window
     void ShowRecommended()
     {
         if (PnlRecMaps == null) return;
+        ShowAvoidBoss();
         PnlRecMaps.Children.Clear();
         var all = _catalog.Where(m => m.Rank != null).OrderBy(m => m.Rank).ToList();
         BtnRecMore.Visibility = all.Count > RecShort ? Visibility.Visible : Visibility.Collapsed;
@@ -1087,6 +1126,24 @@ public partial class MainWindow : Window
         var main = (CbMainMap.SelectedItem as MapItem)?.Info;
         foreach (var m in _recAll ? all : all.Take(RecShort))
             PnlRecMaps.Children.Add(RecRow(m, main != null && main.Region == m.Region && main.Name == m.Name, LstBackups.Items.OfType<MapItem>().FirstOrDefault(x => x.Info.Name == m.Name)));
+    }
+
+    /// <summary>แถวแมปกับปุ่ม: กว้างพอปุ่มอยู่ขวา · คอลัมน์แคบปุ่มลงไปอยู่ใต้ข้อความ ชื่อแมปจะได้ไม่ถูกบีบ</summary>
+    static DockPanel ActionRow(FrameworkElement text, Button main, Button back)
+    {
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { main, back } };
+        var row = new DockPanel { Children = { buttons, text } };
+        void Fit(double width)
+        {
+            bool narrow = width < 560;
+            DockPanel.SetDock(buttons, narrow ? Dock.Bottom : Dock.Right);
+            buttons.Margin = narrow ? new Thickness(0, 7, 0, 0) : default;
+            main.Margin = new Thickness(narrow ? 0 : 10, 0, 0, 0);
+            back.Margin = new Thickness(6, 0, 0, 0);
+        }
+        Fit(0);
+        row.SizeChanged += (_, e) => { if (e.WidthChanged) Fit(e.NewSize.Width); };
+        return row;
     }
 
     FrameworkElement RecRow(MapInfo m, bool isMain, MapItem? backup)
@@ -1129,9 +1186,7 @@ public partial class MainWindow : Window
             ? Act("＋ แมปสำรอง", "ไปฟาร์มแมปนี้เมื่อตายซ้ำที่แมปหลัก", () => AddAsBackupMap(m))
             : Act("✔ แมปสำรอง", "กดเพื่อเอาออกจากแมปสำรอง", () => { LstBackups.Items.Remove(backup); SetDirty(true); ShowRecommended(); });
         if (isMain && backup == null) backBtn.IsEnabled = false; // แมปหลักอยู่แล้ว เป็นสำรองของตัวเองไม่ได้ประโยชน์
-        var row = new DockPanel();
-        foreach (var b in new[] { backBtn, mainBtn }) { DockPanel.SetDock(b, Dock.Right); row.Children.Add(b); }
-        row.Children.Add(text);
+        var row = ActionRow(text, mainBtn, backBtn);
         var border = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 7, 0, 7), Child = row };
         border.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
         return border;
@@ -1264,12 +1319,8 @@ public partial class MainWindow : Window
         main.Click += (_, _) => UseAsMainMap(m);
         back.Click += (_, _) => AddAsBackupMap(m);
         main.IsEnabled = back.IsEnabled = m.Blocked == null;
-        var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        DockPanel.SetDock(back, Dock.Right);
-        DockPanel.SetDock(main, Dock.Right);
-        row.Children.Add(back);
-        row.Children.Add(main);
-        row.Children.Add(text);
+        var row = ActionRow(text, main, back);
+        row.Margin = new Thickness(0, 8, 0, 0);
         var border = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = row };
         border.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
         return border;
@@ -1459,7 +1510,7 @@ public partial class MainWindow : Window
         };
         RoutedEventHandler toggled = (_, e) =>
         {
-            if (e.OriginalSource is CheckBox c && c != ChkObserve) MarkDirty();
+            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts) MarkDirty();
             if (e.OriginalSource is RadioButton { GroupName: var g } && g.StartsWith("Chip")) { MarkDirty(); UpdateNavSummaries(); }
             UpdateAutoEnabled();
         };
@@ -1481,7 +1532,7 @@ public partial class MainWindow : Window
         static string Name(ComboBox cb) => (cb.SelectedItem as ComboBoxItem)?.Content as string ?? "";
         var backups = LstBackups.Items.Count;
         NavMap.Text = (CbMainMap.SelectedItem is MapItem m ? m.Info.Name : "ยังไม่ได้เลือกแมป")
-                      + (CbBackup.IsChecked == true ? $" · สำรอง {backups} แมป" : " · ไม่ใช้สำรอง")
+                      + (CbBackup.IsChecked == true ? $" · สำรอง {backups} แมป" + (CbAvoidBoss.IsChecked == true ? " · หนีบอส" : "") : " · ไม่ใช้สำรอง")
                       + (CbChannelHop.IsChecked == true ? " · ย้าย CH หนีคน" : "");
         TxtStartMap.Text = NavMap.Text.Split(" · ")[0];
         TxtStartElement.Text = Name(CbElement);
@@ -1520,7 +1571,7 @@ public partial class MainWindow : Window
             !int.TryParse(t.Trim(), out var v) ? "ใส่เป็นตัวเลขจำนวนเต็ม"
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
-        R(TbBackupMin, 5, 240); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
+        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999);
         R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
@@ -1795,6 +1846,7 @@ public partial class MainWindow : Window
             _bossWiki = st?.BossWiki; _wikiAt = st?.WikiAt;
         }
         catch (Exception) { _bosses = []; }
+        ShowAvoidBoss();
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
         RenderBosses();
