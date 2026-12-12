@@ -70,9 +70,33 @@ public sealed record BagItem
     public string MarketKey => "item:" + Id;
 }
 
-/// <summary>วัตถุดิบและของใช้ (ดูอย่างเดียว: การขายวัตถุดิบตั้งที่ กลับแคมป์และขายของ)</summary>
+/// <summary>วัตถุดิบและของใช้ หนึ่งชนิดในกระเป๋าหรือคลัง</summary>
 public sealed record BagMaterial(string Id, string Name, string? Kind, long Count, bool InStore, long Price)
 {
+    /// <summary>หมวดตามแท็บในกระเป๋าของเกม (ชื่อไทยดูที่ Groups)</summary>
+    public string Group { get; init; } = "mat";
+    /// <summary>ลุงโกโก้รับซื้อและเกมไม่ได้ล็อกไว้</summary>
+    public bool CanSell { get; init; }
+    public bool Locked { get; init; }
+    /// <summary>ขายหมดกองนี้วันนี้ได้เท่าไร (ขายชนิดเดิมมาก ๆ ในวันเดียวราคาตก)</summary>
+    public long Quote { get; init; }
+
+    /// <summary>เลขประจำแถวในลิสต์ขาย: ติดลบเสมอ ไม่ชนกับเลขชิ้นของอุปกรณ์ · ชนิดเดียวกันในกระเป๋ากับในคลังคนละเลข</summary>
+    [JsonIgnore]
+    public long U
+    {
+        get
+        {
+            ulong h = 14695981039346656037;
+            foreach (var c in (InStore ? "store:" : "bag:") + Id) h = (h ^ c) * 1099511628211;
+            return -(long)(h >> 2) - 1;
+        }
+    }
+
+    /// <summary>หมวดทั้งหมด เรียงแบบเดียวกับแท็บในกระเป๋าของเกม</summary>
+    public static readonly IReadOnlyList<(string Key, string Name)> Groups =
+        [("mat", "วัสดุ"), ("card", "การ์ด"), ("food", "วัตถุดิบอาหาร"), ("ore", "แร่"), ("junk", "ขยะ"), ("worth", "ของมีค่า"), ("use", "ของใช้"), ("fashion", "แฟชั่น")];
+
     public string MarketKey => "mat:" + Id;
 }
 
@@ -87,6 +111,8 @@ public sealed record BagSnapshot
     /// <summary>ภาษีที่หักตอนขายในตลาด (%)</summary>
     public double MarketTax { get; init; }
     public List<BagItem> Items { get; init; } = [];
+    /// <summary>อุปกรณ์ที่ไม่ได้สวมอยู่ (เกมนับชิ้นที่สวมรวมไว้ในกระเป๋าด้วย)</summary>
+    [JsonIgnore] public IEnumerable<BagItem> Unworn => Items.Where(i => !i.Worn);
     public List<BagMaterial> Materials { get; init; } = [];
 }
 
@@ -178,8 +204,15 @@ public sealed record BagFilter
     static bool Has(string? s, string w) => s != null && s.Contains(w, StringComparison.CurrentCultureIgnoreCase);
 }
 
-/// <summary>ชิ้นที่ผู้ใช้เลือกไว้ขาย · Id กับ Character ไว้ตรวจซ้ำตอนขายว่าเป็นชิ้นเดิมจริง</summary>
-public sealed record SellPick(long U, string Id, string Name, string Character, long Price);
+/// <summary>
+/// ของที่ผู้ใช้เลือกไว้ขาย · Id กับ Character ไว้ตรวจซ้ำตอนขายว่าเป็นของเดิมจริง
+/// วัตถุดิบ (Material) ขายไม่เกิน Count ที่ผู้ใช้เห็นตอนสั่ง ที่ฟาร์มได้เพิ่มทีหลังไม่ขาย · Price = ราคารวมทั้งกอง
+/// </summary>
+public sealed record SellPick(long U, string Id, string Name, string Character, long Price, long Count = 1, bool Material = false, bool InStore = false)
+{
+    [JsonIgnore] public string MarketKey => (Material ? "mat:" : "item:") + Id;
+    [JsonIgnore] public string Label => Material ? $"{Name} ×{Count:N0}" : Name;
+}
 
 /// <summary>ผลการขายของในลิสต์: ขายได้ชิ้นไหน ชิ้นไหนไม่ได้เพราะอะไร · Gone = ไม่อยู่ในกระเป๋าหรือคลังแล้ว</summary>
 public sealed record PickSale(IReadOnlyList<long> Sold, IReadOnlyList<long> Gone, IReadOnlyDictionary<long, string> Failed, long Gold);
@@ -231,8 +264,16 @@ public sealed class SellList
     public int Sync(BagSnapshot bag)
     {
         var ok = bag.Items.Where(i => i.Blocked == null).ToDictionary(i => i.U, i => i.Id);
+        foreach (var m in bag.Materials.Where(m => m.CanSell && m.Count > 0)) ok[m.U] = m.Id;
         var drop = Picks.Where(p => p.Character == bag.Character && ok.GetValueOrDefault(p.U) != p.Id).Select(p => p.U).ToList();
         if (drop.Count > 0) Remove(drop);
+        // จำนวนวัตถุดิบเปลี่ยนได้: ยังไม่สั่งขาย = ตามของจริง · สั่งแล้ว = ลดได้ แต่ไม่เพิ่มเกินที่ผู้ใช้ยืนยันไว้
+        var now = bag.Materials.ToDictionary(m => m.U);
+        var ordered = When != SellWhen.NotYet;
+        var fresh = Picks.Where(p => p.Material && p.Character == bag.Character && now.ContainsKey(p.U))
+            .Select(p => (p, m: now[p.U])).Where(x => ordered ? x.m.Count < x.p.Count : x.m.Count != x.p.Count || x.m.Quote != x.p.Price)
+            .Select(x => x.p with { Count = x.m.Count, Price = x.m.Quote }).ToList();
+        if (fresh.Count > 0) Edit(() => { foreach (var p in fresh) if (_picks.ContainsKey(p.U)) _picks[p.U] = p; });
         return drop.Count;
     }
 

@@ -315,6 +315,8 @@ public sealed class FakeWorld : IGame
             }),
             ChangeChannelCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; Channel++; ChannelHops++; OthersOnMap = 0; }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
+            CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
+            CheckStoreCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { Bag = new BagSnapshot { Character = "h" } },
             SellPicksCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { PickSale = SellPicks(c.Picks) },
             ShopTripCmd c when Screen == GameScreen.InGame && ShopWorks => Do(() =>
             {

@@ -36,19 +36,60 @@ public sealed partial class CdpGame
                 return { Name: String(O.th || r.k), Sub: sub(r), Value: +tryOr(() => NC.optRowValue(r), r.v) || 0, Tier: r.tier | 0, TierName: T.th || null, Color: T.color || null }; }),
               Price: Math.round(tryOr(() => W.sellPrice(c), 0)), Usable: !wp || mine.has(it.wtype),
               Worn: why === 'worn', InSet: why === 'set', NoSale: why === 'nosale', Kept: why === 'kept' }; };
-          const M = NC.MATERIALS || {}, mats = (o, store) => Object.entries(o || {}).filter(x => x[1] > 0).map(([id, n]) => ({ Id: id, Name: String((M[id] || {}).name || id),
-            Kind: (M[id] || {}).kindTh || null, Count: n, InStore: store, Price: (M[id] || {}).noNpc ? 0 : Math.round((M[id] || {}).price || 0) }));
+          // หมวดใช้ตัวแบ่งแท็บกระเป๋าของเกมเอง · เกมเปลี่ยนจนเรียกไม่ได้ = แยกขยะกับของมีค่าจากข้อมูลชิ้น ที่เหลือเป็นวัสดุ
+          const M = NC.MATERIALS || {}, S = NC.SQ || {}, group = id => /^fc_/.test(id) ? 'fashion'
+            : tryOr(() => S.bagKindOf ? S.bagKindOf(id) : /^mat_/.test(id) && !M[id].keep ? (M[id].vp || M[id].rare ? 'worth' : 'junk') : '', '') || (tryOr(() => S.bagUsable(id), false) ? 'use' : 'mat');
+          const mats = (o, store) => Object.entries(o || {}).filter(x => x[1] > 0).map(([id, n]) => ({ Id: id, Name: String((M[id] || {}).name || id),
+            CanSell: tryOr(() => NC.QUIBag.canSellMat(id), false), Locked: !(M[id] || {}).noNpc && tryOr(() => NC.invLocked(id), false), Quote: Math.round(tryOr(() => NC.QUIBag.quoteMat(id, n, p), 0)),
+            Kind: (M[id] || {}).kindTh || null, Group: group(id), Count: n, InStore: store, Price: (M[id] || {}).noNpc ? 0 : Math.round((M[id] || {}).price || 0) }));
           const bag = W.bag(p), store = W.store(p);
-          return JSON.stringify({ Character: String(p.name || ''), BagUsed: bag.length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
+          return JSON.stringify({ Character: String(p.name || ''), BagUsed: bag.filter(c => guard(c) !== 'worn').length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
             MarketTax: +tryOr(() => NC.FreeTrade.taxPct(), 0) || 0, Items: [...bag.map(c => one(c, false)), ...store.map(c => one(c, true))].filter(Boolean),
             Materials: [...mats(p.mats, false), ...mats(p.matStore, true)] }); })()
         """;
 
-    /// <summary>ของทุกชิ้นในกระเป๋าและคลัง (อ่านอย่างเดียว ไม่เปิดหน้าต่างในเกม) · null = ยังไม่ได้เข้าเกม</summary>
-    public async Task<BagSnapshot?> ReadBagAsync(CancellationToken ct)
+    async Task<BagSnapshot?> ReadBagDataAsync(CancellationToken ct)
     {
         var js = await EvalAsync<string>(ReadBagJs, ct);
         return string.IsNullOrEmpty(js) ? null : JsonSerializer.Deserialize<BagSnapshot>(js)! with { ReadUtc = DateTimeOffset.UtcNow };
+    }
+
+    /// <summary>
+    /// กดเปิดกระเป๋าในเกม (ปุ่ม I) อ่านของทุกชิ้น แล้วปิดกระเป๋าคืน · null = ยังไม่ได้เข้าเกม
+    /// Note = เปิดกระเป๋าไม่ได้ (เช่นย่อหน้าต่างเกมไว้) แต่อ่านของจากข้อมูลของเกมได้ตามปกติ
+    /// </summary>
+    public async Task<(BagSnapshot? Bag, string? Note)> ReadBagAsync(CancellationToken ct)
+    {
+        if (await ReadBagDataAsync(ct) is not { } first) return (null, null);
+        bool opened = false;
+        try
+        {
+            if (!await WindowShown("bag", ct))
+            {
+                await Key("i", ct);
+                for (int i = 0; i < 10 && !opened; i++) { await Wait(250, ct); opened = await WindowShown("bag", ct); }
+                if (!opened) return (first, "กดเปิดกระเป๋าในเกมแล้วไม่ขึ้น อ่านจากข้อมูลของเกมแทน");
+            }
+            await Wait(800, ct);
+            var bag = await ReadBagDataAsync(ct) ?? first;
+            if (opened) await Key("i", ct); // เปิดเองปิดเอง · ผู้เล่นเปิดค้างไว้อยู่แล้ว ไม่ไปปิดของเขา
+            return (bag, null);
+        }
+        catch (InputBlockedException ex) { return (first, $"เปิดกระเป๋าในเกมไม่ได้ ({ex.Message}) อ่านจากข้อมูลของเกมแทน"); }
+    }
+
+    /// <summary>ไปยืนข้างลุงโกโก้ เปิดร้าน (กระเป๋ากับคลังเปิดขึ้นมาข้างกัน) แล้วอ่านของ</summary>
+    async Task<CommandResult> CheckStore(CheckStoreCmd c, CancellationToken ct)
+    {
+        if (await ReachCamp(c.Camp, ct) is { } fail) return fail;
+        if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
+        if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)");
+        await Wait(1200, ct);
+        bool store = await WindowShown("store", ct);
+        var bag = store ? await ReadBagDataAsync(ct) : null;
+        await CloseWindows(ct);
+        return bag != null ? CommandResult.Success($"ของในคลัง {bag.StoreUsed} ชิ้น") with { Bag = bag }
+            : CommandResult.Fail(store ? "อ่านของในคลังไม่ได้" : "ถึงลุงโกโก้แล้วแต่หน้าคลังไม่เปิด");
     }
 
     /// <summary>
@@ -85,9 +126,9 @@ public sealed partial class CdpGame
         return (err == null ? CommandResult.Success(SaleText(sale!)) : CommandResult.Fail(err)) with { PickSale = sale };
     }
 
-    static string SaleText(PickSale s) => $"ขายของในลิสต์ {s.Sold.Count} ชิ้น ได้ {s.Gold:N0}"
-        + (s.Gone.Count > 0 ? $" · ไม่อยู่แล้ว {s.Gone.Count} ชิ้น" : "")
-        + (s.Failed.Count > 0 ? $" · ขายไม่ได้ {s.Failed.Count} ชิ้น ({string.Join(", ", s.Failed.Values.Distinct())})" : "");
+    static string SaleText(PickSale s) => $"ขายของในลิสต์ {s.Sold.Count} รายการ ได้ {s.Gold:N0}"
+        + (s.Gone.Count > 0 ? $" · ไม่อยู่แล้ว {s.Gone.Count} รายการ" : "")
+        + (s.Failed.Count > 0 ? $" · ขายไม่ได้ {s.Failed.Count} รายการ ({string.Join(", ", s.Failed.Values.Distinct())})" : "");
 
     /// <summary>ชิ้นในลิสต์ตอนนี้อยู่ไหน: bag / store / gone / เหตุผลที่ห้ามขาย · ต้องเป็นตัวละครและชนิดเดิมเท่านั้น</summary>
     async Task<Dictionary<long, string>?> PickState(IEnumerable<SellPick> picks, CancellationToken ct)
@@ -115,6 +156,82 @@ public sealed partial class CdpGame
         return got;
     }
 
+    /// <summary>เว้นก่อนกดขายแต่ละรายการ สุ่ม 1–3 วินาที</summary>
+    static Task SellPause(CancellationToken ct) => Task.Delay(Random.Shared.Next(1000, 3001), ct);
+
+    /// <summary>เปิดร้านที่แท็บขาย ไม่กรองอะไร (เกมจำตัวกรองที่กดค้างไว้) · false = เปิดร้านไม่ได้</summary>
+    async Task<bool> OpenSellTab(CancellationToken ct)
+    {
+        if (!await ShopOpen(ct) && !await OpenShop(ct)) return false;
+        await ClickSelector("#sq .win[data-sq=shop] [data-tab=sell]", ct);
+        await Wait(600, ct);
+        if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Wait(300, ct);
+        if (await ClickSelector("#sq .win[data-sq=shop] [data-mcat='']", ct)) await Wait(300, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// ขายวัตถุดิบหนึ่งชนิดไม่เกินจำนวนที่ผู้ใช้เลือก ด้วยปุ่มขายในร้าน (ร้านเปิดอยู่ที่แท็บขายแล้ว)
+    /// อยู่ในคลัง = เบิกเท่าที่จะขายก่อน ขายไม่ออกฝากคืน · null = ขายครบ · "gone" = ไม่มีแล้ว · นอกนั้น = เหตุผล
+    /// </summary>
+    async Task<string?> SellMaterial(SellPick p, CancellationToken ct)
+    {
+        string key = JsonSerializer.Serialize(p.Id), row = JsonSerializer.Serialize("m:" + p.Id);
+        async Task<long[]?> Counts() => await EvalAsync<long[]>($$"""
+            (() => { const p = window.__nc && window.__nc.game && window.__nc.game.player; if (!p || p.name !== {{JsonSerializer.Serialize(p.Character)}}) return null;
+              const Q = NC.QUIBag || {}, en = NC.invEntryAt && NC.invEntryAt({{row}}), ok = !!(Q.canSellMat && Q.canSellMat({{key}}));
+              return [(p.mats && p.mats[{{key}}]) || 0, (p.matStore && p.matStore[{{key}}]) || 0, ok && en ? (Q.npcN ? Q.npcN(p, en) : en.n) : 0, ok ? 1 : 0]; })()
+            """, ct);
+        // รอจนจำนวนในกระเป๋าเปลี่ยน แล้วดูซ้ำอีกรอบ (เกมหักของทันที แต่เซิร์ฟเวอร์คืนให้ถ้าไม่รับ)
+        async Task<long> Settle(long from)
+        {
+            long now = from;
+            for (int i = 0; i < 10 && now == from; i++) { await Wait(400, ct); now = (await Counts())?[0] ?? now; }
+            await Wait(1000, ct);
+            return (await Counts())?[0] ?? now;
+        }
+        if (await Counts() is not [var bag, var stored, var free, var ok]) return "เป็นของตัวละครอื่น";
+        if ((p.InStore ? stored : bag) <= 0) return "gone";
+        if (ok == 0) return "เกมไม่ให้ขาย หรือล็อกอยู่";
+        long taken = 0, want = Math.Min(p.Count, p.InStore ? stored : bag);
+        if (p.InStore)
+        {
+            if (!await EvalAsync<bool>($"!!(NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('take', {key}, {want}))", ct)) return "เบิกจากคลังไม่ได้";
+            taken = Math.Max(0, await Settle(bag) - bag);
+            if (taken == 0) return "เบิกจากคลังไม่ได้";
+            if (await Counts() is not [var b2, _, var f2, _]) return "อ่านกระเป๋าไม่ได้";
+            (bag, free) = (b2, f2);
+            await EvalAsync<bool>("(NC.SQ && NC.SQ.refresh && NC.SQ.refresh('shop'), true)", ct); // ให้ของที่เพิ่งเบิกขึ้นในรายการขาย
+            await Wait(300, ct);
+        }
+        long n = Math.Min(p.InStore ? taken : want, free), left = bag;
+        string? why = free <= 0 ? "ผูกตัวหรือมาจากร้านเพชร ลุงโกโก้ไม่รับ" : null;
+        if (why == null)
+        {
+            var sell = $"#sq .win[data-sq=shop] [data-sellm={row}]";
+            await SellPause(ct);
+            if (!await ClickScroll(sell, ct)) why = "ไม่มีในรายการขายของร้าน";
+            else if (free > 1)
+            {
+                // มีหลายชิ้น: กดครั้งแรกเกมเปิดช่องจำนวน ใส่จำนวนที่เลือกไว้ ดูว่าเป็นช่องของแถวนี้และเลขตรง แล้วกดขายอีกครั้ง
+                await Wait(450, ct);
+                var asked = await EvalAsync<long?>($$"""
+                    (() => { const i = document.querySelector('#sq .win[data-sq=shop] [data-inp=ask]'), r = i && i.closest('.rw'), m = r && r.previousElementSibling;
+                      if (!m || m.dataset.mrow !== {{row}}) return -1;
+                      if (+i.value !== {{n}}) { i.value = '{{n}}'; i.dispatchEvent(new Event('input', { bubbles: true })); }
+                      return +i.value; })()
+                    """, ct);
+                await Wait(350, ct);
+                if (asked != n) why = "ใส่จำนวนที่จะขายไม่ได้";
+                else if (!await ClickScroll(sell, ct)) why = "กดขายแล้วไม่ออก";
+            }
+            if (why == null) left = await Settle(bag);
+        }
+        long done = Math.Max(0, bag - left);
+        if (taken > done) { await EvalAsync<bool>($"!!NC.MatStore.send('put', {key}, {taken - done})", ct); await Wait(1000, ct); }
+        return done >= want ? null : done > 0 ? $"ขายออก {done:N0} จาก {want:N0}" : why ?? "กดขายแล้วไม่ออก";
+    }
+
     Task<List<long>?> BagUids(CancellationToken ct) => EvalAsync<List<long>>("NC.GEAR.bag(window.__nc.game.player).map(c => c.u)", ct);
 
     /// <summary>
@@ -123,12 +240,14 @@ public sealed partial class CdpGame
     /// </summary>
     async Task<(PickSale? sale, string? error)> SellPicks(IReadOnlyList<SellPick> picks, CancellationToken ct)
     {
+        const string NoShop = "เปิดร้านลุงโกโก้ไม่ได้ (กด B)";
         var sold = new List<long>();
         var failed = new Dictionary<long, string>();
         var taken = new List<long>();
         long gold0 = await SettledGold(ct);
         await CloseWindows(ct);
-        if (await PickState(picks, ct) is not { } state) return (null, "อ่านกระเป๋าไม่ได้");
+        var mats = picks.Where(p => p.Material).ToList();
+        if (await PickState(picks.Where(p => !p.Material), ct) is not { } state) return (null, "อ่านกระเป๋าไม่ได้");
         var gone = state.Where(s => s.Value == "gone").Select(s => s.Key).ToList();
         foreach (var s in state.Where(s => s.Value is not ("gone" or "bag" or "store"))) failed[s.Key] = s.Value;
         var inBag = state.Where(s => s.Value == "bag").Select(s => s.Key).ToList();
@@ -146,12 +265,10 @@ public sealed partial class CdpGame
                 inBag = got;
                 await Wait(1500, ct);
             }
-            if (!await OpenShop(ct)) { stop = "เปิดร้านลุงโกโก้ไม่ได้ (กด B)"; break; }
-            await ClickSelector("#sq .win[data-sq=shop] [data-tab=sell]", ct);
-            await Wait(600, ct);
-            if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Wait(300, ct);
+            if (!await OpenSellTab(ct)) { stop = NoShop; break; }
             foreach (var u in inBag)
             {
+                await SellPause(ct);
                 if (await BagUids(ct) is not { } before) { stop = "อ่านกระเป๋าไม่ได้"; break; }
                 if (!await ClickScroll($"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]", ct)) { failed[u] = "ไม่มีในรายการขายของร้าน"; continue; }
                 var after = before;
@@ -162,6 +279,13 @@ public sealed partial class CdpGame
             }
             inBag = [];
             await CloseWindows(ct);
+        }
+        if (stop == null && mats.Count > 0 && !await OpenSellTab(ct)) stop = NoShop;
+        foreach (var p in mats)
+        {
+            if (stop != null) break;
+            var why = await SellMaterial(p, ct);
+            if (why == null) sold.Add(p.U); else if (why == "gone") gone.Add(p.U); else failed[p.U] = why;
         }
         // ยอดเงินเข้าช้ากว่าตอนกด · หยุดกลางคัน: ชิ้นที่ยังไม่ได้ขายค้างในลิสต์พร้อมเหตุผล
         long gold = Math.Max(0, await SettledGold(ct) - gold0);

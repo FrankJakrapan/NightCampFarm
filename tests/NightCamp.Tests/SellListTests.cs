@@ -73,6 +73,59 @@ public sealed class SellListTests : IDisposable
         Assert.Equal("ต้านธาตุ ดิน +5", new ItemOption("ต้านธาตุ", "ดิน", 5, 1, "ดี", null).Text);
     }
 
+    [Fact]
+    public void Bag_LeavesOutWornGear_AndOldFilesFallBackToPlainMaterials()
+    {
+        var bag = new BagSnapshot { Items = [Item(1, "ดาบที่ใส่") with { Worn = true }, Item(2, "ดาบสำรอง") with { InSet = true }, Item(3, "มีด")] };
+        Assert.Equal([2, 3], bag.Unworn.Select(i => i.U));
+
+        var m = System.Text.Json.JsonSerializer.Deserialize<BagSnapshot>("""{"Materials":[{"Id":"a","Name":"ขน","Count":2,"Price":5},{"Id":"b","Name":"ถุงพิษ","Count":1,"Price":52,"Group":"worth"}]}""")!.Materials;
+        Assert.Equal(["วัสดุ", "ของมีค่า"], m.Select(x => BagMaterial.Groups.Single(g => g.Key == x.Group).Name)); // ไฟล์ที่อ่านไว้ก่อนมีหมวด = วัสดุ
+    }
+
+    // ---------- วัตถุดิบในลิสต์ขาย ----------
+
+    static BagMaterial Mat(string id, long count, bool store = false, bool can = true) => new(id, id, null, count, store, 10) { CanSell = can, Quote = count * 10 };
+    static SellPick Pick(BagMaterial m) => new(m.U, m.Id, m.Name, Hero, m.Quote, m.Count, true, m.InStore);
+
+    [Fact]
+    public void MaterialIds_AreNegative_StableAndDifferPerPlace()
+    {
+        Assert.True(Mat("mat_a", 1).U < 0);
+        Assert.Equal(Mat("mat_a", 1).U, Mat("mat_a", 9).U);
+        Assert.Equal(4, new[] { Mat("mat_a", 1), Mat("mat_a", 1, store: true), Mat("mat_b", 1), Mat("mat_b", 1, store: true) }.Select(m => m.U).Distinct().Count());
+    }
+
+    [Fact]
+    public void Sync_FollowsMaterialCount_ButNeverRaisesItAfterTheSaleIsOrdered()
+    {
+        long Count(string id) => _list.Picks.Single(p => p.Id == id).Count;
+        void Read(params BagMaterial[] m) => _list.Sync(new BagSnapshot { Character = Hero, Materials = [.. m] });
+        _list.Add([Pick(Mat("a", 7)), Pick(Mat("b", 5)), Pick(Mat("c", 1)), Pick(Mat("d", 2))]);
+        Read(Mat("a", 12), Mat("b", 5), Mat("c", 1, can: false)); // c ถูกล็อก d หมดแล้ว
+        Assert.Equal(["a", "b"], _list.Picks.Select(p => p.Id).Order());
+        Assert.Equal(12, Count("a"));
+        Assert.Equal(120, _list.Picks.Single(p => p.Id == "a").Price);
+
+        _list.Order(SellWhen.NextTrip);
+        Read(Mat("a", 50), Mat("b", 3));
+        Assert.Equal(12, Count("a")); // ฟาร์มได้เพิ่มหลังยืนยัน: ไม่ขายเกินที่เห็นตอนกด
+        Assert.Equal(3, Count("b"));
+        Assert.Equal(SellWhen.NextTrip, _list.When);
+    }
+
+    [Fact]
+    public void List_ReadsMaterialsAndOlderFilesBack()
+    {
+        var path = Path.Combine(_dir, "mats.json");
+        new SellList(path).Add([Pick(Mat("mat_a", 7, store: true))]);
+        var p = Assert.Single(new SellList(path).Picks);
+        Assert.Equal((7L, true, true, "mat:mat_a"), (p.Count, p.Material, p.InStore, p.MarketKey));
+        File.WriteAllText(path, """{"When":0,"Picks":[{"U":5,"Id":"x","Name":"มีด","Character":"h","Price":9}],"Notes":{}}""");
+        p = Assert.Single(new SellList(path).Picks);
+        Assert.Equal((1L, false, "item:x"), (p.Count, p.Material, p.MarketKey));
+    }
+
     // ---------- ประเมิน ----------
 
     [Fact]
@@ -133,10 +186,11 @@ public sealed class SellListTests : IDisposable
 
     // ---------- engine ----------
 
-    async Task Run(TimeSpan d)
+    async Task Run(TimeSpan d, Action<Engine>? setup = null)
     {
         using var log = new EventLog(Path.Combine(_dir, "logs"), _clock, _s.Log, "t");
         var e = new Engine(_w, _clock, _s, new StateStore(Path.Combine(_dir, "state.json")), log) { SellList = _list };
+        setup?.Invoke(e);
         var end = _clock.UtcNow + d;
         while (_clock.UtcNow < end)
         {
@@ -214,5 +268,45 @@ public sealed class SellListTests : IDisposable
         Assert.Equal(SellWhen.NotYet, _list.When);
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.True(_w.AutoOn);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("เดินไปหาลุงโกโก้ไม่ถึง")]
+    public async Task StoreCheck_GoesToCocoOnce_ReportsBack_ThenFarmsAgain(string? fails)
+    {
+        _w.PickShopFails = fails;
+        var got = new List<CommandResult>();
+        await Run(TimeSpan.FromMinutes(6), e => { e.StoreChecked += got.Add; e.RequestStoreCheck(); });
+        Assert.Single(_w.Commands, c => c.cmd is CheckStoreCmd);
+        Assert.Equal(fails == null, Assert.Single(got).Bag != null);
+        Assert.Empty(SellCommands);
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+    }
+
+    [Fact]
+    public async Task BetweenTicks_HoldsTheEngineUntilTheWorkIsDone()
+    {
+        using var log = new EventLog(Path.Combine(_dir, "logs"), _clock, _s.Log, "t");
+        _s.TickSeconds = 0;
+        var runner = new Runner(new Engine(_w, _clock, _s, new StateStore(Path.Combine(_dir, "state.json")), log), new SystemClock(), _s);
+        int ticks = 0;
+        runner.Ticked += _ => Interlocked.Increment(ref ticks);
+        runner.Start();
+        while (Volatile.Read(ref ticks) < 2) await Task.Delay(5);
+        bool same = await runner.BetweenTicksAsync(async () =>
+        {
+            await Task.Delay(50); // รายงานของรอบที่เพิ่งจบอาจตามมาทีหลังนิดเดียว
+            int at = Volatile.Read(ref ticks);
+            await Task.Delay(200);
+            return at == Volatile.Read(ref ticks);
+        }, CancellationToken.None);
+        int after = Volatile.Read(ref ticks);
+        for (int i = 0; i < 200 && Volatile.Read(ref ticks) == after; i++) await Task.Delay(10);
+        bool resumed = Volatile.Read(ref ticks) > after;
+        await runner.StopAsync();
+        Assert.True(same);
+        Assert.True(resumed);
     }
 }

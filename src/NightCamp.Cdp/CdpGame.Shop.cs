@@ -378,8 +378,11 @@ public sealed partial class CdpGame
         }
     }
 
-    async Task<bool> ShopOpen(CancellationToken ct) =>
-        await EvalAsync<bool>("(() => { const w = document.querySelector('#sq .win[data-sq=shop]'); return !!w && !w.closest('[hidden]') && w.getBoundingClientRect().width > 0; })()", ct);
+    Task<bool> ShopOpen(CancellationToken ct) => WindowShown("shop", ct);
+
+    /// <summary>หน้าต่างนี้ของเกมเปิดอยู่ไหม (shop / store / bag)</summary>
+    async Task<bool> WindowShown(string sq, CancellationToken ct) =>
+        await EvalAsync<bool>($"(() => {{ const w = document.querySelector('#sq .win[data-sq={sq}]'); return !!w && !w.closest('[hidden]') && w.getBoundingClientRect().width > 0; }})()", ct);
 
     async Task<bool> OpenShop(CancellationToken ct)
     {

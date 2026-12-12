@@ -8,6 +8,7 @@ public sealed class Runner
     readonly AppSettings _s;
     CancellationTokenSource? _cts;
     Task? _loop;
+    readonly SemaphoreSlim _turn = new(1, 1);
 
     public Runner(Engine engine, IClock clock, AppSettings settings)
     {
@@ -35,8 +36,14 @@ public sealed class Runner
         {
             try
             {
-                _engine.ObserveOnly = Paused;
-                var r = await _engine.TickAsync(ct);
+                await _turn.WaitAsync(ct);
+                TickReport r;
+                try
+                {
+                    _engine.ObserveOnly = Paused;
+                    r = await _engine.TickAsync(ct);
+                }
+                finally { _turn.Release(); }
                 Ticked?.Invoke(r);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
@@ -45,6 +52,14 @@ public sealed class Runner
             try { await _clock.Delay(TimeSpan.FromSeconds(_s.TickSeconds * (0.85 + Random.Shared.NextDouble() * 0.4)), ct); }
             catch (OperationCanceledException) { break; }
         }
+    }
+
+    /// <summary>ทำงานสั้น ๆ ที่ต้องกดในเกม คั่นระหว่างรอบ: รอรอบที่ทำอยู่จบ และยังไม่เริ่มรอบใหม่จนกว่างานนี้เสร็จ (ไม่กดแย่งกัน)</summary>
+    public async Task<T> BetweenTicksAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try { return await work(); }
+        finally { _turn.Release(); }
     }
 
     /// <summary>Cancels the tick in progress, including any click that is waiting to be sent.</summary>
