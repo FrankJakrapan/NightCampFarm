@@ -3,7 +3,8 @@
 #   1) เพิ่มเลข <Version> ใน Directory.Build.props (ฟีเจอร์ใหม่: 1.1.0 · แก้บั๊ก: 1.0.1)
 #   2) เขียน installer\patchnotes\<เลข>.md  บรรทัดแรก = เรื่องของเวอร์ชันนี้สั้น ๆ (ใช้ตั้งชื่อโฟลเดอร์) บรรทัดต่อไป = รายละเอียด
 #   3) pwsh installer\release.ps1          (-SkipTests = ไม่รันเทส · -NoGit = ไม่ขึ้น GitHub)
-#   ออกเสร็จแล้ว: commit โค้ดทั้งหมดเป็น "v<เลข> - <เรื่อง>" ติดแท็ก v<เลข> push ขึ้น GitHub และทำหน้า Release แนบตัวติดตั้ง
+#   ออกเสร็จแล้ว: commit โค้ดทั้งหมดบน branch งาน (อยู่ master = แตก release/v<เลข> ให้) เป็น "v<เลข> - <เรื่อง>" → rebase บน master ล่าสุด
+#   → master เลื่อนตามแบบ fast-forward ติดแท็ก v<เลข> push ขึ้น GitHub และทำหน้า Release แนบตัวติดตั้ง
 param([string]$Out = 'D:\NightCampFarm-ตัวแจก', [switch]$SkipTests, [switch]$NoGit)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -62,14 +63,25 @@ Move-Item $tmpZip $zip
 "  zip:     $zip"
 
 # GitHub: 1 เวอร์ชัน = 1 commit + แท็ก + หน้า Release (แนบตัวติดตั้ง)
+# ทำงานบน branch แยก: commit บน branch → rebase บน master ล่าสุด → master เลื่อนตาม (fast-forward) → push master + แท็ก
+# (อยู่ master อยู่แล้ว = แตก branch release/v<เลข> ให้ก่อน)
 if (-not $NoGit -and (Test-Path (Join-Path $root '.git'))) {
   Push-Location $root
   try {
+    $main = 'master'
+    $branch = (git branch --show-current).Trim()
+    if (-not $branch) { throw 'git ไม่ได้อยู่บน branch (detached HEAD)' }
+    if ($branch -eq $main) { $branch = "release/v$ver"; git switch -q -c $branch; if ($LASTEXITCODE) { throw "แตก branch $branch ไม่ผ่าน" } }
     git add -A; if ($LASTEXITCODE) { throw 'git add ไม่ผ่าน' }
     git diff --cached --quiet
     if ($LASTEXITCODE) { git commit -q -m $name; if ($LASTEXITCODE) { throw 'git commit ไม่ผ่าน' } }
+    git fetch -q origin $main; if ($LASTEXITCODE) { throw 'ดึง master จาก GitHub ไม่ผ่าน' }
+    git rebase -q "origin/$main"; if ($LASTEXITCODE) { git rebase --abort; throw "rebase $branch บน origin/$main ไม่ผ่าน (โค้ดชนกัน) · แก้เองแล้วรันใหม่" }
+    git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
+    git merge -q --ff-only $branch; if ($LASTEXITCODE) { throw "รวม $branch เข้า $main แบบ fast-forward ไม่ได้" }
+    git branch -q -d $branch
     git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
-    git push -q origin HEAD "v$ver"; if ($LASTEXITCODE) { throw 'push ขึ้น GitHub ไม่ผ่าน' }
+    git push -q origin $main "v$ver"; if ($LASTEXITCODE) { throw 'push ขึ้น GitHub ไม่ผ่าน' }
     $body = [IO.Path]::GetTempFileName()
     [IO.File]::WriteAllText($body, (($note | Select-Object -Skip 1) -join "`n").Trim() + "`n", [Text.UTF8Encoding]::new($false))
     gh release create "v$ver" (Join-Path $dest "NightCampFarm-Setup-v$ver.exe") --title $name --notes-file $body --latest
