@@ -228,19 +228,22 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
-    public async Task Boosts_StopAtLimit_SwitchTurnsOff()
+    public async Task Boosts_KeepInBag_StopsAtKeep_EvenAfterRestart()
     {
         _s.AutoPickMap = false;
         _s.UseExpBoost = true;
-        _s.BoostLimit["exp"] = 2; // มี 5 ใบ ใช้แค่ 2 ใบ
+        _s.BoostKeep["exp"] = 3; // มี 5 ใบ เก็บไว้ 3 = ใช้แค่ 2 ใบ
         _w.BoostHave = new() { ["exp"] = 5 };
         var (e, log) = NewEngine();
-        await Run(e, TimeSpan.FromMinutes(100));
+        await Run(e, TimeSpan.FromMinutes(40)); // ใช้ไป 2 ใบ (ใบที่ 2 ตอนนาที 30)
         log.Dispose();
         Assert.Equal(["exp", "exp"], _w.BoostsUsed);
+        var (e2, log2) = NewEngine(); // ปิดเปิดแอปใหม่ = ไม่นับใหม่ เพราะดูจากกระเป๋าจริง
+        await Run(e2, TimeSpan.FromMinutes(70));
+        log2.Dispose();
+        Assert.Equal(2, _w.BoostsUsed.Count);
         Assert.Equal(3, _w.BoostHave["exp"]);
-        Assert.False(_s.UseExpBoost);
-        Assert.Equal(2, _s.BoostUsedOf("exp"));
+        Assert.True(_s.UseExpBoost);
     }
 
     [Fact]

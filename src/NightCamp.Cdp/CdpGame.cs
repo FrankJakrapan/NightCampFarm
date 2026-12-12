@@ -95,17 +95,34 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
       try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
         if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
-      // ตัวละครหันซ้ายขวาอยู่กับที่ (AUTO ของเกม โหมดเก็บของ "เก็บทันที" + สัตว์เลี้ยง): ของดรอปที่เข้าระยะสัตว์เลี้ยง (540) AUTO ปล่อยให้สัตว์เลี้ยงเก็บ
-      // แล้วหันไปไล่มอนอีกฝั่ง · พอเดินออกจากระยะ ของนั้นกลับมาให้เดินไปเก็บอีก = สลับ เก็บของ/ไล่ ทุกไม่กี่ร้อยมิลลิวินาทีจนของครบ 20 วิ
-      // เจออาการนี้ (สลับไปมา 4 ครั้งใน 2.5 วิ เดินได้ไม่ถึง 80): ให้ AUTO ใช้ "ตีก่อน แล้วค่อยเก็บ" 20 วิ แล้วคืนค่าเดิม
-      try { if (!window.__ncUnstick && window.NC && NC.Auto && NC.Auto.set) { const U = window.__ncUnstick = { n: 0, until: 0, prev: null, buf: [] };
-        U.h = setInterval(() => { try { const A = NC.Auto, S = A.set, g = window.__nc && window.__nc.game, p = g && g.player; if (!A || !S || !p) return; const now = Date.now();
-          if (U.until && now > U.until) { if (S.lootWhen === 'fight' && U.prev === 'near') S.lootWhen = 'near'; U.until = 0; U.prev = null; }
-          if (!A.on || U.until || !S.loot || S.lootWhen !== 'near') { U.buf.length = 0; return; }
-          U.buf.push([now, p.x, p.y, A.state === 'เก็บของ']); while (U.buf.length && now - U.buf[0][0] > 2500) U.buf.shift();
-          let sw = 0; for (let i = 1; i < U.buf.length; i++) if (U.buf[i][3] !== U.buf[i - 1][3]) sw++;
+      // ตัวละครหันซ้ายขวาอยู่กับที่ (AUTO ของเกม + สัตว์เลี้ยง): ของดรอปอายุไม่ถึง 20 วิ ที่อยู่ในระยะสัตว์เลี้ยง (600×0.9 = 540 วัดจากตำแหน่งของบนเซิร์ฟเวอร์)
+      // AUTO ปล่อยให้สัตว์เลี้ยงเก็บ · เดินเข้าไปถึงขอบระยะ ของนั้นหลุดจากรายการ AUTO หันไปหาอย่างอื่น (มอนอีกฝั่ง หรือของอีกชิ้นที่ขอบระยะอีกด้าน)
+      // พอเดินออกนอกระยะ ของชิ้นแรกกลับมาให้เก็บอีก = เดินกลับไปกลับมาอยู่กับที่ (ตัวยิงไกลฆ่ามอนห่าง ~500 ของเลยตกแถวขอบระยะพอดี)
+      // แก้ที่ต้นเหตุ: มีสัตว์เลี้ยงที่ไปเก็บของได้ = ของอายุไม่ถึง 20 วิ เป็นของสัตว์เลี้ยงทุกระยะ (ไม่มีขอบให้เดินข้ามไปมา) ครบ 20 วิ AUTO ค่อยเดินไปเก็บที่เหลือ
+      // ทำผ่านตัวกรอง NC.LootFilter.leaves ที่ AUTO ใช้ข้ามของอยู่แล้ว · เฉพาะตอน AUTO เลือกของ: ระหว่าง NC.updateLoot (ของเข้าตัวเมื่อเดินทับ/สัตว์เลี้ยงส่งมา) ไม่ยุ่ง
+      // ตั้ง Premium ให้ตัวละครช่วยเก็บ/ให้สัตว์เลี้ยงเก็บอย่างเดียว = ไม่ยุ่ง
+      // สำรอง: ยังเจออาการ (2.5 วิ: หันกลับไปมา/สลับเก็บของ-ไล่ 4 ครั้ง · เดินได้ไม่ถึง 80 · มีเก็บของ · ไม่ได้ตี) = ของรอบตัว 750 ไม่เดินไปเก็บ 20 วิ
+      try { const O = window.__ncUnstick; if (O && (O.v || 0) < 4) { clearInterval(O.h); if (O.until && O.prev === 'near' && NC.Auto.set.lootWhen === 'fight') NC.Auto.set.lootWhen = 'near'; window.__ncUnstick = null; }
+        if (!window.__ncUnstick && window.NC && NC.Auto && NC.Auto.set) { const U = window.__ncUnstick = { v: 4, n: 0, pet: 0, petOn: false, wait: 20000, petRare: false, buf: [], skip: new WeakMap(), born: new WeakMap(), last: 0 };
+        const wrap = () => { const F = NC.LootFilter;
+          if (typeof NC.updateLoot === 'function' && NC.updateLoot.__ncv !== 4) { const ou = NC.updateLoot; const wu = function () { NC.__ncInLoot = (NC.__ncInLoot || 0) + 1; try { return ou.apply(this, arguments); } finally { NC.__ncInLoot--; } }; wu.__ncv = 4; NC.updateLoot = wu; }
+          if (!F || typeof F.leaves !== 'function' || F.leaves.__ncv === 4) return; const orig = F.leaves; // (บนตัวครอบรุ่นเก่าที่หน้าเว็บยังมีอยู่ก็ได้: ของมันหมดอายุเอง)
+          const w = function (l) { try { if (l && !NC.__ncInLoot && NC.Auto.on) { const now = Date.now();
+              if (U.skip.get(l) > now) return true;
+              if (U.petOn && !(U.petRare && !l.mat)) { let b = U.born.get(l); if (!b) { b = now; U.born.set(l, b); U.pet++; } if (now - b < U.wait) return true; } } } catch (e) { }
+            return orig.apply(this, arguments); }; w.__nc = 1; w.__ncv = 4; F.leaves = w; };
+        U.h = setInterval(() => { try { const A = NC.Auto, S = A.set, g = window.__nc && window.__nc.game, p = g && g.player; if (!A || !S || !p) return; const now = Date.now(); wrap();
+          const K = NC.PetInk, P = NC.AutoPremium; let care = null; try { care = P && P.has && P.has() && P.peek ? P.peek().care : null; } catch (e) { }
+          U.petOn = !!(K && K.reach && K.reach() > 0) && !(care && (care.petLoot === 'help' || care.petLoot === 'only')); U.wait = ((care && care.petWait) || 20) * 1000; U.petRare = !!(care && care.petRare);
+          if (!A.on || !S.loot) { U.buf.length = 0; return; }
+          U.buf.push([now, p.x, p.y, p.face, A.state]); while (U.buf.length && now - U.buf[0][0] > 2500) U.buf.shift();
+          let sw = 0, fl = 0, ln = 0, hit = false;
+          for (let i = 0; i < U.buf.length; i++) { const b = U.buf[i]; if (b[4] === 'เก็บของ') ln++; if (b[4] === 'ตี') hit = true;
+            if (i) { const a = U.buf[i - 1]; if (b[3] !== a[3]) fl++; if ((a[4] === 'เก็บของ') !== (b[4] === 'เก็บของ')) sw++; } }
           const a = U.buf[0], b = U.buf[U.buf.length - 1];
-          if (sw >= 4 && Math.hypot(b[1] - a[1], b[2] - a[2]) < 80) { U.prev = 'near'; S.lootWhen = 'fight'; U.until = now + 20000; U.n++; U.buf.length = 0; }
+          if (U.buf.length >= 20 && !hit && ln >= 5 && (sw >= 4 || fl >= 4) && Math.hypot(b[1] - a[1], b[2] - a[2]) < 80 && now - U.last > 3000) {
+            for (const l of g.loot || []) if (l && Math.hypot(l.x - p.x, l.y - p.y) < 750) U.skip.set(l, now + 20000);
+            U.last = now; U.n++; U.buf.length = 0; }
         } catch (e) { } }, 100); }
         if (window.__ncUnstick) o.lootFlip = String(window.__ncUnstick.n); } catch (e) { }
       // ใบคูณ exp/job/drop ของร้านเพชร: [มีกี่ใบ, ใบที่ใช้อยู่เหลือกี่วินาที]

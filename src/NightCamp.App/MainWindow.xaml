@@ -435,7 +435,7 @@
                                 <DockPanel Margin="0,0,0,10">
                                     <Button DockPanel.Dock="Right" Content="?" Click="Help_Click" Tag="boost" Style="{StaticResource HelpBtn}"/>
                                     <TextBlock Text="ใบคูณ" Style="{StaticResource H}"/>
-                                    <TextBlock Text="ใช้ทีละใบ · ใบใหม่เมื่อใบเดิมหมดเวลา · ตั้งจำนวนใบได้ ครบแล้วปิดเอง · มีผลทันที" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBlock Text="ใช้ทีละใบ · ใบใหม่เมื่อใบเดิมหมดเวลา · ตั้งให้เก็บไว้กี่ใบได้ · มีผลทันที" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 </DockPanel>
                                 <UniformGrid Columns="3">
                                 <StackPanel Margin="0,0,12,0">
@@ -445,10 +445,10 @@
                                         <TextBlock x:Name="TxtBoostExp" Text="รออ่านจากเกม" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
-                                    <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox x:Name="TbBoostExpN" Tag="exp" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
-                                    <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · ดูจากกระเป๋าจริง ปิด/เปิดแอปก็ไม่นับใหม่ · 0 = ใช้จนหมด">
+                                    <TextBlock Text="เก็บไว้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostExpN" Tag="exp" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed"/>
+                                    <TextBlock Text="ใบ (0 = ใช้จนหมด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
                                 </StackPanel>
                                 </StackPanel>
                                 <StackPanel Margin="0,0,12,0">
@@ -458,10 +458,10 @@
                                         <TextBlock x:Name="TxtBoostJob" Text="รออ่านจากเกม" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
-                                    <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox x:Name="TbBoostJobN" Tag="job" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
-                                    <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · ดูจากกระเป๋าจริง ปิด/เปิดแอปก็ไม่นับใหม่ · 0 = ใช้จนหมด">
+                                    <TextBlock Text="เก็บไว้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostJobN" Tag="job" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed"/>
+                                    <TextBlock Text="ใบ (0 = ใช้จนหมด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
                                 </StackPanel>
                                 </StackPanel>
                                 <StackPanel Margin="0,0,12,0">
@@ -471,10 +471,10 @@
                                         <TextBlock x:Name="TxtBoostDrop" Text="รออ่านจากเกม" Style="{StaticResource Label}" FontWeight="Normal" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="เปิดสวิตช์แล้วใช้กี่ใบก็พอ ครบแล้วแอปปิดสวิตช์เอง · 0 = ใช้ไปเรื่อย ๆ จนหมด · เปิดสวิตช์ใหม่ = เริ่มนับใหม่">
-                                    <TextBlock Text="ใช้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox x:Name="TbBoostDropN" Tag="drop" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostLimit_Changed"/>
-                                    <TextBlock Text="ใบแล้วปิด (0 = ไม่จำกัด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · ดูจากกระเป๋าจริง ปิด/เปิดแอปก็ไม่นับใหม่ · 0 = ใช้จนหมด">
+                                    <TextBlock Text="เก็บไว้" Style="{StaticResource Unit}" Margin="0,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostDropN" Tag="drop" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed"/>
+                                    <TextBlock Text="ใบ (0 = ใช้จนหมด)" Style="{StaticResource Unit}" Margin="8,0,0,0" MinWidth="0"/>
                                 </StackPanel>
                                 </StackPanel>
                                 </UniformGrid>
@@ -876,7 +876,7 @@
                                             </StackPanel>
                                         </Border>
                                         <CheckBox x:Name="CbDeposit">
-                                            <TextBlock Text="หลังขาย ฝากของที่เหลือเข้าคลังของค่ายทั้งหมด (อุปกรณ์ที่ไม่ได้ใส่ · วัสดุ · ของดรอป · การ์ดมอน · ของอาชีพเสริม · เมล็ด) ให้กระเป๋าเบา · ตอนจะใช้ เบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อเพิ่ม" TextWrapping="Wrap"/>
+                                            <TextBlock Text="หลังขาย ฝากของที่เหลือเข้าคลังของค่าย ให้กระเป๋าเบา: อุปกรณ์ที่ไม่ได้ใส่ · วัสดุ/ของดรอป รวมของบอสและของที่เกมล็อกไว้ · การ์ดวิชา · ของอาชีพเสริม · เมล็ด · ยาฟ้า (ถ้าไม่ได้ตั้งให้ซื้อ) · ไม่ฝาก: ยาแดง ยาบัฟ อาหาร ไอเทมร้านเพชร (ใบคูณ) ใบชุบตามจำนวนที่ให้มีในตัว · ตอนจะใช้ เบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อเพิ่ม" TextWrapping="Wrap"/>
                                         </CheckBox>
                                         <!-- เงินสำรองใช้ค่าตั้งต้น ไม่ให้ผู้ใช้ต้องตั้ง -->
                                         <TextBox x:Name="TbGoldReserve" Visibility="Collapsed"/>

@@ -112,12 +112,9 @@ public sealed class AppSettings
     public bool UseDropBoost { get; set; }
     public bool UseBoost(string kind) => kind switch { "exp" => UseExpBoost, "job" => UseJobBoost, "drop" => UseDropBoost, _ => false };
     public void SetBoost(string kind, bool on) { if (kind == "exp") UseExpBoost = on; else if (kind == "job") UseJobBoost = on; else if (kind == "drop") UseDropBoost = on; }
-    /// <summary>เปิดแล้วใช้กี่ใบก็พอ ครบแล้วปิดสวิตช์เอง (ชนิด → จำนวน) · ไม่มี/0 = ใช้ไปเรื่อย ๆ จนหมดกระเป๋า</summary>
-    public Dictionary<string, int> BoostLimit { get; set; } = [];
-    /// <summary>ใช้ไปแล้วกี่ใบตั้งแต่เปิดสวิตช์ครั้งล่าสุด (เปิดใหม่ = เริ่มนับ 0)</summary>
-    public Dictionary<string, int> BoostUsed { get; set; } = [];
-    public int BoostLimitOf(string kind) => BoostLimit.GetValueOrDefault(kind);
-    public int BoostUsedOf(string kind) => BoostUsed.GetValueOrDefault(kind);
+    /// <summary>เก็บไว้ในกระเป๋ากี่ใบ (ชนิด → จำนวน) · ใช้เฉพาะตอนมีมากกว่านี้ · ดูจากจำนวนในกระเป๋าจริง ปิด/เปิดแอปหรือสวิตช์ก็ไม่นับใหม่ · ไม่มี/0 = ใช้จนหมด</summary>
+    public Dictionary<string, int> BoostKeep { get; set; } = [];
+    public int BoostKeepOf(string kind) => BoostKeep.GetValueOrDefault(kind);
 
     // ---------- ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม ----------
     public bool ChannelHop { get; set; } = true;

@@ -63,7 +63,7 @@ public sealed partial class CdpGame
             "tog(S.questIn, w.Quest, { quest: '1' }, 'ส่งเควสเมื่อครบ'); tog(S.rise !== false, w.Rise, { rise: '1' }, 'ล้มแล้วใช้ใบเกิดที่เดิม');" +
             "tog(!!S.warpOut, w.WarpOut, { warpout: '1' }, 'HP ต่ำใช้ใบวาปกลับค่าย'); tog(!!S.stand, w.Stand, { stand: '1' }, 'ยืนตีอยู่กับที่');" +
             "tog(!!S.rest, w.Rest, { rest: '1' }, 'นั่งพักเมื่อยาหมด'); tog(!!S.boss, w.Boss, { boss: '1' }, 'ตีบอสด้วย');" +
-            "const loot = !S.loot ? 'off' : S.lootWhen === 'near' ? 'near' : 'fight'; if (loot !== w.Loot && !(window.__ncUnstick && window.__ncUnstick.until > Date.now())) p({ lootw: w.Loot }, 'เก็บของ');" +
+            "const loot = !S.loot ? 'off' : S.lootWhen === 'near' ? 'near' : 'fight'; if (loot !== w.Loot) p({ lootw: w.Loot }, 'เก็บของ');" +
             "const mode = !S.skills ? 'basic' : S.skillOnly ? 'only' : 'all'; if (mode !== w.Skills) p({ skills: w.Skills }, 'โหมดสกิล');" +
             "const ks = A.barKeys ? A.barKeys(g.player) : ['q','e','r','f']; for (const k of ks) { const on = S.slots[k] !== false, v = !w.SkillOff.includes(k); if (on !== v) p({ slot: k }, 'สกิล ' + k.toUpperCase() + (v ? ' เปิด' : ' ปิด')); }" +
             "if (S.range !== w.Range || (w.Range === 'near' && S.radius !== w.Radius)) { A.setRange(g, w.Range, w.Range === 'near' ? w.Radius : S.radius); ch.push('ระยะล่า'); }" +
@@ -121,14 +121,14 @@ public sealed partial class CdpGame
         // ฝากคลังหลังปิดหน้าต่างร้าน และรอให้เซิร์ฟเวอร์ตอบการซื้อขายก่อน (ฝากทันทีหลังซื้อ = ไม่เคยเข้าคลังสักชิ้น)
         if (plan.DepositKeptGear) { await CloseWindows(ct); await Task.Delay(1500, ct); }
         var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
-        int matsDeposited = plan.DepositKeptGear ? await DepositMaterials(ct) : 0;
+        var (matsDeposited, matsNote) = plan.DepositKeptGear ? await DepositMaterials(ct) : (0, null);
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
         // ไม่ได้ตั้งให้ซื้อยาฟ้า (ใช้ HP แทน SP) = ยาฟ้าในตัวฝากคลังให้หมด ไม่ให้เกมหยิบกิน/ถ่วงกระเป๋า
         var blues = !PotionJobs(plan).Any(j => j.id.StartsWith("blue")) ? await StoreAllPotions("blue", "ยาฟ้า", ct) : null;
         if (blues != null) leaves = leaves == null ? blues : leaves + " · " + blues;
         await CloseWindows(ct);
         return CommandResult.Success(
-            (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (leaves != null ? " · " + leaves : "")
+            (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (matsNote != null ? $" ({matsNote})" : "") + (leaves != null ? " · " + leaves : "")
             + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : ""));
     }
 
@@ -608,21 +608,44 @@ public sealed partial class CdpGame
         return (moved, note);
     }
 
-    /// <summary>ฝากวัสดุทั้งหมด (ของดรอป การ์ดมอน ของอาชีพเสริม เมล็ด) เข้าคลังลุงโกโก้: คำสั่งเดียวกับปุ่ม "ฝากวัสดุทั้งหมด"
-    /// (เกมเป็นคนเลือก: อาหารกับของที่ล็อกไว้ไม่ฝาก · ยาอยู่ที่เดิม) · คืนจำนวนชนิดที่ออกจากกระเป๋า</summary>
-    async Task<int> DepositMaterials(CancellationToken ct)
+    /// <summary>ฝากวัสดุเข้าคลังลุงโกโก้ · คืนจำนวนชนิดที่ออกจากกระเป๋า + ชื่อที่ฝากไม่เข้า
+    /// 1) ปุ่ม "ฝากวัสดุทั้งหมด" ของเกม: เซิร์ฟเวอร์ย้ายเฉพาะ mat_/lf_/fs_/lc_ ที่ไม่ใช่ของ "เก็บไว้" (keep: ชิ้นส่วนบอส เกล็ดมังกร
+    ///    หินขัดเงา · ในกระเป๋ามีรูปกุญแจ) กับเมล็ดที่ไม่ได้ล็อก (mat_store.go putAllMats)
+    /// 2) ที่ปุ่มนั้นไม่ย้าย ฝากทีละชนิดด้วยคำสั่งเดียวกับลากของเข้าคลัง: ของ keep/ของบอส การ์ดวิชา (bl_) แก่นปรับของ (fl_)
+    ///    ไม่ฝาก: ยา ยาบัฟ (bp_) อาหาร ไอเทมร้านเพชร (gx_ เช่นใบคูณ) ใบชุบ (ให้มีในตัวตามที่ตั้ง)</summary>
+    async Task<(int n, string? note)> DepositMaterials(CancellationToken ct)
     {
         const string Kinds = "(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && p.mats ? Object.keys(p.mats).filter(k => p.mats[k] > 0).length : -1; })()";
-        int before = (int)(await EvalAsync<double?>(Kinds, ct) ?? -1);
-        if (before <= 0) return 0;
-        if (!await EvalAsync<bool>("!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('putall'))", ct)) return 0;
-        int after = before;
-        for (int i = 0; i < 10 && after >= before; i++)
+        const string Can = "!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game))";
+        const string Left = """
+            (() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, M = NC.MATERIALS || {}; if (!p || !p.mats) return '';
+              return Object.keys(p.mats).filter(id => p.mats[id] > 0 && /^(mat_|lf_|fs_|lc_|bl_|fl_)/.test(id) && !(M[id] || {}).food)
+                .map(id => id + '|' + p.mats[id] + '|' + String((M[id] || {}).name || id).replace(/[|,]/g, ' ')).join(','); })()
+            """;
+        async Task<int> Settle(int from)
         {
-            await Task.Delay(500, ct);
-            after = (int)(await EvalAsync<double?>(Kinds, ct) ?? before);
+            // เซิร์ฟเวอร์ย้ายของตามรอบส่งข้อมูลถัดไป: รอจนจำนวนชนิดในกระเป๋าเปลี่ยนแล้วนิ่ง
+            int now = from;
+            for (int i = 0; i < 10 && now >= from; i++) { await Task.Delay(500, ct); now = (int)(await EvalAsync<double?>(Kinds, ct) ?? from); }
+            for (int i = 0; i < 4; i++) { await Task.Delay(500, ct); int again = (int)(await EvalAsync<double?>(Kinds, ct) ?? now); if (again == now) break; now = again; }
+            return now;
         }
-        return Math.Max(0, before - after);
+        int before = (int)(await EvalAsync<double?>(Kinds, ct) ?? -1);
+        if (before <= 0 || !await EvalAsync<bool>(Can, ct)) return (0, null);
+        int after = await EvalAsync<bool>("!!NC.MatStore.send('putall')", ct) ? await Settle(before) : before;
+        var left = (await EvalAsync<string>(Left, ct) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.Split('|')).Where(a => a.Length == 3 && int.TryParse(a[1], out var c) && c > 0).ToList();
+        if (left.Count == 0) return (Math.Max(0, before - after), null);
+        foreach (var a in left)
+        {
+            // (เซิร์ฟเวอร์รับได้ไม่กี่คำสั่งต่อวินาที: ปุ่มของเกมเองให้ลากได้ครั้งละ 6 ชนิด)
+            await EvalAsync<bool>($"!!NC.MatStore.send('put', {JsonSerializer.Serialize(a[0])}, {a[1]})", ct);
+            await Task.Delay(400, ct);
+        }
+        int end = await Settle(after);
+        var still = (await EvalAsync<string>(Left, ct) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('|'))
+            .Where(b => b.Length == 3 && left.Any(a => a[0] == b[0])).Select(b => b[2]).ToList();
+        return (Math.Max(0, before - end), still.Count > 0 ? "ฝากไม่เข้า: " + string.Join(", ", still.Take(3)) + (still.Count > 3 ? $" และอีก {still.Count - 3} ชนิด" : "") : null);
     }
 
     /// <summary>ขายของชิ้นนี้ที่ร้านลุงโกโก้ให้เหลือในตัว keep ชิ้น (คำสั่งเดียวกับปุ่มขายของเกม) · null = ไม่เกิน/ล็อกไว้/ขายไม่ได้</summary>

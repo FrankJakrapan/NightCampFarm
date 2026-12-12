@@ -11,8 +11,6 @@ public sealed class BoostHold
     public int HaveBefore { get; set; }
     /// <summary>ใบออกจากกระเป๋าแล้ว: อย่างน้อยถึงเวลานี้ (กดตอน At + 30 นาที)</summary>
     public DateTimeOffset? Until { get; set; }
-    /// <summary>นับเข้าจำนวนที่ใช้ไปแล้ว (ใบออกจากกระเป๋า)</summary>
-    public bool Counted { get; set; }
 }
 
 public enum ExpectKind { ScreenLeaves, SelectedChanges, AutoIs, MapIs, HpAbove, RedAtLeast, AtCamp, PageLoaded }
