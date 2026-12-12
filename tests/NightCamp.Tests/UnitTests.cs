@@ -37,6 +37,19 @@ public sealed class StopCancelsPendingClickTests
     }
 
     [Fact]
+    public void ClickDelay_IsRandomInsideTheSetRange()
+    {
+        // เว้นระหว่างกดสุ่มใหม่ทุกครั้งในช่วงที่ตั้ง ไม่เท่ากันเป๊ะ
+        var s = new AppSettings();
+        Assert.True(s.ClickDelayMinSec < s.ClickDelayMaxSec && s.MapDelayMinSec < s.MapDelayMaxSec);
+        var xs = Enumerable.Range(0, 200).Select(_ => CdpGame.RandomBetween(0.5, 1.0).TotalSeconds).ToList();
+        Assert.All(xs, x => Assert.InRange(x, 0.5, 1.0));
+        Assert.True(xs.Distinct().Count() > 100);
+        Assert.InRange(CdpGame.RandomBetween(1.6, 1.0).TotalSeconds, 1.0, 1.6); // ใส่สลับกันก็ยังอยู่ในช่วง
+        Assert.Equal(0.8, CdpGame.RandomBetween(0.8, 0.8).TotalSeconds, 6);
+    }
+
+    [Fact]
     public async Task CancelDuringStepDelay_SecondClickIsNeverSent()
     {
         var cdp = new StubCdp();

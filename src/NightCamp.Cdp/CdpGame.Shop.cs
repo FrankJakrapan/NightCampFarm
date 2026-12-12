@@ -29,7 +29,7 @@ public sealed partial class CdpGame
         await CloseWindows(ct);
         if (!await ClickSelector("#sq [data-a=autoS]", ct)) return false;
         bool open = false;
-        for (int i = 0; i < 10 && !(open = await AutoWindowOpen(ct)); i++) await Task.Delay(200, ct);
+        for (int i = 0; i < 10 && !(open = await AutoWindowOpen(ct)); i++) await Wait(200, ct);
         if (!open) return false;
         await Pause(ct);
         if (!await EvalAsync<bool>($"!!document.querySelector('{AutoWin} [data-tab=basic].on')", ct)
@@ -239,7 +239,7 @@ public sealed partial class CdpGame
             for (int i = 0; i < ticks; i++)
             {
                 await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mouseWheel", x, y, deltaX = 0, deltaY = want > cur ? -100 : 100 }, ct);
-                await Task.Delay(120, ct);
+                await Wait(120, ct);
             }
             await Pause(ct);
         }
@@ -264,12 +264,12 @@ public sealed partial class CdpGame
             bool arrived = false;
             for (int i = 0; i < 60 && !arrived; i++)
             {
-                await Task.Delay(1000, ct);
+                await Wait(1000, ct);
                 arrived = _s.CampNames.Contains(await Zone(ct) ?? "")
                           && await EvalAsync<bool>("!!window.__nc?.game?.world?.shop", ct);
             }
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ") with { CampUnreachable = true };
-            await Task.Delay(1500, ct);
+            await Wait(1500, ct);
         }
         return null;
     }
@@ -297,7 +297,7 @@ public sealed partial class CdpGame
         long gold2 = await SettledGold(ct);
         long spent = Math.Max(0, gold1 - gold2);
         // ฝากคลังหลังปิดหน้าต่างร้าน และรอให้เซิร์ฟเวอร์ตอบการซื้อขายก่อน (ฝากทันทีหลังซื้อ = ไม่เคยเข้าคลังสักชิ้น)
-        if (plan.DepositKeptGear) { await CloseWindows(ct); await Task.Delay(1500, ct); }
+        if (plan.DepositKeptGear) { await CloseWindows(ct); await Wait(1500, ct); }
         var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
         var (matsDeposited, matsNote) = plan.DepositKeptGear ? await DepositMaterials(ct) : (0, null);
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
@@ -320,7 +320,7 @@ public sealed partial class CdpGame
         int same = 0;
         for (int i = 0; i < 10 && same < 2; i++)
         {
-            await Task.Delay(400, ct);
+            await Wait(400, ct);
             long cur = await Gold(ct);
             same = cur == prev ? same + 1 : 0;
             prev = cur;
@@ -388,7 +388,7 @@ public sealed partial class CdpGame
             await Key("b", ct);
             for (int j = 0; j < 6; j++)
             {
-                await Task.Delay(400, ct);
+                await Wait(400, ct);
                 if (await ShopOpen(ct)) return true;
             }
         }
@@ -405,7 +405,7 @@ public sealed partial class CdpGame
             """;
         var pt = await EvalAsync<string>(js, ct);
         if (string.IsNullOrEmpty(pt)) return false;
-        await Task.Delay(120, ct);
+        await Wait(120, ct);
         pt = await EvalAsync<string>(js, ct); // position after scrolling settled
         return await ClickAt(pt, ct);
     }
@@ -452,11 +452,11 @@ public sealed partial class CdpGame
     async Task<(int gear, int mats, List<string> unsold)> SellByFilter(ShopPlan plan, CancellationToken ct)
     {
         await ClickSelector("#sq .win[data-sq=shop] [data-tab=sell]", ct);
-        await Task.Delay(600, ct);
+        await Wait(600, ct);
         // ตัวกรองหน้าขายของเกมจำค่าที่กดค้างไว้ (เช่นกด "อุปกรณ์" เอง) = แถววัสดุไม่ขึ้นเลย ขายแต่อุปกรณ์จนกระเป๋าเต็ม
         // กลับเป็น "ทั้งหมด" และ "ทุกหมวด" ก่อนทุกครั้ง
-        if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Task.Delay(300, ct);
-        if (await ClickSelector("#sq .win[data-sq=shop] [data-mcat='']", ct)) await Task.Delay(300, ct);
+        if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Wait(300, ct);
+        if (await ClickSelector("#sq .win[data-sq=shop] [data-mcat='']", ct)) await Wait(300, ct);
         var cfg = JsonSerializer.Serialize(new
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
@@ -472,7 +472,7 @@ public sealed partial class CdpGame
         {
             var sel = $"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]";
             if (!await ClickScroll(sel, ct)) continue;
-            await Task.Delay(350, ct);
+            await Wait(350, ct);
             if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) g++;
         }
         var matKeys = doc.GetProperty("mats").EnumerateArray().Select(e => e.GetString()!).ToList();
@@ -487,11 +487,11 @@ public sealed partial class CdpGame
         {
             var sel = $"#sq .win[data-sq=shop] [data-sellm=\"{k}\"]";
             if (!await ClickScroll(sel, ct)) { unsold.Add(k[2..]); continue; } // opens the amount row (defaults to all)
-            await Task.Delay(400, ct);
+            await Wait(400, ct);
             await ClickScroll("#sq .win[data-sq=shop] [data-q=all]", ct);
-            await Task.Delay(250, ct);
+            await Wait(250, ct);
             if (!await ClickScroll(sel, ct)) continue; // confirm
-            await Task.Delay(450, ct);
+            await Wait(450, ct);
             if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) m++;
             else unsold.Add(k[2..]);
         }
@@ -519,9 +519,9 @@ public sealed partial class CdpGame
         if (n is not > 0) return null;
         // ปุ่มของเกมกดสองครั้ง: ครั้งแรกขึ้น "กดอีกครั้ง" ครั้งที่สองขายจริง (ภายใน 3 วิ)
         if (!await ClickScroll("#sq .win[data-sq=shop] [data-sellall]", ct)) return null;
-        await Task.Delay(400, ct);
+        await Wait(400, ct);
         if (!await ClickScroll("#sq .win[data-sq=shop] [data-sellall]", ct)) return null;
-        await Task.Delay(900, ct);
+        await Wait(900, ct);
         int left = await EvalAsync<int>($"({RowsJs}).length", ct);
         // ขายไม่ออกสักชนิด = ให้ขายทีละชนิดต่อ (เดิมนับว่าขายแล้วและข้ามไป)
         return n.Value - left > 0 ? n.Value - left : null;
@@ -570,7 +570,7 @@ public sealed partial class CdpGame
                 if (!await WalkTo("cook", 110, ct)) return $"ไม่ได้ต้มยา (เดินไปหาป้าหมีหม้อดำไม่ถึง)";
                 // เพิ่งวาร์ปลงจากแมปมอน: เกมให้ทำงานฝีมือหลังพ้นการต่อสู้
                 for (int i = 0; i < 15 && !await EvalAsync<bool>("!!(NC.CraftGo && NC.CraftGo.state && NC.CraftGo.state(window.__nc.game).ok)", ct); i++)
-                    await Task.Delay(1000, ct);
+                    await Wait(1000, ct);
                 await CloseWindows(ct);
                 await Key("t", ct); // คุยกับป้าหมีหม้อดำ แล้วกด "เปิดหน้าทำอาหาร" = งานฝีมือของป้า (ทำอาหาร/ต้มยา)
                 await Pause(ct);
@@ -606,7 +606,7 @@ public sealed partial class CdpGame
                 if (!await ClickBrewButton(id, int.Parse(r, CultureInfo.InvariantCulture), ct)) { why = "ไม่เห็นปุ่มต้ม"; break; }
                 // ออนไลน์เซิร์ฟเวอร์เป็นคนต้ม: รอจนจำนวนยาเพิ่ม
                 int now = have;
-                for (int i = 0; i < 16 && now <= have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
+                for (int i = 0; i < 16 && now <= have; i++) { await Wait(500, ct); now = await PotionCount(id, ct); }
                 if (now <= have) { why = "เกมไม่ตอบรับการต้ม"; break; }
                 total += now - have;
                 have = now;
@@ -638,7 +638,7 @@ public sealed partial class CdpGame
     async Task<string> BuyPotions(ShopPlan plan, CancellationToken ct)
     {
         await ClickSelector("#sq .win[data-sq=shop] [data-tab=buy]", ct);
-        await Task.Delay(600, ct);
+        await Wait(600, ct);
         var parts = new List<string>();
         long reserve = ShopBudget.KeepForPotions(await Gold(ct), plan.GoldReserve);
         foreach (var (id, count, sizeOnly) in PotionJobs(plan))
@@ -668,14 +668,14 @@ public sealed partial class CdpGame
     async Task<bool> CartBuy(string id, int n, CancellationToken ct)
     {
         if (!await ClickScroll($"#sq [data-cart=\"{id}\"]", ct)) return false;
-        await Task.Delay(400, ct);
+        await Wait(400, ct);
         if (!await ClickScroll($"#sq [data-inp=\"cart:{id}\"]", ct)) return false;
         await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "rawKeyDown", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
         await _cdp.SendAsync("Input.dispatchKeyEvent", new { type = "keyUp", key = "a", code = "KeyA", windowsVirtualKeyCode = 65, modifiers = 2 }, ct);
         await _cdp.SendAsync("Input.insertText", new { text = n.ToString(CultureInfo.InvariantCulture) }, ct);
-        await Task.Delay(300, ct);
+        await Wait(300, ct);
         if (!await ClickScroll("#sq [data-cgo=\"1\"]", ct)) return false;
-        await Task.Delay(800, ct);
+        await Wait(800, ct);
         return true;
     }
 
@@ -695,7 +695,7 @@ public sealed partial class CdpGame
         long reserve = ShopBudget.KeepForExtras(plan.GoldReserve);
         if (ShopBudget.Affordable(await Gold(ct), reserve, price, 1) == 0) return $"ไม่ได้ซื้อขนนก (กันเงินไว้ {reserve:N0} สำหรับยาและค่าวาร์ป)";
         await ClickSelector("#sq .win[data-sq=shop] [data-tab=buy]", ct);
-        await Task.Delay(600, ct);
+        await Wait(600, ct);
         for (int round = 0; round < 3 && have < plan.KeepFeathers; round++)
         {
             int n = ShopBudget.Affordable(await Gold(ct), reserve, price, plan.KeepFeathers - have);
@@ -703,7 +703,7 @@ public sealed partial class CdpGame
             if (!await CartBuy("feather", n, ct)) break;
             int now = have;
             // ออนไลน์เซิร์ฟเวอร์ตอบช้ากว่าการกด: รอจำนวนเพิ่ม
-            for (int i = 0; i < 6 && now <= have; i++) { now = await FeatherCount(ct); if (now <= have) await Task.Delay(500, ct); }
+            for (int i = 0; i < 6 && now <= have; i++) { now = await FeatherCount(ct); if (now <= have) await Wait(500, ct); }
             if (now <= have) break; // purchase did not go through
             have = now;
         }
@@ -764,13 +764,13 @@ public sealed partial class CdpGame
                 var left = sent;
                 for (int i = 0; i < 16 && left.Count > 0; i++)
                 {
-                    await Task.Delay(500, ct);
+                    await Wait(500, ct);
                     left = await EvalAsync<List<long>>($"{Left}({JsonSerializer.Serialize(sent)})", ct) ?? left;
                 }
                 moved += sent.Count - left.Count;
                 if (left.Count == 0) break;
                 only = left;
-                if (round == 0) await Task.Delay(1000, ct); // ให้พ้นช่วงกันส่งซ้ำ 5 วิของเกมก่อนส่งรอบสอง
+                if (round == 0) await Wait(1000, ct); // ให้พ้นช่วงกันส่งซ้ำ 5 วิของเกมก่อนส่งรอบสอง
                 else note = $"ค้าง {left.Count} ชิ้น";
             }
         }
@@ -800,8 +800,8 @@ public sealed partial class CdpGame
         {
             // เซิร์ฟเวอร์ย้ายของตามรอบส่งข้อมูลถัดไป: รอจนจำนวนชนิดในกระเป๋าเปลี่ยนแล้วนิ่ง
             int now = from;
-            for (int i = 0; i < 10 && now >= from; i++) { await Task.Delay(500, ct); now = (int)(await EvalAsync<double?>(Kinds, ct) ?? from); }
-            for (int i = 0; i < 4; i++) { await Task.Delay(500, ct); int again = (int)(await EvalAsync<double?>(Kinds, ct) ?? now); if (again == now) break; now = again; }
+            for (int i = 0; i < 10 && now >= from; i++) { await Wait(500, ct); now = (int)(await EvalAsync<double?>(Kinds, ct) ?? from); }
+            for (int i = 0; i < 4; i++) { await Wait(500, ct); int again = (int)(await EvalAsync<double?>(Kinds, ct) ?? now); if (again == now) break; now = again; }
             return now;
         }
         int before = (int)(await EvalAsync<double?>(Kinds, ct) ?? -1);
@@ -814,7 +814,7 @@ public sealed partial class CdpGame
         {
             // (เซิร์ฟเวอร์รับได้ไม่กี่คำสั่งต่อวินาที: ปุ่มของเกมเองให้ลากได้ครั้งละ 6 ชนิด)
             await EvalAsync<bool>($"!!NC.MatStore.send('put', {JsonSerializer.Serialize(a[0])}, {a[1]})", ct);
-            await Task.Delay(400, ct);
+            await Wait(400, ct);
         }
         int end = await Settle(after);
         var still = (await EvalAsync<string>(Left, ct) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('|'))
@@ -839,7 +839,7 @@ public sealed partial class CdpGame
         int now = bag;
         for (int i = 0; i < 10 && now >= bag; i++)
         {
-            await Task.Delay(500, ct);
+            await Wait(500, ct);
             now = (int)(await EvalAsync<double?>(Bag, ct) ?? bag);
         }
         return now < bag ? $"{name} {bag - now} ใบ (เหลือในตัว {now})" : null;
@@ -859,7 +859,7 @@ public sealed partial class CdpGame
         int now = bag;
         for (int i = 0; i < 10 && now == bag; i++)
         {
-            await Task.Delay(500, ct);
+            await Wait(500, ct);
             now = (await EvalAsync<int[]>(Count, ct) is [var b, _]) ? b : bag;
         }
         return now == bag ? $"{name}: คลังไม่ตอบ"
@@ -879,7 +879,7 @@ public sealed partial class CdpGame
             if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('put', {key}, {have}))", ct))
                 return $"{name}: ยืนไม่ถึงคลังลุงโกโก้";
             int now = have;
-            for (int i = 0; i < 10 && now == have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
+            for (int i = 0; i < 10 && now == have; i++) { await Wait(500, ct); now = await PotionCount(id, ct); }
             if (now == have) noReply = true;
             stored += have - now;
         }
@@ -896,7 +896,7 @@ public sealed partial class CdpGame
         int have = await PotionCount(id, ct);
         if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.MatStore.send('take', {key}, {n}))", ct)) return 0;
         int now = have;
-        for (int i = 0; i < 10 && now <= have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
+        for (int i = 0; i < 10 && now <= have; i++) { await Wait(500, ct); now = await PotionCount(id, ct); }
         return Math.Max(0, now - have);
     }
 
@@ -918,13 +918,13 @@ public sealed partial class CdpGame
         bool ready = false;
         for (int i = 0; i < 60 && !ready; i++)
         {
-            await Task.Delay(1000, ct);
+            await Wait(1000, ct);
             ready = await EvalAsync<bool>("!!document.querySelector('#sq .win[data-sq=craft] [data-durfix]')", ct);
         }
         if (!ready) { await CloseWindows(ct); return $"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่ง/เปิดหน้าซ่อมไม่ได้"; }
         await Pause(ct);
         bool clicked = await ClickSelector("#sq .win[data-sq=craft] [data-durfix]", ct);
-        await Task.Delay(1500, ct);
+        await Wait(1500, ct);
         var after = await MinDurability(ct);
         await CloseWindows(ct);
         return clicked && after > min ? $"ซ่อมของ {min}% → {after}%" : $"ซ่อมของไม่สำเร็จ (ความทน {min}%)";

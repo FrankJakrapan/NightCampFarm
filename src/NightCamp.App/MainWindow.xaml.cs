@@ -490,6 +490,8 @@ public partial class MainWindow : Window
         RefreshBackupWarns();
         CbWarp.IsChecked = s.AllowWarp;
         TbTick.Text = s.TickSeconds.ToString();
+        TbClickMin.Text = Sec(s.ClickDelayMinSec); TbClickMax.Text = Sec(s.ClickDelayMaxSec);
+        TbWarpDelayMin.Text = Sec(s.MapDelayMinSec); TbWarpDelayMax.Text = Sec(s.MapDelayMaxSec);
         TbStuck.Text = s.StuckMinutes.ToString();
         TbCamp.Text = s.CampAutoMaxMinutes.ToString();
         TbRetry.Text = s.MaxAttemptsPerStep.ToString();
@@ -595,9 +597,19 @@ public partial class MainWindow : Window
     {
         if (sender is not Button { Tag: string t } || t.Split('|') is not [var name, var step]) return;
         if (FindName(name) is not TextBox tb) return;
+        if (step.Contains('.'))
+        {
+            // ช่องวินาทีมีทศนิยม (หน่วงเวลาการกด): ทีละ 0.1
+            double.TryParse(tb.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d);
+            tb.Text = Sec(Math.Max(0, Math.Round(d + double.Parse(step, System.Globalization.CultureInfo.InvariantCulture), 1)));
+            return;
+        }
         int.TryParse(tb.Text.Trim(), out var v);
         tb.Text = Math.Max(0, v + int.Parse(step)).ToString();
     }
+
+    static string Sec(double v) => v.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
+    static double SecOf(string t) => Math.Round(double.Parse(t.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), 2);
 
     static void Pick(System.Windows.Controls.ComboBox cb, string tag)
     {
@@ -779,6 +791,8 @@ public partial class MainWindow : Window
             s.LevelAbove = I(TbLvAbove.Text, 0, 50);
             s.AllowWarp = CbWarp.IsChecked == true;
             s.TickSeconds = I(TbTick.Text, 2, 60);
+            s.ClickDelayMinSec = SecOf(TbClickMin.Text); s.ClickDelayMaxSec = SecOf(TbClickMax.Text);
+            s.MapDelayMinSec = SecOf(TbWarpDelayMin.Text); s.MapDelayMaxSec = SecOf(TbWarpDelayMax.Text);
             s.StuckMinutes = I(TbStuck.Text, 2, 60);
             s.CampAutoMaxMinutes = I(TbCamp.Text, 2, 60);
             s.MaxAttemptsPerStep = I(TbRetry.Text, 1, 10);
@@ -1506,6 +1520,19 @@ public partial class MainWindow : Window
                 ? $"ต้องมากกว่า {min} (จำนวนที่กลับไปซื้อ)" : null);
         R(TbPort, 1024, 65535); R(TbTick, 2, 60); R(TbStuck, 2, 60); R(TbCamp, 2, 60);
         R(TbRetry, 1, 10); R(TbCooldown, 1, 60); R(TbLogFile, 64, 102400); R(TbLogDays, 1, 90); R(TbLogTotal, 1, 1024);
+        // หน่วงเวลาการกด (วินาที มีทศนิยม): ช้าสุดต้องไม่น้อยกว่าเร็วสุด
+        static string? Dbl(string t, double min, double max) =>
+            !double.TryParse(t.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? "ใส่เป็นตัวเลข เช่น 0.5"
+            : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:0.0}–{max:0.0} วินาที" : null;
+        void Range(TextBox lo, TextBox hi, double min, double max)
+        {
+            _rules[lo] = () => Dbl(lo.Text, min, max);
+            _rules[hi] = () => Dbl(hi.Text, min, max) ??
+                (double.TryParse(lo.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a)
+                 && double.TryParse(hi.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var b) && b < a
+                    ? "ช้าสุดต้องไม่น้อยกว่าเร็วสุด" : null);
+        }
+        Range(TbClickMin, TbClickMax, 0.2, 10); Range(TbWarpDelayMin, TbWarpDelayMax, 0.8, 10);
 
         // ช่องที่มีปุ่ม −/+ และหน่วยอยู่ข้าง ๆ: ข้อความผิดอยู่ใต้ทั้งแถว
         foreach (var tb in _rules.Keys) _errors[tb] = AddErrorLine(tb.Parent is StackPanel { Orientation: Orientation.Horizontal } row ? row : tb);

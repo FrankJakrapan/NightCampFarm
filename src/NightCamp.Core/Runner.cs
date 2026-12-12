@@ -41,7 +41,8 @@ public sealed class Runner
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception ex) { Faulted?.Invoke(ex); }
-            try { await _clock.Delay(TimeSpan.FromSeconds(_s.TickSeconds), ct); }
+            // รอบตรวจจอสุ่ม 85–125% ของที่ตั้ง: ไม่ให้แอปกดตรงจังหวะเดิมทุก 3.00 วิ
+            try { await _clock.Delay(TimeSpan.FromSeconds(_s.TickSeconds * (0.85 + Random.Shared.NextDouble() * 0.4)), ct); }
             catch (OperationCanceledException) { break; }
         }
     }
