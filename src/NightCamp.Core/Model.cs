@@ -261,8 +261,13 @@ public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ป�
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
 public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
 
+/// <summary>ไปขายเฉพาะของที่ผู้ใช้เลือกไว้ในลิสต์ (หน้ากระเป๋าและคลัง) ไม่ซื้อยา ไม่ขายอย่างอื่น</summary>
+public sealed record SellPicksCmd(MapRef Camp, IReadOnlyList<SellPick> Picks) : GameCommand($"ขายของในลิสต์ {Picks.Count} ชิ้นให้ลุงโกโก้");
+
 public sealed class ShopPlan
 {
+    /// <summary>ของที่ผู้ใช้เลือกไว้ขาย: ขายให้ก่อน ไม่ขึ้นกับตัวกรองการขาย</summary>
+    public IReadOnlyList<SellPick> Picks { get; init; } = [];
     public MapRef Camp { get; init; } = new();
     /// <summary>รหัสยาในร้าน (red, red_m, red_l, blue_l...) → ซื้อให้ครบกี่ขวด</summary>
     public Dictionary<string, int> Buy { get; init; } = [];
@@ -311,6 +316,10 @@ public sealed record MapInfo(string Region, string Name, int LvMin, int LvMax)
     public IReadOnlyList<string>? Resist { get; init; }
     public int? MineLv { get; init; }
     public string? Blocked { get; init; }
+    /// <summary>อันดับในรายการ "แมพที่เหมาะกับเรา" ของแผนที่ในเกม (1 = บนสุด) · null = เกมไม่แนะนำ</summary>
+    public int? Rank { get; init; }
+    /// <summary>เกมบอกว่าแมปนี้เข้ากับอาชีพเราแค่ไหน: เหมาะ / พอได้ / ลำบาก</summary>
+    public string? Fit { get; init; }
 }
 
 /// <summary>Turn AUTO on/off. WarpBack: null = leave the Premium "warp to saved spot" switch alone.</summary>
@@ -334,6 +343,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public string? LandedMap { get; init; }
     /// <summary>แมปที่ยังไม่เคยไป: วาร์ปไปจุดใกล้สุดแล้วกำลังเดินต่อด้วยระบบนำทางของเกม (ใช้เวลาหลายนาที)</summary>
     public bool Walking { get; init; }
+    /// <summary>ผลการขายของในลิสต์ที่ผู้ใช้เลือก</summary>
+    public PickSale? PickSale { get; init; }
     /// <summary>ไปร้านไม่สำเร็จเพราะกลับไม่ถึงแคมป์ (ยังยืนอยู่ในแมปมอน)</summary>
     public bool CampUnreachable { get; init; }
     /// <summary>ตามตีบอส: เห็นบอสในแมปนี้</summary>

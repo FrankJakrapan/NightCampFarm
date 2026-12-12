@@ -7,7 +7,7 @@ namespace NightCamp.App;
 
 /// <summary>
 /// กล่องข้อความ/ถามยืนยันธีมเดียวกับแอป (แทน MessageBox ของ Windows) · เรียกแบบเดียวกับ MessageBox.Show
-/// ปุ่มหลัก (ตกลง/ใช่) สีทองอยู่ขวาสุด · Enter = ปุ่มหลัก · Esc / ✕ = ไม่ / ยกเลิก
+/// ปุ่มหลัก (ตกลง/ใช่) สีทองอยู่ขวาสุด · Enter = ปุ่มหลัก (หรือปุ่มที่ส่งมาใน enter สำหรับเรื่องที่ย้อนกลับไม่ได้) · Esc / ✕ = ไม่ / ยกเลิก
 /// </summary>
 public partial class AppDialog : Window
 {
@@ -16,7 +16,7 @@ public partial class AppDialog : Window
     AppDialog() => InitializeComponent();
 
     public static MessageBoxResult Show(Window? owner, string message, string title,
-        MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage icon = MessageBoxImage.None)
+        MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage icon = MessageBoxImage.None, MessageBoxResult enter = MessageBoxResult.None)
     {
         var d = new AppDialog { Title = title };
         if (owner is { IsLoaded: true }) d.Owner = owner;
@@ -54,12 +54,12 @@ public partial class AppDialog : Window
         foreach (var (text, r) in list)
         {
             bool main = r is MessageBoxResult.OK or MessageBoxResult.Yes;
-            var b = new Button { Content = text, Style = (Style)d.FindResource("DlgBtn"), IsDefault = main, IsCancel = r == cancel };
+            var b = new Button { Content = text, Style = (Style)d.FindResource("DlgBtn"), IsDefault = enter == MessageBoxResult.None ? main : r == enter, IsCancel = r == cancel };
             b.SetResourceReference(BackgroundProperty, main ? "Accent" : "SecondaryBtnBg");
             b.SetResourceReference(ForegroundProperty, main ? "AccentFg" : "SecondaryBtnFg");
             b.Click += (_, _) => { d._result = r; d.Close(); };
             d.PnlButtons.Children.Add(b);
-            if (main) primary = b;
+            if (b.IsDefault) primary = b;
         }
         d.Loaded += (_, _) => (primary ?? d.PnlButtons.Children.OfType<Button>().LastOrDefault())?.Focus();
 

@@ -251,14 +251,15 @@ public sealed partial class CdpGame
     async Task<string?> Zone(CancellationToken ct) =>
         await EvalAsync<string>("(() => { const e = document.querySelector('#sq [data-f=zone]'); return e ? e.textContent.trim() : ''; })()", ct);
 
-    async Task<CommandResult> ShopTrip(ShopPlan plan, CancellationToken ct)
+    /// <summary>พาตัวละครกลับแคมป์ด้วยการวาร์ป · null = อยู่แคมป์แล้ว</summary>
+    async Task<CommandResult?> ReachCamp(MapRef camp, CancellationToken ct)
     {
         await StopQuestAuto(ct);
         await CloseWindows(ct);
         if (!_s.CampNames.Contains(await Zone(ct) ?? ""))
         {
             // Warp (works with AUTO on, from anywhere); walking would need AUTO off on a farm map.
-            var t = await Travel(new TravelCmd(plan.Camp, true, null, null), ct, warpOnly: true);
+            var t = await Travel(new TravelCmd(camp, true, null, null), ct, warpOnly: true);
             if (!t.Ok) return CommandResult.Fail(t.Detail == FailCodes.NoGold ? FailCodes.NoGold : "กลับแคมป์ไม่ได้: " + t.Detail) with { CampUnreachable = true };
             bool arrived = false;
             for (int i = 0; i < 60 && !arrived; i++)
@@ -270,12 +271,20 @@ public sealed partial class CdpGame
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ") with { CampUnreachable = true };
             await Task.Delay(1500, ct);
         }
+        return null;
+    }
+
+    async Task<CommandResult> ShopTrip(ShopPlan plan, CancellationToken ct)
+    {
+        if (await ReachCamp(plan.Camp, ct) is { } fail) return fail;
         // ต้มยาที่ป้าหมีหม้อดำ ซ่อมของที่ป๋าหมูหริ่ง (ตามบทบาท NPC ของเกม) แล้วค่อยไปลุงโกโก้
         // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
         var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
         var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
         if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
-        if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)");
+        // ของที่ผู้ใช้เลือกไว้ขายเอง: ขายก่อนตัวกรองอัตโนมัติ
+        var picked = plan.Picks.Count > 0 ? (await SellPicks(plan.Picks, ct)).sale : null;
+        if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)") with { PickSale = picked };
 
         long gold0 = await SettledGold(ct);
         var (gear, mats, unsold) = await SellByFilter(plan, ct);
@@ -297,8 +306,8 @@ public sealed partial class CdpGame
         if (blues != null) leaves = leaves == null ? blues : leaves + " · " + blues;
         await CloseWindows(ct);
         return CommandResult.Success(
-            (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (matsNote != null ? $" ({matsNote})" : "") + (leaves != null ? " · " + leaves : "")
-            + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : ""));
+            (picked != null ? SaleText(picked) + " · " : "") + (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (matsNote != null ? $" ({matsNote})" : "") + (leaves != null ? " · " + leaves : "")
+            + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : "")) with { PickSale = picked };
     }
 
     async Task<long> Gold(CancellationToken ct) =>
@@ -708,7 +717,7 @@ public sealed partial class CdpGame
     /// คืนจำนวนชิ้นที่ออกจากกระเป๋า + เหตุผลจากเกมถ้าฝากไม่ครบ
     /// (เดิมฝากผ่าน NC.QUIBag.deposit ทันทีหลังซื้อยา แล้วรอแค่ 5 วิ = ไม่เคยเข้าคลังสักชิ้น)
     /// </summary>
-    async Task<(int n, string? note)> DepositGear(CancellationToken ct)
+    async Task<(int n, string? note)> DepositGear(CancellationToken ct, List<long>? these = null)
     {
         // ข้อความที่เกมแจ้ง (toast) ระหว่างฝาก รวมคำปฏิเสธของเซิร์ฟเวอร์ที่ตอบกลับทีหลัง
         const string Listen = """
@@ -741,7 +750,7 @@ public sealed partial class CdpGame
         int moved = 0;
         try
         {
-            List<long>? only = null;
+            List<long>? only = these;
             for (int round = 0; round < 2; round++)
             {
                 var js = await EvalAsync<string>($"{Put}({(only == null ? "null" : JsonSerializer.Serialize(only))})", ct);

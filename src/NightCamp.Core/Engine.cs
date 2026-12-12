@@ -72,6 +72,31 @@ public sealed class Engine
     /// <summary>ปุ่มรีเฟรชในแอป: อ่านตารางบอสจากเกมรอบถัดไป</summary>
     public void RequestBossRefresh() => _bossRefresh = true;
 
+    /// <summary>ลิสต์ของที่ผู้ใช้เลือกไว้ขายให้ลุงโกโก้</summary>
+    public SellList SellList { get; set; } = new();
+    DateTimeOffset _sellRetryAt;
+    int _sellFails;
+
+    /// <summary>
+    /// ขายของในลิสต์: "ขายตอนนี้" = กลับแคมป์ไปขายเลย · "รอบหน้า" = รอจนตัวละครอยู่แคมป์
+    /// รอบไปร้านปกติขายลิสต์ให้อยู่แล้ว (ShopPlan.Picks) ตรงนี้ไว้สำหรับตอนที่ไม่มีเหตุให้ไปร้าน หรือใช้ Premium ไปร้าน
+    /// </summary>
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? SellPicksStep(Observation o, DateTimeOffset now)
+    {
+        if (SellList.When is not (SellWhen.Now or SellWhen.NextTrip) || now < _sellRetryAt || SellList.Picks is not { Count: > 0 } picks) return null;
+        if (SellList.When == SellWhen.NextTrip && !IsCamp(o.MapName)) return null;
+        var plan = $"ขายของในลิสต์ {picks.Count} ชิ้น";
+        if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(plan + " · กลับแคมป์ไปหาลุงโกโก้", now);
+        return (plan + " · ไปหาลุงโกโก้", new SellPicksCmd(_s.CampMap, picks), ("sell-picks", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
+    }
+
+    void NotePickSale(PickSale r)
+    {
+        _sellFails = 0;
+        SellList.Apply(r);
+        _log.Write("sell_picks", new { sold = r.Sold.Count, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
+    }
+
     MapRef Target => _boss is { } tb ? BossMap(tb) : FarmTarget;
     MapRef? _bossMap;
     /// <summary>แมปที่จะไปหาบอส: บอส "ย่าน" = แมปที่กำลังไล่ดูในย่าน · บอสจุดเกิดแน่นอน = แมปของบอส</summary>
@@ -365,6 +390,20 @@ public sealed class Engine
             throw;
         }
 
+        if (res.PickSale is { } sale) NotePickSale(sale);
+        if (!res.Ok && cmd is SellPicksCmd && !res.CampUnreachable)
+        {
+            // ขายลิสต์ไม่ได้ไม่ใช่เหตุให้หยุดฟาร์ม: ลองใหม่ 2 ครั้ง แล้วเลิกจนกว่าผู้ใช้จะกดอีก
+            State.Attempts.Remove(key);
+            _sellRetryAt = now + TimeSpan.FromMinutes(1);
+            if (++_sellFails >= 3)
+            {
+                _sellFails = 0;
+                SellList.Order(SellWhen.NotYet);
+                _log.Problem("sell-picks", $"ขายของในลิสต์ไม่สำเร็จ: {res.Detail} · ของยังอยู่ในลิสต์ กดขายใหม่ได้ที่แท็บกระเป๋าและคลัง");
+            }
+            return Report(obs, $"{plan} · ไม่สำเร็จ: {res.Detail}", cmd);
+        }
         if (!res.Ok && cmd is ChangeChannelCmd)
         {
             // ย้ายไม่ได้ (ไม่มี CH ว่าง / เกมให้รอ) ไม่ใช่ขั้นค้าง: ฟาร์มต่อ แล้วดูใหม่หลังพักการย้าย
@@ -620,6 +659,8 @@ public sealed class Engine
             return ($"{why} · กลับแคมป์ไปหาลุงโกโก้", new ShopTripCmd(BuildShopPlan()),
                 ("shop", ExpectKind.RedAtLeast, Math.Max(1, _s.MinRedPotions).ToString(), TimeSpan.FromSeconds(20)));
         }
+
+        if (SellPicksStep(o, now) is { } sell) return sell;
 
         if (LowRed(o))
         {
@@ -1143,6 +1184,7 @@ public sealed class Engine
         if (_s.BuyPotions && _s.BuyBlueTo > 0) buy[SpPlan?.Best.Size.Id ?? "blue_m"] = _s.BuyBlueTo;
         return new ShopPlan
         {
+            Picks = SellList.When == SellWhen.NotYet ? [] : SellList.Picks,
             Camp = _s.CampMap,
             Buy = buy,
             Reserve = reserve > 0 ? new() { ["red_l"] = reserve } : [],
@@ -1732,8 +1774,8 @@ public sealed class Engine
     /// ข้อมูลแมปทั้งหมดจากข้อมูลที่เกมโหลดไว้ในหน้าเกม (ไม่ขอจากเซิร์ฟเวอร์): ยังไม่มี / เลเวลขึ้น (EXP ที่นี่ % เปลี่ยนตามเลเวล) / กดอ่านใหม่
     /// อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม
     /// </summary>
-    /// <summary>2 = ไม่มีดันเจี้ยนรายวันในรายชื่อแมป</summary>
-    const int MapBookVersion = 2;
+    /// <summary>2 = ไม่มีดันเจี้ยนรายวันในรายชื่อแมป · 3 = มีอันดับ "แมพที่เหมาะกับเรา" ของเกม</summary>
+    public const int MapBookVersion = 3;
 
     async Task MaybeReadMapBookAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
@@ -1982,9 +2024,12 @@ public sealed class Engine
             await StopLifeAsync(why, ct);
             return Report(o, $"อาชีพเสริม: เลิก{SeasonKinds.SkillName(was)} ({why}) · กลับไปฟาร์มตามปกติ", new LifeStopCmd());
         }
+        // สั่งขายของในลิสต์ระหว่างทำอาชีพเสริม: พักอาชีพเสริมไปขายก่อน แล้วค่อยกลับมาทำต่อ
+        if (State.LifeJob != null && SellList.When == SellWhen.Now && SellPicksStep(o, now) != null) { await StopLifeAsync("ไปขายของในลิสต์", ct); return null; }
         var (want, head) = life;
         var step = State.Season?.Current?.No;
         // ยังไม่เริ่ม: ซื้อยา/ขายของที่ถึงรอบไปก่อน (ไม่ให้ค้างตอนกลับไปฟาร์ม)
+        if (State.LifeJob == null && SellPicksStep(o, now) != null) return null;
         if (State.LifeJob == null && ShopReason(o) != null
             && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes))) return null;
         bool atFarm = (o.MapId ?? _obsMapId) == LifeFarmId;

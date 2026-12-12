@@ -76,12 +76,12 @@ public partial class MainWindow : Window
                 Tabs.SelectedIndex = 1;
                 AppDialog.Show(this,
                     "ยินดีต้อนรับ! ก่อนเริ่มฟาร์มให้ตั้งค่า 3 อย่างนี้แล้วกด \"บันทึกการตั้งค่า\":\n\n" +
-                    "1. แมปและการฟาร์ม → เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร (และแมปสำรอง ถ้าใช้) · ต้องเลือกก่อนถึงจะเริ่มฟาร์มได้\n" +
-                    "2. ตัวละครและระบบ → เลือกเซิร์ฟเวอร์ และช่องตัวละคร\n" +
-                    "3. ตัวกรองการขาย → เลือกธาตุอาวุธที่จะเก็บไว้\n\n" +
+                    "1. เริ่มต้น → เลือกเซิร์ฟเวอร์ และช่องตัวละคร\n" +
+                    "2. แมป → เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร (และแมปสำรอง ถ้าใช้) · ต้องเลือกก่อนถึงจะเริ่มฟาร์มได้\n" +
+                    "3. กลับแคมป์และขายของ › ขายอะไรบ้าง → เลือกธาตุอาวุธที่จะเก็บไว้\n\n" +
                     "จากนั้นกด ▶ เริ่มฟาร์ม แอปจะเปิดเบราว์เซอร์ให้ ล็อกอินเกมเองในหน้าต่างนั้นครั้งแรกครั้งเดียว",
                     "Night Camp Farm · ตั้งค่าครั้งแรก", MessageBoxButton.OK, MessageBoxImage.Information);
-            }; // เปิดหน้าตั้งค่าครั้งแรกที่ "แมปและการฟาร์ม"
+            }; // เปิดหน้าตั้งค่าครั้งแรกที่ "เริ่มต้น"
         ThemeManager.Changed += SyncThemeButtons;
         Closed += (_, _) => ThemeManager.Changed -= SyncThemeButtons;
         SyncThemeButtons();
@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         };
         ShowSummary();
         LoadBossesFromState();
+        SetupBag();
         var args = Environment.GetCommandLineArgs();
         if (args.Contains("--new-night")) new StateStore(StatePath).NewNight(DateTimeOffset.UtcNow);
         if (args.Contains("--start")) Loaded += (_, _) => Start_Click(this, new RoutedEventArgs());
@@ -124,7 +125,7 @@ public partial class MainWindow : Window
             var game = new CdpGame(_cdp, _settings);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log);
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList };
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
             _runner.Ticked += r => Dispatcher.BeginInvoke(() => ShowTick(r));
@@ -136,6 +137,7 @@ public partial class MainWindow : Window
             _runner.Start();
             KeepAwake(true); // no sleep / screen-off while farming
             SetPill(_runner.Paused ? "เฝ้าดูอย่างเดียว" : "กำลังฟาร์ม", _runner.Paused ? PillWarn : PillRun);
+            ShowSellBar();
             if (_expTestOnStart) { _expTestOnStart = false; ExpTest_Click(this, new RoutedEventArgs()); }
         }
         catch (Exception ex)
@@ -152,6 +154,7 @@ public partial class MainWindow : Window
         BtnPause.Content = _runner.Paused ? "▶ ทำต่อ" : "⏸ พัก";
         SetPill(_runner.Paused ? "พัก (ดูอย่างเดียว)" : "กำลังฟาร์ม", _runner.Paused ? PillWarn : PillRun);
         _log?.Write(_runner.Paused ? "paused" : "resumed");
+        ShowSellBar();
     }
 
     async void Stop_Click(object sender, RoutedEventArgs e) => await StopAsync("กดหยุด");
@@ -175,6 +178,7 @@ public partial class MainWindow : Window
         SetPill("หยุดแล้ว (" + reason + ")", PillIdle);
         TxtPlan.Text = $"แอปหยุดทำงานแล้ว ({reason}) · กด ▶ เริ่มฟาร์ม เพื่อทำต่อ";
         ShowSummary();
+        ShowSellBar();
     }
 
     // ---------- การ์ดจอของเบราว์เซอร์เกม ----------
@@ -189,6 +193,7 @@ public partial class MainWindow : Window
         foreach (var g in _gpus)
             CbGpu.Items.Add(new ComboBoxItem { Tag = g.Id, Content = g.Name + (_gpus.Count < 2 ? "" : g.Discrete ? " (การ์ดแยก)" : " (ออนบอร์ด)") });
         Pick(CbGpu, GpuList.Resolve(_gpus, _settings.BrowserGpu)?.Id ?? GpuList.Auto);
+        ShowDashGpu();
     }
 
     async void Gpu_Changed(object sender, SelectionChangedEventArgs e)
@@ -196,21 +201,26 @@ public partial class MainWindow : Window
         if (_loadingUi || CbGpu.SelectedItem == null) return;
         _settings.BrowserGpu = Tag(CbGpu); // บันทึกทันที ไม่ต้องกดบันทึกการตั้งค่า
         _settings.Save(SettingsPath);
+        ShowDashGpu();
+        UpdateNavSummaries();
         await ShowActiveGpuAsync();
     }
+
+    /// <summary>แดชบอร์ดบอกการ์ดจอที่เลือกไว้ กดแล้วไปเปลี่ยนในหน้าตั้งค่า</summary>
+    void ShowDashGpu() => BtnDashGpu.Content = $"🖥 เปิดเกมด้วยการ์ดจอ: {(CbGpu.SelectedItem as ComboBoxItem)?.Content} · เปลี่ยน →";
 
     /// <summary>บอกการ์ดจอที่หน้าต่างเกมใช้อยู่จริง · หน้าต่างเดิมเปิดค้างด้วยการ์ดอื่น = เตือนให้ปิดก่อน (เปลี่ยนการ์ดได้ตอนเปิดใหม่เท่านั้น)</summary>
     async Task ShowActiveGpuAsync()
     {
         var active = await EdgeLauncher.ActiveGpuAsync(_settings.CdpPort, CancellationToken.None);
-        TxtGpu.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
+        TxtGpu.Visibility = TxtDashGpu.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
         if (active == null) return;
         var want = GpuList.Resolve(_gpus, _settings.BrowserGpu);
         bool ok = want == null || active.Contains(want.Name, StringComparison.OrdinalIgnoreCase);
         var name = _gpus.FirstOrDefault(g => active.Contains(g.Name, StringComparison.OrdinalIgnoreCase))?.Name ?? active;
-        TxtGpu.Text = ok ? $"✔ หน้าต่างเกมใช้ {name} อยู่"
+        TxtGpu.Text = TxtDashGpu.Text = ok ? $"✔ หน้าต่างเกมใช้ {name} อยู่"
             : $"หน้าต่างเกมที่เปิดอยู่ยังใช้ {name} · กดหยุด ปิดหน้าต่างเกม แล้วกด ▶ เริ่มฟาร์มใหม่ เพื่อเปลี่ยนเป็น {want!.Name}";
-        TxtGpu.SetResourceReference(TextBlock.ForegroundProperty, ok ? "GoodText" : "BadText");
+        foreach (var tb in new[] { TxtGpu, TxtDashGpu }) tb.SetResourceReference(TextBlock.ForegroundProperty, ok ? "GoodText" : "BadText");
     }
 
     void NewNight_Click(object sender, RoutedEventArgs e)
@@ -477,6 +487,7 @@ public partial class MainWindow : Window
         CbLvRange.IsChecked = s.LevelRangeOn;
         TbLvBelow.Text = s.LevelBelow.ToString();
         TbLvAbove.Text = s.LevelAbove.ToString();
+        RefreshBackupWarns();
         CbWarp.IsChecked = s.AllowWarp;
         TbTick.Text = s.TickSeconds.ToString();
         TbStuck.Text = s.StuckMinutes.ToString();
@@ -548,7 +559,7 @@ public partial class MainWindow : Window
 
     /// <summary>ช่องติ๊กสกิล Q E R F … (Tag = ช่องของเกม เช่น "q", "2:q")</summary>
     IEnumerable<CheckBox> SkillSlotBoxes() =>
-        Descendants(PnlAuto).OfType<CheckBox>().Where(c => c.Tag is string);
+        Descendants(PnlAutoSkill).OfType<CheckBox>().Where(c => c.Tag is string);
 
     static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
@@ -559,12 +570,12 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>หน้า AUTO ในเกม: ปิดสวิตช์หลัก = ใช้ค่าในเกม · รัศมีใช้ได้เฉพาะโหมดรัศมีรอบตัว</summary>
+    /// <summary>หมวดการต่อสู้: ปิดสวิตช์หลัก = ใช้ค่าในเกม (ยังกดดูแท็บย่อยได้) · แถบรัศมีขึ้นเฉพาะโหมดรัศมีรอบตัว</summary>
     void UpdateAutoEnabled()
     {
-        if (PnlAuto == null) return;
-        PnlAuto.IsEnabled = CbManageAuto.IsChecked == true;
-        PnlRadius.IsEnabled = ChipTag(ChipRange) == "near";
+        bool on = CbManageAuto.IsChecked == true;
+        foreach (var p in new FrameworkElement[] { PnlAutoHunt, PnlAutoSkill, PnlAutoHow }) p.IsEnabled = on;
+        PnlRadius.Visibility = ChipTag(ChipRange) == "near" ? Visibility.Visible : Visibility.Collapsed;
         CbSkillOnly.IsEnabled = ChipTag(ChipSkillMode) != "basic";
     }
 
@@ -809,7 +820,7 @@ public partial class MainWindow : Window
             s.MinBluePotions = I(TbMinBlue.Text, 0, 500);
             s.GoldReserve = I(TbGoldReserve.Text, 0, 100_000_000);
             if (s.BuyPotions && s.MinRedPotions > 0 && s.BuyRedTo <= s.MinRedPotions)
-                throw new FormatException("ยาแดงให้ครบ ต้องมากกว่าจำนวน \"กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง\" (หน้าการกินยา)");
+                throw new FormatException("ยาแดงให้ครบ ต้องมากกว่าจำนวน \"กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง\" (ยา › ซื้อและต้มยา)");
             s.DepositKeptGear = CbDeposit.IsChecked == true;
             s.RepairBelowPercent = I(TbRepair.Text, 0, 99);
             s.KeepReviveLeaves = I(TbKeepLeaves.Text, 0, 9999);
@@ -875,12 +886,20 @@ public partial class MainWindow : Window
     /// </summary>
     string? BackupWarn(MapInfo m)
     {
-        if (m.Blocked != null || m.Id != null && m.Dungeon || m.LvMax <= 0 || CharLevel is not { } lv) return null;
+        if (CbLvRange.IsChecked != true || m.Blocked != null || m.Id != null && m.Dungeon || m.LvMax <= 0 || CharLevel is not { } lv) return null;
         if (!int.TryParse(TbLvBelow.Text.Trim(), out var below) || !int.TryParse(TbLvAbove.Text.Trim(), out var above)) return null;
         int min = lv - below, max = lv + above;
         if (m.LvMin < min) return $"มอนต่ำสุด Lv {m.LvMin} ต่ำกว่าที่รับได้ ({min}) แอปจะข้ามแมปนี้";
         if (m.LvMax > max) return $"มอนสูงสุด Lv {m.LvMax} สูงกว่าที่รับได้ ({max}) แอปจะข้ามแมปนี้";
         return null;
+    }
+
+    /// <summary>มอนของแมปเกินช่วงเลเวลที่ตั้งไว้ (เงื่อนไขเดียวกับตอนเลือกแมปจริง) · null = อยู่ในช่วง หรือไม่ได้จำกัด</summary>
+    string? LevelNote(MapInfo m)
+    {
+        if (CbLvRange.IsChecked != true || m.LvMax <= 0 || CharLevel is not { } lv) return null;
+        if (!int.TryParse(TbLvBelow.Text.Trim(), out var below) || !int.TryParse(TbLvAbove.Text.Trim(), out var above)) return null;
+        return m.LvMin < lv - below || m.LvMax > lv + above ? $"มอนเกินช่วงเลเวลที่ตั้งไว้ (Lv {lv - below}–{lv + above}) แอปอาจไปแมปอื่นแทน · ปรับช่วงได้ที่แท็บแมปสำรอง" : null;
     }
 
     /// <summary>วาดรายการแมปสำรองใหม่ให้คำเตือนตรงกับเลเวลและช่วงที่ตั้งตอนนี้</summary>
@@ -892,6 +911,7 @@ public partial class MainWindow : Window
         foreach (var m in items) LstBackups.Items.Add(m);
         LstBackups.SelectedIndex = Math.Min(sel, LstBackups.Items.Count - 1);
         BackupMap_Changed(this, null!);
+        ShowRecommended();
     }
 
     /// <summary>รายละเอียดแมปแบบการ์ดแมปในเกม: EXP ที่นี่ · ธาตุมอน · แพ้ธาตุ · ต้านธาตุ · ทางเข้า (ดันเจี้ยน) และคำเตือนถ้าเข้าไม่ได้</summary>
@@ -923,7 +943,11 @@ public partial class MainWindow : Window
         info.Visibility = Visibility.Visible;
     }
 
-    void MainMap_Changed(object sender, SelectionChangedEventArgs e) => ShowMapInfo((CbMainMap.SelectedItem as MapItem)?.Info, TxtMainMapInfo, TxtMainMapWarn);
+    void MainMap_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        ShowMapInfo((CbMainMap.SelectedItem as MapItem)?.Info, TxtMainMapInfo, TxtMainMapWarn);
+        ShowRecommended();
+    }
     void BackupMap_Changed(object sender, SelectionChangedEventArgs e)
     {
         var m = (CbBackupMap.SelectedItem as MapItem)?.Info;
@@ -1022,6 +1046,110 @@ public partial class MainWindow : Window
 
     void BackupRegion_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
         FillMaps(CbBackupRegion, CbBackupMap, null);
+
+    // ---------- แมปที่เหมาะกับเรา (อันดับเดียวกับแผนที่ในเกม) ----------
+
+    const int RecShort = 5; // เท่าที่แผนที่ในเกมโชว์
+    bool _recAll;
+
+    void ShowRecommended()
+    {
+        if (PnlRecMaps == null) return;
+        PnlRecMaps.Children.Clear();
+        var all = _catalog.Where(m => m.Rank != null).OrderBy(m => m.Rank).ToList();
+        BtnRecMore.Visibility = all.Count > RecShort ? Visibility.Visible : Visibility.Collapsed;
+        BtnRecMore.Content = _recAll ? "ย่อรายการ" : $"ดูเพิ่มอีก {all.Count - RecShort} แมป";
+        TxtRecNote.Text = all.Count == 0
+            ? "ยังไม่มีข้อมูล · เปิดเกมและเข้าตัวละครไว้ แล้วกด อ่านจากเกมใหม่"
+            : "อันดับเดียวกับปุ่ม \"แมพที่เหมาะกับเรา\" ในแผนที่ของเกม" + (CharLevel is { } lv ? $" · คิดที่ Lv {lv}" : "");
+        var main = (CbMainMap.SelectedItem as MapItem)?.Info;
+        foreach (var m in _recAll ? all : all.Take(RecShort))
+            PnlRecMaps.Children.Add(RecRow(m, main != null && main.Region == m.Region && main.Name == m.Name, LstBackups.Items.OfType<MapItem>().FirstOrDefault(x => x.Info.Name == m.Name)));
+    }
+
+    FrameworkElement RecRow(MapInfo m, bool isMain, MapItem? backup)
+    {
+        TextBlock Text(string s, string brush, double size = 13) { var x = new TextBlock { Text = s, FontSize = size, TextWrapping = TextWrapping.Wrap }; x.SetResourceReference(TextBlock.ForegroundProperty, brush); return x; }
+        Border Badge(string s, string brush)
+        {
+            var x = Text(s, brush);
+            x.FontWeight = FontWeights.SemiBold;
+            var b = new Border { Child = x, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 2, 6, 0) };
+            b.SetResourceReference(Border.BorderBrushProperty, brush);
+            return b;
+        }
+        Button Act(string s, string hint, Action go)
+        {
+            var b = new Button { Content = s, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = hint, IsEnabled = m.Blocked == null };
+            b.SetResourceReference(StyleProperty, "Btn2");
+            System.Windows.Automation.AutomationProperties.SetName(b, $"{s} {m.Name}");
+            b.Click += (_, _) => go();
+            return b;
+        }
+        var text = new StackPanel();
+        var name = Text(m.Name, "Ink", 15);
+        name.FontWeight = FontWeights.SemiBold;
+        text.Children.Add(name);
+        var badges = new WrapPanel();
+        if (m.ExpPct is { } x) badges.Children.Add(Badge($"EXP {x}%", "GoodText"));
+        if (m.Fit is { } fit) badges.Children.Add(Badge(fit, fit switch { "เหมาะ" => "GoodText", "ลำบาก" => "BadText", _ => "DirtyText" }));
+        var sub = Text($"Lv {m.LvMin}–{m.LvMax} · {m.Region}" + (m.Dungeon ? " · ดันเจี้ยน" : ""), "Muted");
+        sub.VerticalAlignment = VerticalAlignment.Center;
+        sub.Margin = new Thickness(4, 2, 0, 0);
+        badges.Children.Add(sub);
+        text.Children.Add(badges);
+        if (m.Blocked is { } why) text.Children.Add(Text("⛔ ตอนนี้เข้าไม่ได้: " + why, "BadText"));
+        else if (LevelNote(m) is { } far) text.Children.Add(Text("⚠ " + far, "DirtyText"));
+
+        var mainBtn = Act(isMain ? "✔ แมปหลัก" : "ตั้งเป็นแมปหลัก", isMain ? "ใช้เป็นแมปหลักอยู่" : "ฟาร์มแมปนี้เป็นหลัก", () => UseAsMainMap(m));
+        if (isMain) mainBtn.IsEnabled = false;
+        var backBtn = backup == null
+            ? Act("＋ แมปสำรอง", "ไปฟาร์มแมปนี้เมื่อตายซ้ำที่แมปหลัก", () => AddAsBackupMap(m))
+            : Act("✔ แมปสำรอง", "กดเพื่อเอาออกจากแมปสำรอง", () => { LstBackups.Items.Remove(backup); SetDirty(true); ShowRecommended(); });
+        if (isMain && backup == null) backBtn.IsEnabled = false; // แมปหลักอยู่แล้ว เป็นสำรองของตัวเองไม่ได้ประโยชน์
+        var row = new DockPanel();
+        foreach (var b in new[] { backBtn, mainBtn }) { DockPanel.SetDock(b, Dock.Right); row.Children.Add(b); }
+        row.Children.Add(text);
+        var border = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 7, 0, 7), Child = row };
+        border.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+        return border;
+    }
+
+    void RecMore_Click(object sender, RoutedEventArgs e) { _recAll = !_recAll; ShowRecommended(); }
+
+    async void RecRead_Click(object sender, RoutedEventArgs e)
+    {
+        BtnRecRead.IsEnabled = false;
+        try
+        {
+            TxtRecNote.Text = "กำลังอ่านแผนที่จากเกม...";
+            IReadOnlyList<MapInfo>? book = null;
+            int? lv = null;
+            if (!await WithGameAsync(async (game, ct) => { book = await game.ReadMapBookAsync(ct); lv = await game.ReadLevelAsync(ct); }))
+            {
+                ShowRecommended();
+                TxtRecNote.Text = "ยังไม่ได้เปิดเกม · กด ▶ เริ่มฟาร์ม ให้เข้าเกมก่อน แล้วกดอ่านอีกครั้ง";
+                return;
+            }
+            if (book is not { Count: > 0 })
+            {
+                ShowRecommended();
+                TxtRecNote.Text = "ตัวละครยังไม่ได้อยู่ในเกม · เข้าเกมแล้วกดอ่านอีกครั้ง";
+                return;
+            }
+            if (_engine is { } en) en.RequestMapBookRefresh(); // กำลังรัน: state เป็นของ engine ให้มันอ่านและเก็บเอง
+            else
+            {
+                _savedCharLv = lv ?? _savedCharLv;
+                var store = new StateStore(StatePath);
+                if (store.Load() is { } st) { st.MapBook = [.. book]; st.MapBookUtc = DateTimeOffset.UtcNow; st.MapBookLv = lv ?? st.MapBookLv; st.MapBookVer = Engine.MapBookVersion; store.SaveIfChanged(st); }
+            }
+            _catalog = [.. book];
+            RefreshMapCombos();
+        }
+        catch (Exception ex) { ShowRecommended(); TxtRecNote.Text = "อ่านแผนที่ไม่สำเร็จ: " + ex.Message; }
+        finally { BtnRecRead.IsEnabled = true; }
+    }
 
     // ---------- ค้นหาแมปจากชื่อมอน / ของดรอป / ชื่อแมป ----------
 
@@ -1143,6 +1271,7 @@ public partial class MainWindow : Window
         if (added) LstBackups.Items.Add(new MapItem(m, BackupWarn(m)));
         CbBackup.IsChecked = true;
         MarkDirty();
+        ShowRecommended();
         TxtMapSearchNote.Text = added ? $"✔ เพิ่ม {m.Name} ในรายการแมปสำรองแล้ว · กด 💾 บันทึกการตั้งค่า เพื่อใช้จริง" : $"{m.Name} อยู่ในรายการแมปสำรองแล้ว";
     }
 
@@ -1157,12 +1286,13 @@ public partial class MainWindow : Window
         {
             LstBackups.Items.Add(new MapItem(m.Info, BackupWarn(m.Info)));
             SetDirty(true);
+            ShowRecommended();
         }
     }
 
     void RemoveBackup_Click(object sender, RoutedEventArgs e)
     {
-        if (LstBackups.SelectedItem != null) { LstBackups.Items.Remove(LstBackups.SelectedItem); SetDirty(true); }
+        if (LstBackups.SelectedItem != null) { LstBackups.Items.Remove(LstBackups.SelectedItem); SetDirty(true); ShowRecommended(); }
     }
 
     bool _expTestOnStart;
@@ -1228,18 +1358,46 @@ public partial class MainWindow : Window
     void Nav_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (LstNav.SelectedItem is not ListBoxItem item) return;
-        foreach (var p in new FrameworkElement[] { PanMap, PanPotion, PanShop, PanAuto, PanSell, PanSeason, PanSystem })
+        foreach (var p in SettingsContent.Children.OfType<FrameworkElement>())
             p.Visibility = p.Name == (string)item.Tag ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll.ScrollToTop();
     }
 
-    /// <summary>ลิงก์ข้ามไปหมวดที่เกี่ยวข้อง (Tag = ชื่อหมวด)</summary>
+    /// <summary>ลิงก์ข้ามไปหมวดหรือแท็บย่อยที่เกี่ยวข้อง (Tag = ชื่อหมวดหรือแท็บ)</summary>
     void GoSection_Click(object sender, RoutedEventArgs e) =>
-        LstNav.SelectedItem = LstNav.Items.OfType<ListBoxItem>().First(i => (string)i.Tag == (string)((Button)sender).Tag);
+        OpenPathTo((DependencyObject)FindName((string)((Button)sender).Tag));
+
+    /// <summary>เปิดแท็บบน หมวด แท็บย่อย และส่วนที่พับไว้ทั้งหมดที่ครอบสิ่งนี้อยู่</summary>
+    void OpenPathTo(DependencyObject? cur)
+    {
+        for (; cur != null; cur = LogicalTreeHelper.GetParent(cur))
+        {
+            if (cur is Expander ex) ex.IsExpanded = true;
+            if (cur is TabItem tab) tab.IsSelected = true;
+            if (cur is FrameworkElement fe && fe.Parent == SettingsContent)
+                LstNav.SelectedItem = LstNav.Items.OfType<ListBoxItem>().First(i => (string)i.Tag == fe.Name);
+        }
+    }
+
+    void Sub_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource != sender) return; // รายการข้างในแท็บก็ส่งเหตุการณ์นี้ขึ้นมาด้วย
+        SettingsScroll?.ScrollToTop();
+        SeasonScroll?.ScrollToTop();
+    }
+
+    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.OriginalSource == sender) ShowSaveBar(); }
+
+    /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
+    void ShowSaveBar()
+    {
+        if (SaveBar != null && TabSeason != null)
+            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     void SaveShortcut(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != System.Windows.Input.Key.S || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control || !TabSettings.IsSelected) return;
+        if (e.Key != System.Windows.Input.Key.S || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control || SaveBar.Visibility != Visibility.Visible) return;
         e.Handled = true;
         SaveSettings_Click(this, e);
     }
@@ -1259,22 +1417,23 @@ public partial class MainWindow : Window
     void SetupDirtyTracking()
     {
         // ค่าบนจออยู่ครบเมื่อสลับหมวด (แค่ซ่อน) จึงจับเฉพาะการแก้จริงของผู้ใช้
-        SettingsContent.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, e) =>
+        CbLvRange.Click += (_, _) => RefreshBackupWarns();
+        TextChangedEventHandler typed = (_, e) =>
         {
             if (e.OriginalSource is TextBox tb && tb != TbMapSearch)
             {
                 Validate(tb); if (tb == TbMinRed) Validate(TbBuyRed); MarkDirty();
                 if (tb == TbLvBelow || tb == TbLvAbove) RefreshBackupWarns();
             }
-        }));
-        SettingsContent.AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, e) =>
+        };
+        SelectionChangedEventHandler picked = (_, e) =>
         {
-            if (e.OriginalSource is ComboBox cb && cb != CbBackupRegion && cb != CbBackupMap)
+            if (e.OriginalSource is ComboBox cb && cb != CbBackupRegion && cb != CbBackupMap && cb != CbGpu)
             {
                 if (cb == CbMainMap && CbMainMap.SelectedItem is MapItem) ShowError(_mainMapErr, null);
                 MarkDirty();
             }
-        }));
+        };
         RoutedEventHandler toggled = (_, e) =>
         {
             if (e.OriginalSource is CheckBox c && c != ChkObserve) MarkDirty();
@@ -1282,8 +1441,13 @@ public partial class MainWindow : Window
             UpdateAutoEnabled();
         };
         SlRadius.ValueChanged += (_, _) => { RunRadius.Text = ((int)SlRadius.Value).ToString(); MarkDirty(); };
-        SettingsContent.AddHandler(ToggleButton.CheckedEvent, toggled);
-        SettingsContent.AddHandler(ToggleButton.UncheckedEvent, toggled);
+        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, LogContent })
+        {
+            page.AddHandler(TextBoxBase.TextChangedEvent, typed);
+            page.AddHandler(Selector.SelectionChangedEvent, picked);
+            page.AddHandler(ToggleButton.CheckedEvent, toggled);
+            page.AddHandler(ToggleButton.UncheckedEvent, toggled);
+        }
     }
 
     void MarkDirty() { if (!_loadingUi) SetDirty(true); }
@@ -1296,15 +1460,19 @@ public partial class MainWindow : Window
         NavMap.Text = (CbMainMap.SelectedItem is MapItem m ? m.Info.Name : "ยังไม่ได้เลือกแมป")
                       + (CbBackup.IsChecked == true ? $" · สำรอง {backups} แมป" : " · ไม่ใช้สำรอง")
                       + (CbChannelHop.IsChecked == true ? " · ย้าย CH หนีคน" : "");
-        NavPotion.Text = $"ดื่มที่ HP {ChipTag(ChipAutoHp)}% · กลับซื้อเมื่อเหลือ {TbMinRed.Text.Trim()} ขวด";
-        NavShop.Text = $"ของหนัก {ChipTag(ChipWeight)}% · ยาแดงให้ครบ {TbBuyRed.Text.Trim()} ขวด" + (CbBrewPotions.IsChecked == true ? " (ต้มก่อน)" : "");
-        NavAuto.Text = CbManageAuto.IsChecked != true ? "ใช้ค่าที่ตั้งในเกมเอง"
+        TxtStartMap.Text = NavMap.Text.Split(" · ")[0];
+        TxtStartElement.Text = Name(CbElement);
+        NavStart.Text = $"ช่อง {(CbSlot.SelectedItem as ComboBoxItem)?.Tag} · {Name(CbServer)}";
+        NavPotion.Text = $"ดื่มที่ HP {ChipTag(ChipAutoHp)}% · ซื้อเมื่อเหลือ {TbMinRed.Text.Trim()} ให้ครบ {TbBuyRed.Text.Trim()}";
+        NavCamp.Text = $"ของหนัก {ChipTag(ChipWeight)}% · เก็บอาวุธธาตุ " + System.Text.RegularExpressions.Regex.Replace(Name(CbElement), @"^\S+\s+", "");
+        NavFight.Text = CbManageAuto.IsChecked != true ? "ใช้ค่าที่ตั้งในเกมเอง"
             : (ChipTag(ChipRange) == "near" ? $"รัศมี {(int)SlRadius.Value}" : "ทั้งแมพ") + " · " +
               (ChipTag(ChipLoot) switch { "fight" => "ตีก่อนแล้วเก็บ", "off" => "ไม่เก็บของ", _ => "เก็บทันที" });
-        NavSell.Text = "เก็บอาวุธธาตุ " + System.Text.RegularExpressions.Regex.Replace(Name(CbElement), @"^\S+\s+", "");
-        NavSystem.Text = $"ช่อง {(CbSlot.SelectedItem as ComboBoxItem)?.Tag} · {Name(CbServer)}";
-        NavSeason.Text = (CbSeasonOn.IsChecked != true ? "ปิดอยู่"
-            : SeasonNow() is { Current: { } c } ? $"เปิด · ข้อ {c.No} {c.Words}" : "เปิด · รออ่านจากเกม")
+        NavTrouble.Text = (CbAutoLogin.IsChecked == true ? "เข้าเกมใหม่เองเมื่อหลุด" : "ไม่เข้าเกมเองเมื่อหลุด")
+            + (CbBrowserRestart.IsChecked == true ? $" · เปิดใหม่ทุก {TbBrowserRestart.Text.Trim()} ชม." : "");
+        NavSystem.Text = (ChipTag(ChipBrowser) == "chrome" ? "Chrome" : "Edge") + $" · {(CbGpu.SelectedItem as ComboBoxItem)?.Content}";
+        NavSeason.Text = (CbSeasonOn.IsChecked != true ? "Auto Season ปิดอยู่"
+            : SeasonNow() is { Current: { } c } ? $"Auto Season เปิดอยู่ · ข้อ {c.No} {c.Words}" : "Auto Season เปิดอยู่ · รออ่านจากเกม")
             + (CbLifeTrainOn.IsChecked == true ? " · ฝึกอาชีพเสริม" : "");
     }
 
@@ -1314,6 +1482,7 @@ public partial class MainWindow : Window
         UpdateNavSummaries();
         TxtDirty.Visibility = BtnDiscard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) TxtSaved.Text = "";
+        ShowSaveBar();
     }
 
     void SetSaved(string text, string brushKey)
@@ -1373,14 +1542,7 @@ public partial class MainWindow : Window
     /// <summary>พาไปหมวดและเปิดส่วนที่พับไว้ ให้เห็นช่องที่ผิด</summary>
     void RevealField(FrameworkElement field)
     {
-        DependencyObject? cur = field;
-        while (cur != null && cur != SettingsContent)
-        {
-            if (cur is Expander ex) ex.IsExpanded = true;
-            if (cur is FrameworkElement fe && fe.Parent == SettingsContent)
-                LstNav.SelectedItem = LstNav.Items.OfType<ListBoxItem>().First(i => (string)i.Tag == fe.Name);
-            cur = LogicalTreeHelper.GetParent(cur);
-        }
+        OpenPathTo(field);
         // เลื่อนให้เห็นข้อความสีแดงใต้ช่องด้วย ไม่ใช่แค่ตัวช่อง
         var err = field is TextBox tb ? _errors.GetValueOrDefault(tb) : _mainMapErr;
         Dispatcher.BeginInvoke(() => { field.BringIntoView(); field.Focus(); err?.BringIntoView(); }, System.Windows.Threading.DispatcherPriority.Loaded);
