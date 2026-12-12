@@ -65,6 +65,12 @@ public sealed class AppSettings
     public bool ManagePremiumWarpBack { get; set; } = true;
 
     public int TickSeconds { get; set; } = 3;
+    /// <summary>เว้นระหว่างกดปุ่มในเกม (วินาที): สุ่มใหม่ในช่วงนี้ทุกครั้ง ไม่ให้เว้นเท่ากันเป๊ะทุกรอบ</summary>
+    public double ClickDelayMinSec { get; set; } = 1.0;
+    public double ClickDelayMaxSec { get; set; } = 2.0;
+    /// <summary>เว้นระหว่างกดในหน้าต่างแผนที่ (M → ภูมิภาค → หมุด → วาร์ป) สุ่มในช่วงนี้ · ช้ากว่าปุ่มอื่น: เกมต้องเปิดหน้าต่าง/เลื่อนแผนที่ให้เสร็จ</summary>
+    public double MapDelayMinSec { get; set; } = 1.5;
+    public double MapDelayMaxSec { get; set; } = 2.5;
     /// <summary>No EXP/gold/weight change for this long while AUTO is on = stuck.</summary>
     public int StuckMinutes { get; set; } = 5;
     /// <summary>AUTO on at camp (selling/resting) is tolerated this long.</summary>

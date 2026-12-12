@@ -62,7 +62,7 @@ public sealed partial class CdpGame
         foreach (var part in keys.Distinct().Chunk(80))
         {
             var list = JsonSerializer.Serialize(part);
-            async Task Idle() { for (int i = 0; i < 32 && await EvalAsync<bool>("!!NC.MarketBoard.busy.prices", ct); i++) await Task.Delay(250, ct); }
+            async Task Idle() { for (int i = 0; i < 32 && await EvalAsync<bool>("!!NC.MarketBoard.busy.prices", ct); i++) await Wait(250, ct); }
             await Idle(); // หน้าตลาดของเกมกำลังถามอยู่ = เกมไม่รับคำถามซ้อน
             await EvalAsync<bool>($"(NC.MarketBoard.ask({list}), true)", ct);
             await Idle();
@@ -109,7 +109,7 @@ public sealed partial class CdpGame
         var got = new List<long>();
         for (int i = 0; i < 16 && got.Count < sent.Count; i++)
         {
-            await Task.Delay(500, ct);
+            await Wait(500, ct);
             got = await EvalAsync<List<long>>($"((us) => NC.GEAR.bag(window.__nc.game.player).filter(c => us.includes(c.u)).map(c => c.u))({JsonSerializer.Serialize(sent)})", ct) ?? got;
         }
         return got;
@@ -144,18 +144,18 @@ public sealed partial class CdpGame
                 taken.AddRange(got);
                 inStore.RemoveAll(got.Contains);
                 inBag = got;
-                await Task.Delay(1500, ct);
+                await Wait(1500, ct);
             }
             if (!await OpenShop(ct)) { stop = "เปิดร้านลุงโกโก้ไม่ได้ (กด B)"; break; }
             await ClickSelector("#sq .win[data-sq=shop] [data-tab=sell]", ct);
-            await Task.Delay(600, ct);
-            if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Task.Delay(300, ct);
+            await Wait(600, ct);
+            if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Wait(300, ct);
             foreach (var u in inBag)
             {
                 if (await BagUids(ct) is not { } before) { stop = "อ่านกระเป๋าไม่ได้"; break; }
                 if (!await ClickScroll($"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]", ct)) { failed[u] = "ไม่มีในรายการขายของร้าน"; continue; }
                 var after = before;
-                for (int i = 0; i < 8 && after.Contains(u); i++) { await Task.Delay(300, ct); after = await BagUids(ct) ?? after; }
+                for (int i = 0; i < 8 && after.Contains(u); i++) { await Wait(300, ct); after = await BagUids(ct) ?? after; }
                 if (before.Except(after).Any(x => x != u)) { stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน"; if (after.Contains(u)) break; }
                 if (after.Contains(u)) failed[u] = "กดขายแล้วไม่ออก"; else sold.Add(u);
                 if (stop != null) break;
@@ -168,7 +168,7 @@ public sealed partial class CdpGame
         if (stop != null) foreach (var p in picks) if (!sold.Contains(p.U) && !gone.Contains(p.U)) failed.TryAdd(p.U, stop);
         await CloseWindows(ct);
         var back = taken.Except(sold).ToList();
-        if (back.Count > 0) { await Task.Delay(1500, ct); await DepositGear(ct, back); }
+        if (back.Count > 0) { await Wait(1500, ct); await DepositGear(ct, back); }
         return (new PickSale(sold, gone, failed, gold), null);
     }
 }

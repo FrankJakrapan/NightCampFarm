@@ -18,10 +18,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     readonly ICdp _cdp = cdp;
     readonly AppSettings _s = settings;
 
-    /// <summary>Delay between UI steps (lets the game animate). Tests set it to zero.</summary>
-    public TimeSpan StepDelay { get; set; } = TimeSpan.FromMilliseconds(700);
-    /// <summary>เว้นระหว่างกดในหน้าต่างแผนที่ (กด M → แท็บภูมิภาค → หมุดแมป → ปุ่มวาร์ป) · ช้ากว่าปุ่มอื่น: กดไวไปเกมยังเปิดหน้าต่าง/เลื่อนแผนที่ไม่เสร็จ</summary>
-    public TimeSpan MapStepDelay { get; set; } = TimeSpan.FromMilliseconds(1200);
+    /// <summary>Delay between UI steps (lets the game animate). null = สุ่มในช่วงที่ตั้ง (ClickDelayMinSec–MaxSec) ทุกครั้ง · เทสต์ใส่ค่าตายตัว</summary>
+    public TimeSpan? StepDelay { get; set; }
+    /// <summary>เว้นระหว่างกดในหน้าต่างแผนที่ (กด M → แท็บภูมิภาค → หมุดแมป → ปุ่มวาร์ป) · null = สุ่มในช่วง MapDelayMinSec–MaxSec · ช้ากว่าปุ่มอื่น: กดไวไปเกมยังเปิดหน้าต่าง/เลื่อนแผนที่ไม่เสร็จ</summary>
+    public TimeSpan? MapStepDelay { get; set; }
 
     // ---------- observe ----------
 
@@ -272,7 +272,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     async Task<CommandResult> RestartBrowser(CancellationToken ct)
     {
         if (!await EdgeLauncher.CloseAsync(_s.CdpPort, ct)) return CommandResult.Fail("ปิดเบราว์เซอร์ไม่ลง");
-        await Task.Delay(1500, ct); // ให้โปรไฟล์ปลดล็อกก่อนเปิดใหม่
+        await Wait(1500, ct); // ให้โปรไฟล์ปลดล็อกก่อนเปิดใหม่
         for (int i = 0; i < 3; i++)
         {
             try
@@ -280,7 +280,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 if (await EvalAsync<bool>("location.href.includes('nightcamp')", ct)) return CommandResult.Success("ปิดแล้วเปิดใหม่");
             }
             catch (Exception) when (!ct.IsCancellationRequested) { }
-            await Task.Delay(3000, ct);
+            await Wait(3000, ct);
         }
         return CommandResult.Fail("ปิดแล้ว แต่เปิดใหม่ไม่ขึ้น (แอปจะลองเปิดเองรอบถัดไป)");
     }
@@ -479,7 +479,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             await Key("z", ct);
             for (int w = 0; w < 8 && now != want; w++)
             {
-                await Task.Delay(250, ct);
+                await Wait(250, ct);
                 now = await AutoIsOn(ct);
             }
             if (await StopQuestAuto(ct)) return false; // Z ไปเริ่ม AUTO เควสแทน: หยุดแล้วถือว่าเปิดไม่สำเร็จ
@@ -603,7 +603,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             string? zone = null;
             for (int i = 0; i < 40; i++)
             {
-                await Task.Delay(250, ct);
+                await Wait(250, ct);
                 zone = await Zone(ct);
                 if (!string.IsNullOrEmpty(zone) && zone != startZone) break;
             }
@@ -679,11 +679,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             bool landed = false;
             for (int i = 0; i < 80 && !landed; i++)
             {
-                await Task.Delay(250, ct);
+                await Wait(250, ct);
                 landed = await EvalAsync<string>("(window.__nc && window.__nc.game && window.__nc.game.mapId) || ''", ct) == plan.WarpId;
             }
             if (!landed) return CommandResult.Fail($"วาร์ปไป {plan.WarpName} (จุดใกล้ {c.Map.Name} ที่สุด) ไม่สำเร็จ");
-            await Task.Delay(600, ct);
+            await Wait(600, ct);
             if (plan.WarpHops == 0)
             {
                 bool on = await PressAutoAsync(true, ct); // วาร์ปลงปุ๊บเปิด AUTO ไม่ยืนให้มอนรุม
@@ -697,7 +697,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             ((to, name) => { const g = window.__nc && window.__nc.game; if (!g || !NC.Travel) return false;
               return !!NC.Travel.go(g, { map: to, x: 0, y: 0, name, r: 1e9 }); })({{JsonSerializer.Serialize(plan.To)}}, {{JsonSerializer.Serialize(c.Map.Name)}})
             """, ct);
-        await Task.Delay(1200, ct);
+        await Wait(1200, ct);
         if (!started || !await EvalAsync<bool>("!!(window.NC && NC.Travel && NC.Travel.on)", ct))
             return CommandResult.Fail($"{how} แต่เริ่มเดินไม่ได้ (ระบบนำทางของเกมไม่ทำงาน)");
         // ก้าวเข้าแมปเป้าหมายปุ๊บเปิด AUTO ในเกมทันที ไม่รอแอปเห็นรอบถัดไป (เคยยืนเฉยให้มอนรุมจนตายตอนถึง)
@@ -1170,7 +1170,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             """, ct);
         for (int i = 0; i < 40; i++)
         {
-            await Task.Delay(500, ct);
+            await Wait(500, ct);
             var s = await EvalAsync<string>("window.__ncHop || ''", ct);
             if (string.IsNullOrEmpty(s)) continue;
             using var d = JsonDocument.Parse(s);
@@ -1209,7 +1209,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             bool arrived = false;
             for (int i = 0; i < 60 && !arrived; i++)
             {
-                await Task.Delay(1000, ct);
+                await Wait(1000, ct);
                 arrived = _s.CampNames.Contains(await Zone(ct) ?? "");
             }
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงฐานใน 60 วิ");
@@ -1225,7 +1225,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         var why = await ChannelWhy(pick.Pick, ct) ?? "";
         for (int i = 0; i < 15 && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
         {
-            await Task.Delay(2000, ct);
+            await Wait(2000, ct);
             why = await ChannelWhy(pick.Pick, ct) ?? "";
         }
         if (why != "") return CommandResult.Fail(why);
@@ -1241,7 +1241,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         string? res = null;
         for (int i = 0; i < 90 && string.IsNullOrEmpty(res); i++)
         {
-            await Task.Delay(1000, ct);
+            await Wait(1000, ct);
             res = await EvalAsync<string>("window.__ncHopRes || ''", ct);
         }
         var now = await EvalAsync<string>("(window.NC && NC.OnlineChannels && NC.OnlineChannels.current()) || ''", ct);
@@ -1471,15 +1471,24 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 await _cdp.SendAsync("Browser.setWindowBounds", new { windowId = id, bounds = new { windowState = "normal" } }, ct);
             int width = b.TryGetProperty("width", out var bw) ? bw.GetInt32() : 0, height = b.TryGetProperty("height", out var bh) ? bh.GetInt32() : 0;
             await _cdp.SendAsync("Browser.setWindowBounds", new { windowId = id, bounds = new { width = Math.Max(width, 1280), height = Math.Max(height, 860) } }, ct);
-            await Task.Delay(400, ct);
+            await Wait(400, ct);
             var w = await EvalAsync<int>("innerWidth", ct);
             return w >= _s.MinViewportWidth;
         }
         catch (Exception ex) when (ex is CdpException or JsonException or InvalidOperationException or KeyNotFoundException) { return false; }
     }
 
-    Task Pause(CancellationToken ct) => StepDelay > TimeSpan.Zero ? Task.Delay(StepDelay, ct) : Task.CompletedTask;
-    Task MapPause(CancellationToken ct) => MapStepDelay > TimeSpan.Zero ? Task.Delay(MapStepDelay, ct) : Task.CompletedTask;
+    // หน่วงทุกจุดเป็นเลขสุ่ม: เว้นเท่ากันเป๊ะทุกครั้ง (เช่น 0.70 วิทุกปุ่มทุกรอบ) ดูออกง่ายว่าไม่ใช่คนกด
+    Task Pause(CancellationToken ct) => Sleep(StepDelay ?? RandomBetween(_s.ClickDelayMinSec, _s.ClickDelayMaxSec), ct);
+    Task MapPause(CancellationToken ct) => Sleep(MapStepDelay ?? RandomBetween(_s.MapDelayMinSec, _s.MapDelayMaxSec), ct);
+    /// <summary>รอเกมโหลด/วนเช็กซ้ำ: สุ่ม 90–140% ของเวลาที่ระบุ (ไม่สั้นกว่าเดิมมาก เกมยังต้องมีเวลาโหลด)</summary>
+    static Task Wait(int ms, CancellationToken ct) => Sleep(TimeSpan.FromMilliseconds(ms * (0.9 + Random.Shared.NextDouble() * 0.5)), ct);
+    static Task Sleep(TimeSpan d, CancellationToken ct) => d > TimeSpan.Zero ? Task.Delay(d, ct) : Task.CompletedTask;
+    public static TimeSpan RandomBetween(double minSec, double maxSec)
+    {
+        if (maxSec < minSec) (minSec, maxSec) = (maxSec, minSec);
+        return TimeSpan.FromSeconds(Math.Max(0, minSec + Random.Shared.NextDouble() * (maxSec - minSec)));
+    }
 
     async Task<T?> EvalAsync<T>(string expression, CancellationToken ct, bool awaitPromise = false)
     {

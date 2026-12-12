@@ -1626,6 +1626,53 @@
                                                                 <Button x:Name="BtnNewNight" Content="🔄 เริ่มคืนใหม่" Click="NewNight_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
                                                             </StackPanel>
                                                         </Border>
+                                                <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                                    <StackPanel>
+                                                        <TextBlock Text="🎲  หน่วงเวลาการกด (สุ่ม)" Style="{StaticResource CardTitle}"/>
+                                                        <TextBlock Text="แอปเว้นระหว่างกดแต่ละปุ่มเป็นเวลาสุ่มในช่วงนี้ใหม่ทุกครั้ง ไม่เท่ากันเป๊ะทุกรอบ" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                                        <TextBlock Text="กดปุ่มทั่วไป (ร้านค้า หน้าต่าง AUTO ฯลฯ)" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                                        <local:ResponsiveColumns MinColumnWidth="175" MaxColumns="2">
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="เร็วสุด (วินาที)" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbClickMin|-0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เว้นระหว่างกดปุ่ม เร็วสุด"/>
+                                                                    <TextBox x:Name="TbClickMin" Style="{StaticResource StepBox}" AutomationProperties.Name="เว้นระหว่างกดปุ่ม เร็วสุด"/>
+                                                                    <Button Content="+" Tag="TbClickMin|0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เว้นระหว่างกดปุ่ม เร็วสุด"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="ช้าสุด (วินาที)" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbClickMax|-0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เว้นระหว่างกดปุ่ม ช้าสุด"/>
+                                                                    <TextBox x:Name="TbClickMax" Style="{StaticResource StepBox}" AutomationProperties.Name="เว้นระหว่างกดปุ่ม ช้าสุด"/>
+                                                                    <Button Content="+" Tag="TbClickMax|0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เว้นระหว่างกดปุ่ม ช้าสุด"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </local:ResponsiveColumns>
+                                                        <TextBlock Text="กดในแผนที่ตอนวาร์ป (M → ภูมิภาค → หมุด → วาร์ป)" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                                        <local:ResponsiveColumns MinColumnWidth="175" MaxColumns="2">
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="เร็วสุด (วินาที)" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbWarpDelayMin|-0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เว้นระหว่างกดในแผนที่ เร็วสุด"/>
+                                                                    <TextBox x:Name="TbWarpDelayMin" Style="{StaticResource StepBox}" AutomationProperties.Name="เว้นระหว่างกดในแผนที่ เร็วสุด"/>
+                                                                    <Button Content="+" Tag="TbWarpDelayMin|0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เว้นระหว่างกดในแผนที่ เร็วสุด"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="ช้าสุด (วินาที)" Style="{StaticResource FLabel}"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbWarpDelayMax|-0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เว้นระหว่างกดในแผนที่ ช้าสุด"/>
+                                                                    <TextBox x:Name="TbWarpDelayMax" Style="{StaticResource StepBox}" AutomationProperties.Name="เว้นระหว่างกดในแผนที่ ช้าสุด"/>
+                                                                    <Button Content="+" Tag="TbWarpDelayMax|0.1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เว้นระหว่างกดในแผนที่ ช้าสุด"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </local:ResponsiveColumns>
+                                                        <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                            <TextBlock Style="{StaticResource Label}" Text="ตัวอย่าง 1.0 ถึง 2.0 = แต่ละครั้งเว้นต่างกันไป เช่น 1.24 · 1.87 · 1.06 วินาที · ยิ่งช้า ไปร้าน/วาร์ป/ตั้ง AUTO ยิ่งนาน (ร้านค้ากดหลายสิบครั้ง) · การรอเกมโหลดอื่น ๆ และรอบตรวจจอก็สุ่มเหมือนกัน (ช้ากว่าเดิมได้นิดหน่อย ไม่เร็วกว่าเดิมมาก) · ในแผนที่ไม่ควรต่ำกว่า 1 วินาที: กดไวไปเกมยังเปิดหน้าต่างหรือเลื่อนแผนที่ไม่เสร็จ วาร์ปพลาด"/>
+                                                        </Expander>
+                                                    </StackPanel>
+                                                </Border>
                                                     </local:ResponsiveColumns>
                                                 </StackPanel>
                                             </TabItem>
