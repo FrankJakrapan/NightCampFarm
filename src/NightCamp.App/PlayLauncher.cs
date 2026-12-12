@@ -29,7 +29,7 @@ static class PlayLauncher
                 s.CdpPort = EdgeLauncher.PickFreePort(MainWindow.PortSeed());
                 s.Save(MainWindow.SettingsPath);
             }
-            await EdgeLauncher.EnsureStartedAsync(s.EdgePath, s.CdpPort, MainWindow.ResolveProfileDir(s), s.GameUrl, ct);
+            await EdgeLauncher.EnsureStartedAsync(s.EdgePath, s.CdpPort, MainWindow.ResolveProfileDir(s), s.GameUrl, s.BrowserGpu, ct);
             var tab = await EdgeLauncher.FindGameTabAsync(s.CdpPort, s.GameUrl, ct);
             await EdgeLauncher.ActivateAsync(s.CdpPort, tab, ct);
             return null;

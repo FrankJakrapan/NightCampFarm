@@ -302,6 +302,12 @@
                                 </DockPanel>
                                 <TextBlock x:Name="DashHeadline" Text="ยังไม่ได้เริ่มฟาร์ม" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,4,0,2"/>
                                 <TextBlock x:Name="TxtPlan" Text="กด ▶ เริ่มฟาร์ม แอปจะเปิดเบราว์เซอร์ เข้าเกม แล้วพาไปแมปหลักให้" FontSize="15" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,14,0,0">
+                                    <TextBlock Text="เปิดเบราว์เซอร์ด้วยการ์ดจอ" Foreground="{DynamicResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <ComboBox x:Name="CbGpu" MinWidth="330" SelectionChanged="Gpu_Changed" VerticalAlignment="Center" AutomationProperties.Name="การ์ดจอที่ใช้เปิดเบราว์เซอร์"
+                                              ToolTip="มีผลเฉพาะหน้าต่างเกมของแอป · ใช้ตอนเปิดหน้าต่างเกมใหม่"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtGpu" Visibility="Collapsed" FontSize="14" TextWrapping="Wrap" Margin="0,6,0,0"/>
 
                                 <Grid Margin="0,18,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
