@@ -119,6 +119,8 @@ public sealed class RunState
     public DateTimeOffset? LifeNeedUtc { get; set; }
     public DateTimeOffset? MapBookUtc { get; set; }
     public int? MapBookLv { get; set; }
+    /// <summary>รูปแบบรายชื่อแมปที่อ่านไว้ (ไม่ตรง Engine.MapBookVersion = อ่านจากหน้าเกมใหม่ครั้งเดียว)</summary>
+    public int MapBookVer { get; set; }
     /// <summary>บอสที่กำลังล่า (key) และรอบเกิดของมัน</summary>
     public string? BossKey { get; set; }
     public DateTimeOffset? BossRound { get; set; }
@@ -209,6 +211,8 @@ public sealed class RunState
     public int TestIndex { get; set; }
     public DateTimeOffset? TestLegStartUtc { get; set; }
     public DateTimeOffset? TestMeasureSinceUtc { get; set; }
+    /// <summary>ถึงแมปทดสอบ + AUTO เปิดเมื่อไหร่ (รอ 20 วิให้ AUTO เริ่มตี/กินยาเติมเลือดหลังวาร์ปก่อน แล้วค่อยเริ่มจับเวลา)</summary>
+    public DateTimeOffset? TestArriveUtc { get; set; }
     public int TestStartLv { get; set; }
     public double TestStartExp { get; set; }
     public int? TestStartRed { get; set; }
@@ -229,6 +233,30 @@ public sealed class MonBook
 {
     public DateTimeOffset At { get; set; }
     public List<MonEntry> Mons { get; set; } = [];
+}
+
+/// <summary>ค่าพลังบอสจากวิกิของเกม เก็บแยกจาก state.json (ขึ้นคืนใหม่ไม่หาย ไม่ต้องขอซ้ำ)</summary>
+public sealed class BossWikiBook
+{
+    public DateTimeOffset At { get; set; }
+    public DateTimeOffset? WikiAt { get; set; }
+    public List<BossWiki> Bosses { get; set; } = [];
+}
+
+public static class BossWikiStore
+{
+    public static string PathNextTo(string statePath) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(statePath) ?? ".", "bosswiki.json");
+
+    public static BossWikiBook? Load(string path)
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<BossWikiBook>(File.ReadAllText(path)) : null; }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException) { return null; }
+    }
+
+    public static void Save(string path, BossWikiBook book)
+    {
+        try { AtomicFile.WriteAllText(path, JsonSerializer.Serialize(book)); } catch (IOException) { }
+    }
 }
 
 public static class MonBookStore

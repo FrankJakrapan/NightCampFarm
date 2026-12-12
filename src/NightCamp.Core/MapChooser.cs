@@ -15,7 +15,114 @@ public sealed class MapStat
 }
 
 /// <summary>ผลทดสอบฟาร์มสั้น ๆ ของแมปหนึ่ง (null = วัดไม่ได้ เช่น ไปไม่ถึง/ตาย)</summary>
-public sealed record TestResult(string Name, string Region, int LvMin, int LvMax, double? ExpPerMin, double? RedPerMin, long? GoldPerMin, string? Note);
+public sealed record TestResult(string Name, string Region, int LvMin, int LvMax, double? ExpPerMin, double? RedPerMin, long? GoldPerMin, string? Note)
+{
+    /// <summary>รหัสแมปในเกม (ชั้นดันเจี้ยน: ใช้เดินทาง) · EXP ที่นี่ % ตามที่เกมบอก · จับเวลาจริงกี่นาที</summary>
+    public string? Id { get; init; }
+    public bool Dungeon { get; init; }
+    public int? GameExpPct { get; init; }
+    public double? Minutes { get; init; }
+
+    public MapRef ToMapRef() => new() { Region = Region, Name = Name, Id = Dungeon ? Id : null };
+}
+
+/// <summary>ผลทดสอบแมป EXP รอบล่าสุด (เมนูทดสอบแมป EXP · เก็บใน exptest.json ข้าง state.json)</summary>
+public sealed class ExpTestReport
+{
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    public int Level { get; set; }
+    public double MinutesPerMap { get; set; }
+    /// <summary>มีแมปที่ติ๊กไว้ทดสอบก่อน</summary>
+    public bool FromList { get; set; }
+    public string? LvRange { get; set; }
+    public bool Cancelled { get; set; }
+    public List<TestResult> Results { get; set; } = [];
+    /// <summary>ตั้งแมปหลัก/สำรองจากผลนี้แล้ว (ชื่อแมป) · null = ยังไม่ได้ตั้ง</summary>
+    public string? AppliedMain { get; set; }
+    public List<string>? AppliedBackups { get; set; }
+}
+
+public static class ExpTestStore
+{
+    public static string PathNextTo(string statePath) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(statePath) ?? ".", "exptest.json");
+
+    public static ExpTestReport? Load(string path)
+    {
+        try { return File.Exists(path) ? System.Text.Json.JsonSerializer.Deserialize<ExpTestReport>(File.ReadAllText(path)) : null; }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException or NotSupportedException) { return null; }
+    }
+
+    public static void Save(string path, ExpTestReport r)
+    {
+        try { AtomicFile.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(r)); } catch (IOException) { }
+    }
+}
+
+/// <summary>
+/// เมนูทดสอบแมป EXP: เลือกแมปที่จะลอง และเรียงผลหลังลองเสร็จ
+/// ใช้ข้อมูลที่เกมโหลดไว้แล้วในหน้าเกม (สมุดแมป: เลเวลมอน, EXP ที่นี่ %, เข้าได้ไหม) กับผลฟาร์มจริงที่แอปเก็บไว้ ไม่ขอข้อมูลจากเซิร์ฟเวอร์เพิ่ม
+/// </summary>
+public static class ExpTestPlan
+{
+    /// <summary>ช่วงเลเวลมอนตัวสูงสุดที่ยอมให้ลอง (ตั้งเอง หรือ ตามเลเวลตัว: −MaxLevelBelow ถึง +4)</summary>
+    public static (int Min, int Max) LvWindow(AppSettings s, int charLv) =>
+        s.ExpTestLvOn ? (Math.Min(s.ExpTestLvMin, s.ExpTestLvMax), Math.Max(s.ExpTestLvMin, s.ExpTestLvMax)) : (charLv - s.EasierMapMaxLevelBelow, charLv + 4);
+
+    /// <summary>
+    /// แมปที่จะลอง ExpTestMaps แมป: แมปที่ติ๊กไว้ก่อนตามลำดับที่ติ๊ก (ข้ามแมปที่ไม่มีในเกม/เข้าไม่ได้) แล้วแอปเลือกที่เหลือจนครบ
+    /// (ไม่ติ๊กเลย = แอปเลือกเองทั้งหมด · ติ๊กครบ/เกินจำนวน = ทดสอบแค่ที่ติ๊ก) ·
+    /// แอปเลือก: แมปที่เข้าได้และเลเวลมอนตัวสูงสุดอยู่ในช่วง เรียงจาก EXP ที่นี่ % ของเกม แล้วผลฟาร์มจริงที่เคยวัด
+    /// แล้วเลเวลมอนใกล้ตัว · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป (ได้ลองหลายระดับความยาก)
+    /// </summary>
+    public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null)
+    {
+        bool Open(MapInfo m) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name);
+        var listed = s.ExpTestList.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(Open).DistinctBy(m => m.Name).ToList();
+        int want = Math.Clamp(s.ExpTestMaps, 1, 30);
+        if (listed.Count >= want) return listed;
+        var (lo, hi) = LvWindow(s, charLv);
+        double Measured(MapInfo m) => stats != null && stats.TryGetValue(m.Name, out var st) && st.Minutes >= 3 ? st.ExpPerHour : -1;
+        var auto = book.Where(m => Open(m) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name))
+            .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
+            .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2))
+            .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
+            .Take(want - listed.Count);
+        return [.. listed, .. auto];
+    }
+
+    /// <summary>
+    /// ตั้งแมปหลัก = อันดับ 1 · แมปสำรอง = อันดับถัดไป ExpTestBackups แมป (เฉพาะแมปที่วัดได้และไม่เปลืองยาเกิน) · จดไว้ในผลทดสอบว่าตั้งแล้ว
+    /// คืนข้อความบอกผล · null = ไม่มีแมปที่ใช้ได้ (ไม่แก้อะไร)
+    /// </summary>
+    public static string? Apply(AppSettings s, ExpTestReport rep)
+    {
+        var ok = Rank(rep.Results, s.MaxPotionsPerMinute).Where(x => x.Ok).Select(x => x.R).ToList();
+        if (ok.Count == 0) return null;
+        var main = ok[0];
+        var backs = ok.Skip(1).Take(Math.Clamp(s.ExpTestBackups, 0, 10)).ToList();
+        s.MainMap = main.ToMapRef();
+        s.BackupMaps = [.. backs.Select(b => b.ToMapRef())];
+        rep.AppliedMain = main.Name;
+        rep.AppliedBackups = [.. backs.Select(b => b.Name)];
+        return $"ตั้งแมปหลักเป็น {main.Name}" + (backs.Count > 0 ? $" · แมปสำรอง {string.Join(", ", rep.AppliedBackups)}" : "");
+    }
+
+    /// <summary>
+    /// เรียงผล: แมปที่วัดได้และใช้ยาไม่เกินเกณฑ์ (MaxPotionsPerMinute) เรียงจาก EXP/นาทีมากสุด → แมปที่เปลืองยาเกิน → แมปที่วัดไม่ได้
+    /// Ok = เอาไปตั้งเป็นแมปหลัก/สำรองได้
+    /// </summary>
+    public static List<(TestResult R, bool Ok, string? Why)> Rank(IEnumerable<TestResult> results, double maxPotionsPerMin)
+    {
+        var list = results.ToList();
+        bool Cheap(TestResult r) => maxPotionsPerMin <= 0 || (r.RedPerMin ?? 0) <= maxPotionsPerMin;
+        var outList = new List<(TestResult R, bool Ok, string? Why)>();
+        foreach (var r in list.Where(r => r.ExpPerMin is > 0 && Cheap(r)).OrderByDescending(r => r.ExpPerMin)) outList.Add((r, true, null));
+        foreach (var r in list.Where(r => r.ExpPerMin is > 0 && !Cheap(r)).OrderByDescending(r => r.ExpPerMin)) outList.Add((r, false, $"เปลืองยาเกิน {maxPotionsPerMin:0.#} ขวด/นาที"));
+        foreach (var r in list.Where(r => r.ExpPerMin is not > 0)) outList.Add((r, false, r.Note ?? "ไม่ได้ EXP"));
+        return outList;
+    }
+}
 
 /// <summary>ข้อมูลประกอบการเลือก: เลเวลตัวละคร, เพดานมอนเวล (หลังเจอแมปเปลืองยา), ผลวัดจริง, รายชื่อแมปทั้งหมด</summary>
 public sealed record ChooseContext(

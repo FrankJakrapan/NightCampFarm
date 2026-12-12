@@ -82,7 +82,7 @@ public sealed class Engine
         return _bossMap is { } m && m.Id == id ? m : _bossMap = new MapRef { Region = "", Name = name, Id = id };
     }
 
-    MapRef FarmTarget => State.Goal == FarmGoal.Main || _s.BackupMaps.Count == 0
+    MapRef FarmTarget => State.TestQueue != null || State.Goal == FarmGoal.Main || _s.BackupMaps.Count == 0
         ? MainTarget
         : BackupInRange() ?? _s.BackupMaps[State.BackupIndex % _s.BackupMaps.Count];
 
@@ -322,7 +322,7 @@ public sealed class Engine
                 if (await MaybeUseBoostAsync(obs, now, ct) is { } bu) return bu;
                 if (await MaybeCheckMapAsync(obs, now, ct) is { } mc) return mc;
             }
-            // ล่าบอส: AUTO ปิดระหว่างเดินหาบอส ตั้ง AUTO ให้ตีเฉพาะบอสไว้ก่อนเปิด (กดในเกมเสร็จทันที ไม่หยุดเดิน)
+            // ล่าบอส: AUTO ปิดระหว่างเดินหาบอส ตั้ง AUTO ให้ตีเฉพาะบอสไว้ก่อนเปิด (กดในหน้าต่าง AUTO ไม่กี่วิ)
             else if (State.BossKey != null && await MaybeApplyGameAutoAsync(obs, now, ct) is { } gb) return gb;
         }
 
@@ -401,7 +401,7 @@ public sealed class Engine
             {
                 var m = tq[State.TestIndex];
                 var why = res.Detail switch { FailCodes.NoWarp => "ยังไม่เคยไป วาร์ปไม่ได้", FailCodes.LevelOutOfRange => "เลเวลไม่ถึง", _ => "หาแมปไม่เจอ" };
-                State.TestResults.Add(new TestResult(m.Name, m.Region, m.LvMin, m.LvMax, null, null, null, why));
+                AddTestResult(Res(m, null, null, null, why));
                 _log.Write("exp_test_map", new { map = m.Name, note = why });
                 State.Attempts.Remove(key);
                 NextTestMap(now);
@@ -428,6 +428,26 @@ public sealed class Engine
                     State.BackupIndex = 0;
                 }
                 return Report(obs, plan + " · แมปไม่ผ่าน เปลี่ยนแมปสำรอง", cmd);
+            }
+            // ทดสอบแมป EXP: ไปแมปนี้ไม่ได้ครบทุกครั้งที่ลอง (เช่นชั้นใต้แมปที่ยังวาร์ปไม่ได้ เกมเดินเข้าให้ไม่ได้) = ข้ามแมปนี้ทันที
+            // ไม่พักขั้น 5 นาทีที่แคมป์แล้ววนลองใหม่
+            if (cmd is TravelCmd && State.TestQueue is { } ftq && State.TestIndex >= 0 && State.TestIndex < ftq.Count
+                && State.Attempts.GetValueOrDefault(key) >= _s.MaxAttemptsPerStep)
+            {
+                var tm = ftq[State.TestIndex];
+                AddTestResult(Res(tm, null, null, null, "ไปไม่ได้"));
+                _log.Write("exp_test_map", new { map = tm.Name, note = "ไปไม่ได้", detail = res.Detail });
+                State.Attempts.Remove(key);
+                NextTestMap(now);
+                return Report(obs, $"ทดสอบ EXP: ไป {tm.Name} ไม่ได้ ({res.Detail}) · ข้ามไปแมปถัดไป", cmd);
+            }
+            // ล่าบอส: ไปแมปบอสไม่ได้ครบทุกครั้งที่ลอง = ข้ามบอสตัวนี้รอบนี้แล้วกลับไปฟาร์มเลย
+            // (เคยพักขั้น 5 นาทีแล้วลองใหม่ซ้ำ ยืนเฉยที่แคมป์/ห้องบอสเกือบครึ่งชั่วโมง)
+            if (cmd is TravelCmd && _boss is { } fb && State.Attempts.GetValueOrDefault(key) >= _s.MaxAttemptsPerStep)
+            {
+                State.Attempts.Remove(key);
+                SkipBoss(fb, $"ไปแมปบอสไม่ได้ ({res.Detail})", now);
+                return Report(obs, $"{plan} · ไปแมปบอสไม่ได้ ข้าม {fb.Name} รอบนี้ กลับไปฟาร์ม", cmd);
             }
             Failed(key, cmd.Title, res.Detail == FailCodes.NoWarp ? "ยังไม่เคยไปแมปนี้ วาร์ปไม่ได้ (เดินไปเองครั้งแรกครั้งเดียว)" : res.Detail ?? "คำสั่งล้มเหลว", now);
             return Report(obs, plan + " · ล้มเหลว: " + res.Detail, cmd);
@@ -669,7 +689,8 @@ public sealed class Engine
                 return ($"{goalText} · อยู่ {target.Name} แต่ AUTO ปิด", new SetAutoCmd(true, warpBack),
                     ("auto-on", ExpectKind.AutoIs, "true", TimeSpan.FromSeconds(10)));
             }
-            if (HopCommand(o, now, target) is { } hop) return hop;
+            // ทดสอบแมป EXP: ไม่ย้าย CH (กลับฐานรอ 60 วิแล้วเดินทางใหม่ เสียเกือบ 2 นาทีต่อแมป จับเวลาใหม่ทุกครั้ง)
+            if (State.TestQueue == null && HopCommand(o, now, target) is { } hop) return hop;
             var progressText = TrackProgress(o, now, goalText);
             var unstick = StuckCommand(o, now);
             return unstick == null
@@ -1245,21 +1266,31 @@ public sealed class Engine
         if (!_s.ManageGameAuto || State.Pending != null || o.MapName is not { Length: > 0 } map) return null;
         var want = GameAutoWanted();
         var sig = System.Text.Json.JsonSerializer.Serialize(want);
-        bool newMap = want.AllMonsters && !want.BossOnly && !IsCamp(map) && State.AllMonstersMap != map;
+        // ถึงแมปใหม่ (ไม่ใช่ค่าย) = ตั้งอีกรอบ: หน้าต่าง AUTO เลือกมอนได้เฉพาะชนิดในแมปที่ยืนอยู่
+        // (มอนทั้งหมด · ล่าบอสปิดมอนปกติของแมปนี้ · จบล่าบอสคืนมอนที่ปิดไว้ของแมปนั้น)
+        // นับตามรหัสแมปของเกม: เดินข้ามโซนในแมปเดียวกัน (ชื่อบนจอเปลี่ยน) ไม่ต้องเปิดหน้าต่างซ้ำ
+        var mapKey = o.MapId is { Length: > 0 } id ? id : map;
+        bool newMap = !IsCamp(map) && State.AllMonstersMap != mapKey;
         // AUTO ของเกมข้ามมอนที่อยู่ในแมปนี้ ("เฉพาะชนิดที่เลือก") = ตัวละครเดินวนไม่ตี: สั่งตีทุกชนิดอีกรอบ
         // (ตอนเพิ่งถึงแมปมอนอาจยังไม่โผล่ สั่งรอบแรกเลยไม่มีผล ต้องคอยเช็กตลอดการฟาร์ม)
         bool skipping = want.AllMonsters && !want.BossOnly && !IsCamp(map) && o.AutoSkipsHere is > 0;
         if (State.AppliedGameAuto == sig && !newMap && !skipping) return null;
-        // เริ่ม/จบล่าบอส: ตั้งทันที ไม่รอ 1 นาที
+        // เริ่ม/จบล่าบอส · ถึงแมปใหม่ · มอนในแมปนี้ถูกตั้งไม่ตี (AUTO เปิดแต่ยืนเฉยให้มอนรุม) = ตั้งทันที ไม่รอเลือด
+        // (หน้าต่าง AUTO ไม่หยุดการสู้: AUTO ยังตีและกินยาระหว่างเปิด) เว้นแค่ไม่กดรัว: เริ่ม/จบล่าบอสไม่รอ · แมปใหม่ 10 วิ · มอนถูกข้าม 30 วิ
+        // เคยรอ 1 นาทีนับจากตั้งครั้งก่อน: จบล่าบอสแล้ววาร์ปมาแมปฟาร์ม มอนยังถูกปิดอยู่ ตัวละครยืนโดนรุมเกือบตาย
+        // ค่าในแอปเปลี่ยนเฉย ๆ = เว้น 1 นาที และนอกค่ายรอเลือดเกิน 60% ก่อน
         bool modeFlip = State.AppliedGameAuto is { } prev && prev.Contains("\"BossOnly\":true") != want.BossOnly;
-        if (!modeFlip && State.LastGameAutoTryUtc is { } t && now - t < TimeSpan.FromMinutes(1)) return null;
+        bool urgent = modeFlip || newMap || skipping;
+        var gap = modeFlip ? TimeSpan.Zero : newMap ? TimeSpan.FromSeconds(10) : skipping ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(1);
+        if (State.LastGameAutoTryUtc is { } t && now - t < gap) return null;
+        if (!urgent && !IsCamp(map) && o.HpPercent is not > 60) return null;
         State.LastGameAutoTryUtc = now;
         var cmd = new ApplyGameAutoCmd(want);
         var r = await _game.ExecuteAsync(cmd, ct);
         if (r.Ok)
         {
             State.AppliedGameAuto = sig;
-            if (!IsCamp(map)) State.AllMonstersMap = map;
+            if (!IsCamp(map)) State.AllMonstersMap = mapKey;
         }
         _log.Write("game_auto", new { map, ok = r.Ok, detail = r.Detail });
         if (r.Ok && string.IsNullOrEmpty(r.Detail)) return null; // ตรงอยู่แล้ว ไม่ต้องรายงาน
@@ -1340,7 +1371,7 @@ public sealed class Engine
         if (State.TestQueue is { } tq && State.TestIndex >= 0 && State.TestIndex < tq.Count)
         {
             var m = tq[State.TestIndex];
-            State.TestResults.Add(new TestResult(m.Name, m.Region, m.LvMin, m.LvMax, null, null, null, "ทางไปอันตราย"));
+            AddTestResult(Res(m, null, null, null, "ทางไปอันตราย"));
             _log.Write("exp_test_map", new { map = m.Name, note = "ทางไปอันตราย" });
             NextTestMap(now);
             return;
@@ -1357,20 +1388,64 @@ public sealed class Engine
     volatile IReadOnlyList<MapInfo>? _testRequest;
     volatile bool _testCancel;
 
-    /// <summary>ปุ่ม "ทดสอบ EXP": เริ่มในรอบ tick ถัดไป (เรียกจาก UI ได้)</summary>
+    /// <summary>ปุ่ม "ทดสอบ EXP": เริ่มในรอบ tick ถัดไป (เรียกจาก UI ได้) · catalog = สมุดแมปทั้งหมด แอปเลือกแมปตามตั้งค่าเมนูทดสอบ</summary>
     public void RequestExpTest(IReadOnlyList<MapInfo> catalog) { _testCancel = false; _testRequest = catalog; }
     public void CancelExpTest() { _testRequest = null; _testCancel = true; }
     public bool ExpTestRunning => State.TestQueue != null || _testRequest != null;
+
+    ExpTestReport? _expReport;
+    bool _expReportLoaded;
+    /// <summary>ผลทดสอบแมป EXP รอบล่าสุด (ระหว่างทดสอบก็อัปเดตทีละแมป) · เก็บใน exptest.json ไม่หายตอนขึ้นคืนใหม่</summary>
+    public ExpTestReport? LastExpTest
+    {
+        get
+        {
+            if (!_expReportLoaded) { _expReportLoaded = true; _expReport ??= ExpTestStore.Load(ExpTestStore.PathNextTo(_store.Path)); }
+            return _expReport;
+        }
+    }
+    /// <summary>แอปตั้งแมปหลัก/สำรองตามผลทดสอบเมื่อไหร่ (UI เห็นแล้วบันทึกการตั้งค่า + เปลี่ยนช่องเลือกแมปให้ตรง)</summary>
+    public DateTimeOffset? MapsAppliedAt { get; private set; }
+
+    void SaveExpReport()
+    {
+        if (_expReport is { } r) ExpTestStore.Save(ExpTestStore.PathNextTo(_store.Path), r);
+    }
+
+    static TestResult Res(MapInfo m, double? exp, double? red, long? gold, string? note, double? mins = null) =>
+        new(m.Name, m.Region, m.LvMin, m.LvMax, exp, red, gold, note) { Id = m.Id, Dungeon = m.Dungeon, GameExpPct = m.ExpPct, Minutes = mins };
+
+    void AddTestResult(TestResult r)
+    {
+        State.TestResults.Add(r);
+        if (_expReport is { } rep) { rep.Results = [.. State.TestResults]; SaveExpReport(); }
+    }
+
+    /// <summary>
+    /// ตั้งแมปหลัก = อันดับ 1 · แมปสำรอง = อันดับถัดไป (เฉพาะแมปที่วัดได้และไม่เปลืองยาเกิน) · ใช้ได้ทั้งตอนทดสอบเสร็จ (ติ๊กไว้) และปุ่มในแท็บผลลัพธ์
+    /// คืนข้อความบอกผล · null = ไม่มีแมปที่ใช้ได้
+    /// </summary>
+    public string? ApplyExpTest(ExpTestReport rep)
+    {
+        if (ExpTestPlan.Apply(_s, rep) is not { } msg) return null;
+        State.AutoMain = null; State.AutoMainExp = null;
+        if (State.Goal == FarmGoal.Backup) EndFarm("ตั้งแมปใหม่ตามผลทดสอบ");
+        if (ReferenceEquals(rep, _expReport)) SaveExpReport();
+        MapsAppliedAt = _clock.UtcNow;
+        _log.Write("exp_test_apply", new { main = rep.AppliedMain, backups = rep.AppliedBackups });
+        return msg;
+    }
 
     void NextTestMap(DateTimeOffset now)
     {
         State.TestIndex++;
         State.TestMeasureSinceUtc = null;
+        State.TestArriveUtc = null;
         State.TestLegStartUtc = now;
         if (State.TestQueue is { } q && State.TestIndex < q.Count)
         {
             var m = q[State.TestIndex];
-            State.AutoMain = new MapRef { Region = m.Region, Name = m.Name };
+            State.AutoMain = new MapRef { Region = m.Region, Name = m.Name, Id = m.Dungeon ? m.Id : null };
             State.AutoMainLvMin = m.LvMin;
             EndFarm($"ทดสอบ EXP แมปถัดไป: {m.Name}");
         }
@@ -1389,47 +1464,75 @@ public sealed class Engine
             if (State.TestQueue != null)
             {
                 State.TestQueue = null;
+                State.AutoMain = null; State.AutoMainExp = null; // กลับไปฟาร์มแมปหลักที่ตั้งไว้
+                if (_expReport is { } rep) { rep.Cancelled = true; rep.FinishedAt = now; rep.Results = [.. State.TestResults]; SaveExpReport(); }
                 _log.Write("exp_test_cancel", new { done = State.TestResults.Count });
+                EndFarm("ยกเลิกทดสอบแมป EXP");
             }
         }
         if (_testRequest is { } cat && o.Level is { } lv0)
         {
             _testRequest = null;
-            int n = Math.Clamp(_s.ExpTestMaps, 1, 30);
-            // หลายระดับความยาก: ช่วงมอนเวลละไม่เกิน 2 แมป เรียงจากใกล้เวลตัวละคร
-            // มอนเวลสูงสุดไม่เกินเวลตัวละคร +6 (อุปกรณ์ยังไม่ไหว) และไม่ต่ำกว่าเวลตัวละครเกินที่ตั้ง
-            var q = cat.Where(m => m.LvMax >= lv0 - _s.EasierMapMaxLevelBelow && m.LvMax <= lv0 + 4 && !IsCamp(m.Name))
-                .GroupBy(m => (m.LvMin, m.LvMax))
-                .OrderByDescending(g => g.Key.LvMax).ThenByDescending(g => g.Key.LvMin)
-                .SelectMany(g => g.Take(2))
-                .Take(n).ToList();
+            var q = ExpTestPlan.Pick(cat, _s, lv0, State.MapStats);
+            var (wlo, whi) = ExpTestPlan.LvWindow(_s, lv0);
+            if (q.Count == 0)
+            {
+                _log.Write("exp_test_start", new { lv = lv0, maps = Array.Empty<string>(), listed = _s.ExpTestList.Count });
+                return Report(o, $"ทดสอบแมป EXP: ไม่มีแมปที่เข้าได้ซึ่งมอนตัวสูงสุด Lv {wlo}–{whi} (และแมปที่ติ๊กไว้เข้าไม่ได้)", null);
+            }
             State.RejectedMaps.Clear();
             State.TestQueue = q;
             State.TestResults = [];
             State.TestIndex = -1;
-            _log.Write("exp_test_start", new { lv = lv0, maps = q.Select(m => $"{m.Name} Lv{m.LvMin}-{m.LvMax}").ToArray() });
+            _expReport = new ExpTestReport
+            {
+                StartedAt = now, Level = lv0, MinutesPerMap = _s.ExpTestMinutes, FromList = _s.ExpTestList.Count > 0,
+                LvRange = $"{wlo}–{whi}",
+            };
+            _expReportLoaded = true;
+            SaveExpReport();
+            _log.Write("exp_test_start", new { lv = lv0, listed = _s.ExpTestList.Count, maps = q.Select(m => $"{m.Name} Lv{m.LvMin}-{m.LvMax}").ToArray() });
             NextTestMap(now);
             return Report(o, $"เริ่มทดสอบ EXP {q.Count} แมป แมปละ {_s.ExpTestMinutes:0.#} นาที", null);
         }
         if (State.TestQueue is not { } tq) return null;
         if (State.TestIndex >= tq.Count) return FinishExpTest(o, now);
         var cur = tq[State.TestIndex];
-        if (State.AutoMain?.Name != cur.Name) State.AutoMain = new MapRef { Region = cur.Region, Name = cur.Name };
+        // แมปที่ไม่อยู่ในรายชื่อแมปฟาร์มแล้ว (เช่นดันเจี้ยนรายวันที่ตัดออกจากรายชื่อ): เอาออกจากคิว ไม่นับ ไม่เดินทางไป
+        if (State.MapBook is { Count: > 0 } book && !book.Any(m => m.Name == cur.Name))
+        {
+            tq.RemoveAt(State.TestIndex);
+            State.TestIndex--;
+            _log.Write("exp_test_drop", new { map = cur.Name, reason = "ไม่อยู่ในรายชื่อแมปฟาร์ม" });
+            NextTestMap(now);
+            return Report(o, $"ทดสอบ EXP: ตัด {cur.Name} ออก (ไม่ใช่แมปฟาร์ม)", null);
+        }
+        if (State.AutoMain?.Name != cur.Name) State.AutoMain = new MapRef { Region = cur.Region, Name = cur.Name, Id = cur.Dungeon ? cur.Id : null };
 
-        if (State.TestMeasureSinceUtc != null && (IsCamp(o.MapName) || State.Pending?.Key is "warp-camp" or "walk-camp" or "travel"))
-            State.TestMeasureSinceUtc = null; // left the map: start the minute again on arrival
+        if ((State.TestMeasureSinceUtc != null || State.TestArriveUtc != null) && (IsCamp(o.MapName) || State.Pending?.Key is "warp-camp" or "walk-camp" or "travel"))
+        {
+            State.TestMeasureSinceUtc = null; // left the map (shop trip...): start the clock again on arrival
+            State.TestArriveUtc = null;
+        }
         if (State.TestMeasureSinceUtc is not { } since)
         {
             if (OnTarget(o.MapName, new MapRef { Name = cur.Name }) && o.AutoOn && !State.NeedAllMonsters && State.Pending == null
                 && o.Level is { } lv && o.ExpPercent is { } xp)
             {
+                // ลงแมปแล้วรอ 20 วิก่อน: ยาที่กินเติมเลือดหลังวาร์ป/เดินทางไม่นับเป็นค่ายาของแมปนี้
+                if (State.TestArriveUtc is not { } arrived)
+                {
+                    State.TestArriveUtc = now;
+                    return Report(o, $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว รอ AUTO ตีสัก 20 วิก่อนเริ่มจับเวลา", null);
+                }
+                if (now - arrived < TimeSpan.FromSeconds(20)) return null;
                 State.TestMeasureSinceUtc = now;
                 State.TestStartLv = lv; State.TestStartExp = xp; State.TestStartRed = o.RedPotions; State.TestStartGold = o.Gold;
                 return Report(o, $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว เริ่มจับเวลา {_s.ExpTestMinutes:0.#} นาที", null);
             }
             if (State.TestLegStartUtc is { } ls && now - ls > TimeSpan.FromMinutes(8))
             {
-                State.TestResults.Add(new TestResult(cur.Name, cur.Region, cur.LvMin, cur.LvMax, null, null, null, "ไปไม่ถึง"));
+                AddTestResult(Res(cur, null, null, null, "ไปไม่ถึง"));
                 _log.Write("exp_test_map", new { map = cur.Name, note = "ไปไม่ถึง" });
                 NextTestMap(now);
             }
@@ -1439,7 +1542,7 @@ public sealed class Engine
         if (o.HpPercent is < 40)
         {
             // เลือดตกหนักระหว่างทดสอบ = โหดเกิน: ออกทันที (วาร์ป AUTO ยังเปิด) ไม่ยืนรอตาย
-            State.TestResults.Add(new TestResult(cur.Name, cur.Region, cur.LvMin, cur.LvMax, null, null, null, "โหดเกิน (เลือดต่ำกว่า 40%)"));
+            AddTestResult(Res(cur, null, null, null, "โหดเกิน (เลือดต่ำกว่า 40%)"));
             _log.Write("exp_test_map", new { map = cur.Name, note = "โหดเกิน", hp = o.Hp });
             NextTestMap(now);
             return Report(o, $"ทดสอบ EXP: {cur.Name} โหดเกิน ออกไปแมปถัดไป", null);
@@ -1448,30 +1551,37 @@ public sealed class Engine
         double exp = ((lv2 - State.TestStartLv) * 100 + xp2 - State.TestStartExp) / mins;
         double? red = o.RedPotions is { } r && State.TestStartRed is { } r0 ? Math.Max(0, r0 - r) / mins : null;
         long? gold = o.Gold is { } g && State.TestStartGold is { } g0 ? (long)((g - g0) / mins) : null;
-        State.TestResults.Add(new TestResult(cur.Name, cur.Region, cur.LvMin, cur.LvMax, exp, red, gold, null));
+        AddTestResult(Res(cur, exp, red, gold, null, mins));
         _log.Write("exp_test_map", new { map = cur.Name, exp_per_min = Math.Round(exp, 3), red_per_min = red, gold_per_min = gold });
         NextTestMap(now);
         return Report(o, $"ทดสอบ EXP: {cur.Name} ได้ {exp:0.00}% ต่อนาที · ยา {red:0.0} ขวด/นาที", null);
     }
 
+    /// <summary>
+    /// ทดสอบครบ: เรียงผล (EXP/นาทีมากสุด ที่ใช้ยาไม่เกินเกณฑ์) · ติ๊ก "เอาผลไปตั้งแมป" ไว้ = ตั้งแมปหลัก/สำรองให้เลย
+    /// ไม่ติ๊ก = แค่โชว์ผลในแท็บผลลัพธ์ แล้วกลับไปฟาร์มแมปหลักที่ตั้งไว้
+    /// </summary>
     TickReport FinishExpTest(Observation o, DateTimeOffset now)
     {
-        var ok = State.TestResults.Where(r => r.ExpPerMin is > 0).ToList();
-        var cheap = ok.Where(r => _s.MaxPotionsPerMinute <= 0 || (r.RedPerMin ?? 0) <= _s.MaxPotionsPerMinute).ToList();
-        var best = (cheap.Count > 0 ? cheap : ok).OrderByDescending(r => r.ExpPerMin).FirstOrDefault();
+        var ranked = ExpTestPlan.Rank(State.TestResults, _s.MaxPotionsPerMinute);
+        var best = ranked.FirstOrDefault(x => x.Ok).R;
         State.TestQueue = null;
+        State.AutoMain = null; State.AutoMainExp = null;
+        State.LastMapCheckUtc = now;
+        var rep = _expReport ??= new ExpTestReport { StartedAt = now, Level = o.Level ?? 0, MinutesPerMap = _s.ExpTestMinutes };
+        rep.Results = [.. State.TestResults];
+        rep.FinishedAt = now;
+        SaveExpReport();
         _log.Write("exp_test_done", new { best = best?.Name, results = State.TestResults.Select(r => $"{r.Name}: {r.ExpPerMin:0.00}%/นาที ยา {r.RedPerMin:0.0}/นาที {r.Note}").ToArray() });
         if (best == null)
         {
-            State.AutoMain = null;
-            return Report(o, "ทดสอบ EXP จบ: วัดไม่ได้สักแมป · กลับไปใช้แมปหลัก", null);
+            EndFarm("ทดสอบแมป EXP จบ");
+            return Report(o, "ทดสอบแมป EXP จบ: ไม่มีแมปที่วัดได้และไม่เปลืองยาเกิน · กลับไปฟาร์มแมปหลัก", null);
         }
-        State.AutoMain = new MapRef { Region = best.Region, Name = best.Name };
-        State.AutoMainLvMin = best.LvMin;
-        State.AutoMainExp = null;
-        State.LastMapCheckUtc = now; // ไม่ต้องให้รอบเช็ก EXP% ไปเปลี่ยนทับทันที
-        EndFarm($"ทดสอบ EXP จบ เลือก {best.Name}");
-        return Report(o, $"ทดสอบ EXP จบ: เลือก {best.Name} ({best.ExpPerMin:0.00}%/นาที · ยา {best.RedPerMin:0.0} ขวด/นาที)", null);
+        var applied = _s.ExpTestApply ? ApplyExpTest(rep) : null;
+        EndFarm($"ทดสอบแมป EXP จบ ดีสุด {best.Name}");
+        return Report(o, $"ทดสอบแมป EXP จบ: ดีสุด {best.Name} ({best.ExpPerMin * 60:0.0}%/ชม. · ยา {best.RedPerMin:0.0} ขวด/นาที)"
+            + (applied != null ? $" · {applied}" : " · ดูผลในเมนูทดสอบแมป EXP"), null);
     }
 
     ChooseContext ChooseCtx(int lv)
@@ -1552,12 +1662,28 @@ public sealed class Engine
     }
 
     DateTimeOffset? _wikiTriedAt;
+    bool _wikiLoaded, _wikiRefresh;
 
-    /// <summary>ค่าพลังบอสจากวิกิของเกม: วันละครั้ง · อ่านไม่ได้ลองใหม่ทุก 10 นาที · ไม่ทำให้รอบตรวจล้ม</summary>
+    /// <summary>
+    /// ค่าพลังบอสจากวิกิของเกม (ขอไฟล์จากเว็บเกม): ครั้งเดียวแล้วเก็บไว้ใน bosswiki.json ไม่ขอซ้ำ (เจ้าของ: อย่ายิงดึงข้อมูลบ่อย)
+    /// ขอใหม่เฉพาะตอนกดอ่านข้อมูลเกมใหม่ · ยังไม่เคยได้ = ลองไม่เกินทุก 6 ชม. · ไม่ทำให้รอบตรวจล้ม
+    /// </summary>
     async Task MaybeReadBossWikiAsync(DateTimeOffset now, CancellationToken ct)
     {
-        if (State.BossWikiUtc is { } t && now - t < TimeSpan.FromHours(12) && State.BossWiki is { Count: > 0 }) return;
-        if (_wikiTriedAt is { } tried && now - tried < TimeSpan.FromMinutes(10)) return;
+        var path = BossWikiStore.PathNextTo(_store.Path);
+        if (!_wikiLoaded)
+        {
+            _wikiLoaded = true;
+            if (BossWikiStore.Load(path) is { Bosses.Count: > 0 } kept && State.BossWiki is not { Count: > 0 })
+            {
+                State.BossWiki = kept.Bosses.GroupBy(b => b.BossId).ToDictionary(g => g.Key, g => g.First());
+                State.WikiAt = kept.WikiAt;
+                State.BossWikiUtc = kept.At;
+            }
+        }
+        if (!_wikiRefresh && State.BossWiki is { Count: > 0 }) return;
+        if (!_wikiRefresh && _wikiTriedAt is { } tried && now - tried < TimeSpan.FromHours(6)) return;
+        _wikiRefresh = false;
         _wikiTriedAt = now;
         (DateTimeOffset? At, IReadOnlyList<BossWiki> Bosses)? w;
         try { w = await _game.ReadBossWikiAsync(ct); }
@@ -1566,20 +1692,21 @@ public sealed class Engine
         State.BossWiki = got.Bosses.GroupBy(b => b.BossId).ToDictionary(g => g.Key, g => g.First());
         State.WikiAt = got.At;
         State.BossWikiUtc = now;
+        BossWikiStore.Save(path, new BossWikiBook { At = now, WikiAt = got.At, Bosses = [.. got.Bosses] });
         _log.Write("boss_wiki", new { ok = true, bosses = got.Bosses.Count, at = got.At });
     }
 
     DateTimeOffset? _bookTriedAt;
     bool _bookRefresh;
-    /// <summary>ปุ่มในแอป: อ่านข้อมูลแมปจากเกมรอบถัดไป</summary>
-    public void RequestMapBookRefresh() { _bookRefresh = true; _monRefresh = true; }
+    /// <summary>ปุ่มในแอป: อ่านข้อมูลแมป/มอน/วิกิบอสใหม่รอบถัดไป (ปกติอ่านครั้งเดียวแล้วเก็บไว้)</summary>
+    public void RequestMapBookRefresh() { _bookRefresh = true; _monRefresh = true; _wikiRefresh = true; }
 
     /// <summary>แมปสำรองที่ลองแล้วใช้ไม่ได้รอบนี้ → เหตุผล (รวมบอกตอนกลับแมปหลัก)</summary>
     readonly Dictionary<string, string> _backupRejects = [];
     /// <summary>แมปที่วาร์ปตรงจากแมปฟาร์มไม่ได้ (ไม่มีปุ่มวาร์ป): ย้ายไปแมปนี้ต้องกลับแคมป์ก่อน</summary>
     readonly HashSet<string> _noFieldWarp = [];
 
-    /// <summary>มอนและของดรอปทุกแมป (ช่องค้นหาแมปจากชื่อมอน/ไอเทม) · อ่านใหม่ทุก 12 ชม. · เก็บใน monbook.json ข้าง state.json</summary>
+    /// <summary>มอนและของดรอปทุกแมป (ช่องค้นหาแมปจากชื่อมอน/ไอเทม) · อ่านจากข้อมูลที่เกมโหลดไว้ในหน้าเกมครั้งเดียว เก็บใน monbook.json · อ่านใหม่เฉพาะตอนกดอ่านข้อมูลเกมใหม่</summary>
     public MonBook? MonBook { get; private set; }
     bool _monLoaded, _monRefresh;
     DateTimeOffset? _monTriedAt;
@@ -1588,7 +1715,7 @@ public sealed class Engine
     {
         var path = MonBookStore.PathNextTo(_store.Path);
         if (!_monLoaded) { _monLoaded = true; MonBook = MonBookStore.Load(path); }
-        if (!_monRefresh && MonBook is { } mb && now - mb.At < TimeSpan.FromHours(12)) return;
+        if (!_monRefresh && MonBook is { Mons.Count: > 0 }) return;
         if (!_monRefresh && _monTriedAt is { } t && now - t < TimeSpan.FromMinutes(10)) return;
         _monRefresh = false;
         _monTriedAt = now;
@@ -1601,12 +1728,17 @@ public sealed class Engine
         _log.Write("mon_book", new { ok = true, mons = list.Count, drops = list.Sum(m => m.Drops.Count) });
     }
 
-    /// <summary>ข้อมูลแมปทั้งหมดจากเกม: ทุก 30 นาที หรือเลเวลขึ้น (EXP% เปลี่ยนตามเลเวล) · อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม</summary>
+    /// <summary>
+    /// ข้อมูลแมปทั้งหมดจากข้อมูลที่เกมโหลดไว้ในหน้าเกม (ไม่ขอจากเซิร์ฟเวอร์): ยังไม่มี / เลเวลขึ้น (EXP ที่นี่ % เปลี่ยนตามเลเวล) / กดอ่านใหม่
+    /// อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม
+    /// </summary>
+    /// <summary>2 = ไม่มีดันเจี้ยนรายวันในรายชื่อแมป</summary>
+    const int MapBookVersion = 2;
+
     async Task MaybeReadMapBookAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
         bool lvChanged = o.Level is { } lv && State.MapBookLv != lv;
-        var last = _bookTriedAt ?? State.MapBookUtc;
-        if (!_bookRefresh && !lvChanged && last is { } t && now - t < TimeSpan.FromMinutes(30)) return;
+        if (!_bookRefresh && !lvChanged && State.MapBook is { Count: > 0 } && State.MapBookVer == MapBookVersion) return;
         if (!_bookRefresh && _bookTriedAt is { } tried && now - tried < TimeSpan.FromSeconds(60)) return;
         _bookRefresh = false;
         _bookTriedAt = now;
@@ -1617,6 +1749,7 @@ public sealed class Engine
         State.MapBook = [.. book];
         State.MapBookUtc = now;
         State.MapBookLv = o.Level;
+        State.MapBookVer = MapBookVersion;
         _log.Write("map_book", new { ok = true, maps = book.Count, dungeons = book.Count(m => m.Dungeon), blocked = book.Count(m => m.Blocked != null), lv = o.Level });
     }
 
@@ -2108,7 +2241,7 @@ public sealed class Engine
         {
             // ตายระหว่างทดสอบ: บันทึกว่าแมปนี้อันตราย แล้วไปแมปถัดไป (ไม่นับเข้า death guard)
             var m = tq[State.TestIndex];
-            State.TestResults.Add(new TestResult(m.Name, m.Region, m.LvMin, m.LvMax, null, null, null, "ตาย"));
+            AddTestResult(Res(m, null, null, null, "ตาย"));
             State.RejectedMaps[m.Name] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
             _log.Write("exp_test_map", new { map = m.Name, note = "ตาย" });
             NextTestMap(now);

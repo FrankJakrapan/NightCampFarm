@@ -11,90 +11,239 @@ namespace NightCamp.Cdp;
 /// </summary>
 public sealed partial class CdpGame
 {
-    // ---------- AUTO potion threshold ----------
+    // ---------- หน้าต่าง AUTO ของเกม (ปุ่มเฟืองข้างปุ่ม AUTO) ----------
+    // ตั้งค่า AUTO ทุกอย่างด้วยการคลิกปุ่มในหน้าต่างนี้แบบคนกด ไม่เรียกฟังก์ชันของเกมตรง ๆ
+    // (เกมเปลี่ยนปุ่มเปิดหน้าต่างจาก data-a=auto เป็นปุ่มเฟือง data-a=autoS: แอปเดิมเลยเปิดหน้าต่างไม่ได้)
+
+    const string AutoWin = "#sq .win[data-sq=auto]";
+
+    /// <summary>มอนในแมปที่ปิดไว้ตอนล่าบอส (รหัสแมป → ชนิดที่เปิดอยู่ก่อนกด "ไม่เลือก") · จบล่าบอสแล้วกดเปิดคืนเมื่ออยู่แมปนั้น</summary>
+    readonly Dictionary<string, List<string>> _monsBeforeBoss = [];
+
+    Task<bool> AutoWindowOpen(CancellationToken ct) =>
+        EvalAsync<bool>($$"""(() => { const w = document.querySelector('{{AutoWin}}'); return !!w && !w.closest('[hidden]') && w.getBoundingClientRect().width > 0; })()""", ct);
+
+    /// <summary>ปิดหน้าต่างอื่นแล้วกดปุ่มเฟืองเปิดหน้าต่าง AUTO · ไปแท็บ AUTO ธรรมดา</summary>
+    async Task<bool> OpenAutoWindow(CancellationToken ct)
+    {
+        await CloseWindows(ct);
+        if (!await ClickSelector("#sq [data-a=autoS]", ct)) return false;
+        bool open = false;
+        for (int i = 0; i < 10 && !(open = await AutoWindowOpen(ct)); i++) await Task.Delay(200, ct);
+        if (!open) return false;
+        await Pause(ct);
+        if (!await EvalAsync<bool>($"!!document.querySelector('{AutoWin} [data-tab=basic].on')", ct)
+            && !await ClickAuto("[data-tab=basic]", ct)) return false;
+        return true;
+    }
 
     /// <summary>
-    /// ตั้งจุดกินยาผ่านฟังก์ชันเดียวกับปุ่มในหน้าต่าง AUTO (แบบเดียวกับ ApplyGameAuto) ไม่ต้องเปิดหน้าต่าง
-    /// นับว่าสำเร็จเมื่อค่าใน NC.Auto.set เปลี่ยนเป็นค่าที่สั่งจริง · กดแล้วไม่มีอะไรเปลี่ยน = อาจตั้งไว้แล้ว: สลับไปค่าอื่นแล้วกดกลับเพื่อยืนยัน
-    /// false = เกมไม่รับ ให้ไปกดในหน้าต่าง AUTO แทน
+    /// คลิกปุ่มในหน้าต่าง AUTO: เลื่อนช่องที่ปุ่มอยู่ให้เห็นก่อน (รายการมอน/คอลัมน์ขวาเลื่อนได้)
+    /// และกดเฉพาะเมื่อจุดกลางปุ่มไม่มีอะไรบัง · กดแล้วรอให้หน้าต่างวาดใหม่
     /// </summary>
-    Task<bool> PressAutoPotion(string attr, double want, double other, CancellationToken ct) =>
-        EvalAsync<bool>(AutoPotionJs + string.Create(CultureInfo.InvariantCulture, $"('{attr}', {want:0.#}, {other:0.#})"), ct);
+    async Task<bool> ClickAuto(string selector, CancellationToken ct)
+    {
+        var js = $$"""
+            (() => { const w = document.querySelector('{{AutoWin}}'); if (!w) return '';
+              const e = [...w.querySelectorAll({{JsonSerializer.Serialize(selector)}})].find(e => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0);
+              if (!e) return ''; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+              const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, h = document.elementFromPoint(x, y);
+              return h && (h === e || e.contains(h)) ? JSON.stringify({ x, y }) : ''; })()
+            """;
+        if (!await ClickAt(await EvalAsync<string>(js, ct), ct)) return false;
+        await Pause(ct);
+        return true;
+    }
 
-    const string AutoPotionJs = """
-        ((attr, want, other) => { const A = window.NC && NC.Auto, g = window.NC && NC.game;
-          if (!A || !A.set || !A.press || !g || !g.player) return false;
-          const is = (x, v) => (typeof x === 'number' || typeof x === 'string' && x !== '') && (Math.abs(+x - v) < 0.001 || v > 0 && Math.abs(+x - v * 100) < 0.1);
-          const press = v => { const before = Object.assign({}, A.set); A.press(g, { af: '', [attr]: String(v) });
-            return Object.keys(A.set).find(k => A.set[k] !== before[k] && is(A.set[k], v)); };
-          try { let k = press(want); if (!k && press(other)) k = press(want);
-            if (!k) return false; if (A.saveSet) A.saveSet(); return true; } catch (e) { return false; } })
-        """;
+    sealed record AutoSlot(string Key, bool Has, bool On);
+    sealed record AutoMon(string Type, bool On);
+    sealed record AutoWinState(Dictionary<string, bool> Sw, string? Loot, string? Range, string? Hp, string? Sp, bool Basic, bool? Only,
+        List<AutoSlot> Slots, List<AutoMon> Mons, bool? Boss, int? Radius);
+
+    /// <summary>อ่านว่าปุ่มไหนในหน้าต่าง AUTO ติดอยู่ (อ่านจากหน้าจอ ไม่กดอะไร)</summary>
+    async Task<AutoWinState?> ReadAutoWindow(CancellationToken ct)
+    {
+        var json = await EvalAsync<string>($$"""
+            (() => { const w = document.querySelector('{{AutoWin}}'); if (!w || w.closest('[hidden]')) return '';
+              const q = s => [...w.querySelectorAll(s)].filter(e => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0);
+              const on = e => e.classList.contains('on'), ck = e => !!e.querySelector('.ck.on');
+              const sw = {}; for (const k of ['share', 'group', 'flee', 'back', 'quest', 'rise', 'warpout', 'stand', 'rest']) { const e = q('span.sw[data-af][data-' + k + ']')[0]; if (e) sw[k] = on(e); }
+              const pick = a => { const e = q('[data-af][data-' + a + ']').find(on); return e ? e.dataset[a] : null; };
+              const so = q('span.sw[data-p3=skillonly]')[0], rad = q('input[type=range][data-radius]')[0], boss = q('label.mo[data-boss]');
+              return JSON.stringify({ sw, loot: pick('lootw'), range: pick('range'), hp: pick('hp'), sp: pick('sp'),
+                basic: q('[data-p3=basic]').some(on), only: so ? on(so) : null,
+                slots: q('.aw-slot[data-p3slot]').map(e => ({ k: e.dataset.p3slot, has: !!e.querySelector('.slot img'), on: ck(e) })),
+                mons: q('label.mo[data-mon]').map(e => ({ t: e.dataset.mon, on: ck(e) })),
+                boss: boss.length ? boss.some(ck) : null, radius: rad ? Math.round(+rad.value) : null }); })()
+            """, ct);
+        if (string.IsNullOrEmpty(json)) return null;
+        var r = JsonDocument.Parse(json).RootElement;
+        static string? S(JsonElement e) => e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+        static bool? B(JsonElement e) => e.ValueKind is JsonValueKind.True or JsonValueKind.False ? e.GetBoolean() : null;
+        return new AutoWinState(
+            r.GetProperty("sw").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetBoolean()),
+            S(r.GetProperty("loot")), S(r.GetProperty("range")), S(r.GetProperty("hp")), S(r.GetProperty("sp")),
+            r.GetProperty("basic").GetBoolean(), B(r.GetProperty("only")),
+            [.. r.GetProperty("slots").EnumerateArray().Select(e => new AutoSlot(e.GetProperty("k").GetString() ?? "", e.GetProperty("has").GetBoolean(), e.GetProperty("on").GetBoolean()))],
+            [.. r.GetProperty("mons").EnumerateArray().Select(e => new AutoMon(e.GetProperty("t").GetString() ?? "", e.GetProperty("on").GetBoolean()))],
+            B(r.GetProperty("boss")),
+            r.GetProperty("radius").ValueKind == JsonValueKind.Number ? r.GetProperty("radius").GetInt32() : null);
+    }
+
+    // ---------- AUTO potion threshold ----------
 
     async Task<CommandResult> SetAutoPotion(SetAutoPotionCmd c, CancellationToken ct)
     {
-        if (await PressAutoPotion("hp", c.HpFraction, c.HpFraction == 0.5 ? 0.7 : 0.5, ct)) return CommandResult.Success();
-        await CloseWindows(ct);
-        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
-        await Pause(ct);
         var v = c.HpFraction.ToString("0.#", CultureInfo.InvariantCulture); // ตรงกับ data-hp ของเกม: 0 / 0.3 / 0.5 / 0.7
-        var sel = $"#sq .win[data-sq=auto] span[data-af][data-hp=\"{v}\"]";
-        bool ok = await ClickSelector(sel, ct);
-        await Pause(ct);
-        ok = ok && await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})?.classList.contains('on')", ct);
-        await CloseWindows(ct);
-        return ok ? CommandResult.Success() : CommandResult.Fail($"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO");
+        return await PickAutoChoice("hp", v, $"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO", ct);
     }
 
     async Task<CommandResult> SetAutoSp(SetAutoSpPotionCmd c, CancellationToken ct)
     {
-        if (await PressAutoPotion("sp", c.SpFraction, c.SpFraction == 0.2 ? 0.4 : 0.2, ct)) return CommandResult.Success();
-        await CloseWindows(ct);
-        if (!await ClickSelector("#sq [data-a=auto]", ct)) return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้");
-        await Pause(ct);
         var v = c.SpFraction.ToString("0.#", CultureInfo.InvariantCulture); // 0 = ปิด / 0.2 / 0.4
-        var sel = $"#sq .win[data-sq=auto] span[data-af][data-sp=\"{v}\"]";
-        bool ok = await ClickSelector(sel, ct);
-        await Pause(ct);
-        ok = ok && await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})?.classList.contains('on')", ct);
-        await CloseWindows(ct);
-        return ok ? CommandResult.Success() : CommandResult.Fail(c.SpFraction > 0 ? $"ไม่เห็นตัวเลือก SP {c.SpFraction * 100:0}% ในหน้าต่าง AUTO" : "ไม่เห็นตัวเลือกปิดยาฟ้าในหน้าต่าง AUTO");
+        return await PickAutoChoice("sp", v, c.SpFraction > 0 ? $"ไม่เห็นตัวเลือก SP {c.SpFraction * 100:0}% ในหน้าต่าง AUTO" : "ไม่เห็นตัวเลือกปิดยาฟ้าในหน้าต่าง AUTO", ct);
     }
+
+    /// <summary>เปิดหน้าต่าง AUTO กดตัวเลือกจุดกินยา (ถ้ายังไม่ติด) แล้วดูว่าติดจริง</summary>
+    async Task<CommandResult> PickAutoChoice(string attr, string v, string notFound, CancellationToken ct)
+    {
+        if (!await OpenAutoWindow(ct)) { await CloseWindows(ct); return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้"); }
+        try
+        {
+            if (await IsAutoChoiceOn(attr, v, ct)) return CommandResult.Success("ตรงอยู่แล้ว");
+            if (!await ClickAuto($"span[data-af][data-{attr}=\"{v}\"]", ct)) return CommandResult.Fail(notFound);
+            return await IsAutoChoiceOn(attr, v, ct) ? CommandResult.Success() : CommandResult.Fail(notFound);
+        }
+        finally { await CloseWindows(ct); }
+    }
+
+    Task<bool> IsAutoChoiceOn(string attr, string v, CancellationToken ct) =>
+        EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize($"{AutoWin} span[data-af][data-{attr}=\"{v}\"].on")})", ct);
 
     // ---------- หน้าต่าง AUTO ทั้งหน้า ----------
 
     /// <summary>
-    /// ตั้งค่า AUTO ด้วยฟังก์ชันเดียวกับปุ่มในหน้าต่าง AUTO ของเกม (NC.Auto.press / setRange) กดเฉพาะค่าที่ไม่ตรง
-    /// เกมบันทึกเอง · ไม่เปิดหน้าต่าง ไม่แตะปุ่มเปิด/ปิด AUTO · คืนรายการที่เปลี่ยน (ว่าง = ตรงอยู่แล้ว)
+    /// ตั้งหน้าต่าง AUTO ของเกมตามหน้า "AUTO ในเกม" ของแอป: เปิดหน้าต่างด้วยปุ่มเฟือง อ่านว่าอะไรติดอยู่
+    /// แล้วคลิกเฉพาะปุ่มที่ไม่ตรง (เกมบันทึกเอง) ไม่แตะปุ่มเปิด/ปิด AUTO · คืนรายการที่เปลี่ยน (ว่าง = ตรงอยู่แล้ว)
     /// </summary>
     async Task<CommandResult> ApplyGameAuto(GameAutoConfig c, CancellationToken ct)
     {
-        var want = JsonSerializer.Serialize(c);
-        var js = "((w) => { const A = window.NC && NC.Auto, S = A && A.set, g = NC.game; if (!A || !S || !A.press || !g || !g.player) return '!ไม่เจอระบบ AUTO ของเกม';" +
-            "const ch = []; const p = (d, name) => { A.press(g, Object.assign({ af: '' }, d)); ch.push(name); };" +
-            // ล่าบอส: จำรายการมอนที่ไม่ตีไว้ แล้วใส่มอนปกติทุกชนิด (บอสไม่อยู่ในรายการนี้ ใช้สวิตช์ตีบอสแทน) · จบล่าบอส: คืนรายการเดิม
-            "const SK = 'ncapp.offBeforeBoss'; let kept = null; try { kept = JSON.parse(localStorage.getItem(SK) || 'null'); } catch (e) {}" +
-            "if (w.BossOnly) { if (!Array.isArray(kept)) { kept = S.off.slice(); try { localStorage.setItem(SK, JSON.stringify(kept)); } catch (e) {} }" +
-            "  const B = NC.BOSSES || {}, all = Object.keys(NC.MONSTERS || {}).filter(t => !B[t]); if (all.some(t => !S.off.includes(t))) { S.off = [...new Set([...S.off, ...all])]; ch.push('ตีเฉพาะบอส'); } }" +
-            "else if (Array.isArray(kept)) { S.off = kept; try { localStorage.removeItem(SK); } catch (e) {} ch.push('คืนรายการมอนหลังล่าบอส'); }" +
-            "const tog = (cur, v, d, name) => { if (!!cur !== !!v) p(d, name + (v ? ' เปิด' : ' ปิด')); };" +
-            "tog(S.share, w.Share, { share: '1' }, 'ไม่แย่งมอนคนอื่น'); tog(S.group, w.Group, { group: '1' }, 'เกาะกลุ่มตี');" +
-            "tog(S.flee, w.Flee, { flee: '1' }, 'ถอยเมื่อเลือดน้อย'); tog(S.retaliate !== false, w.Retaliate, { back: '1' }, 'ตีสวนมอนที่รุม');" +
-            "tog(S.questIn, w.Quest, { quest: '1' }, 'ส่งเควสเมื่อครบ'); tog(S.rise !== false, w.Rise, { rise: '1' }, 'ล้มแล้วใช้ใบเกิดที่เดิม');" +
-            "tog(!!S.warpOut, w.WarpOut, { warpout: '1' }, 'HP ต่ำใช้ใบวาปกลับค่าย'); tog(!!S.stand, w.Stand, { stand: '1' }, 'ยืนตีอยู่กับที่');" +
-            "tog(!!S.rest, w.Rest, { rest: '1' }, 'นั่งพักเมื่อยาหมด'); tog(!!S.boss, w.Boss, { boss: '1' }, 'ตีบอสด้วย');" +
-            "const loot = !S.loot ? 'off' : S.lootWhen === 'near' ? 'near' : 'fight'; if (loot !== w.Loot) p({ lootw: w.Loot }, 'เก็บของ');" +
-            "const mode = !S.skills ? 'basic' : S.skillOnly ? 'only' : 'all'; if (mode !== w.Skills) p({ skills: w.Skills }, 'โหมดสกิล');" +
-            "const ks = A.barKeys ? A.barKeys(g.player) : ['q','e','r','f']; for (const k of ks) { const on = S.slots[k] !== false, v = !w.SkillOff.includes(k); if (on !== v) p({ slot: k }, 'สกิล ' + k.toUpperCase() + (v ? ' เปิด' : ' ปิด')); }" +
-            "if (S.range !== w.Range || (w.Range === 'near' && S.radius !== w.Radius)) { A.setRange(g, w.Range, w.Range === 'near' ? w.Radius : S.radius); ch.push('ระยะล่า'); }" +
-            "if (ch.length && A.saveSet) A.saveSet();" +
-            "if (w.AllMonsters && !w.BossOnly && (g.enemies || []).length) { const n = S.off.length; A.press(g, { af: '', all: 'on' });" +
-            // (ปุ่ม "เลือกทั้งหมด" ของเกมนับเฉพาะชนิดที่เกมจำได้ว่าเคยเห็นในแมปนี้: ชนิดที่อยู่ในแมปแต่ยังค้างในรายการไม่ตี กดเปิดทีละชนิด)
-            "for (const t of new Set(g.enemies.filter(e => e && e.type && !e.dummy && S.off.includes(e.type)).map(e => e.type))) A.press(g, { af: '', mon: t });" +
-            "if (S.off.length !== n) ch.push('มอนทั้งหมด'); }" +
-            "return ch.join(', '); })(" + want + ")";
-        var r = await EvalAsync<string>(js, ct) ?? "";
-        return r.StartsWith('!') ? CommandResult.Fail(r[1..]) : CommandResult.Success(r);
+        if (!await OpenAutoWindow(ct)) { await CloseWindows(ct); return CommandResult.Fail("เปิดหน้าต่าง AUTO ไม่ได้"); }
+        var ch = new List<string>();
+        try
+        {
+            if (await ReadAutoWindow(ct) is not { } s) return CommandResult.Fail("อ่านหน้าต่าง AUTO ไม่ได้");
+            var mapId = await EvalAsync<string>("(window.__nc && window.__nc.game && window.__nc.game.mapId) || ''", ct) ?? "";
+
+            // มอน: ล่าบอส = กด "ไม่เลือก" (เกมปิดเฉพาะมอนปกติของแมปนี้) จำไว้ว่าเคยเปิดตัวไหน · ปกติ = "ทั้งหมด" หรือคืนตัวที่ปิดไว้
+            if (c.BossOnly)
+            {
+                var onNow = s.Mons.Where(m => m.On).Select(m => m.Type).ToList();
+                if (onNow.Count > 0)
+                {
+                    if (mapId.Length > 0 && !_monsBeforeBoss.ContainsKey(mapId)) _monsBeforeBoss[mapId] = onNow;
+                    if (await ClickAuto("[data-af][data-all=off]", ct)) ch.Add("ตีเฉพาะบอส");
+                }
+            }
+            else
+            {
+                _monsBeforeBoss.Remove(mapId, out var kept);
+                if (c.AllMonsters && s.Mons.Any(m => !m.On))
+                {
+                    if (await ClickAuto("[data-af][data-all=on]", ct)) ch.Add("มอนทั้งหมด");
+                    // ("ทั้งหมด" ของเกมนับเฉพาะชนิดที่มันจำได้ในแมปนี้: ตัวที่ยังไม่ติดกดทีละตัว)
+                    foreach (var m in (await ReadAutoWindow(ct))?.Mons.Where(m => !m.On) ?? [])
+                        await ClickAuto($"label.mo[data-mon=\"{m.Type}\"]", ct);
+                }
+                else if (!c.AllMonsters && kept is { Count: > 0 })
+                {
+                    int n = 0;
+                    foreach (var m in s.Mons.Where(m => !m.On && kept.Contains(m.Type)))
+                        if (await ClickAuto($"label.mo[data-mon=\"{m.Type}\"]", ct)) n++;
+                    if (n > 0) ch.Add("คืนรายการมอนหลังล่าบอส");
+                }
+            }
+            // ตีบอส: ช่องบอสมีเฉพาะแมปที่มีบอส (แมปอื่นตั้งไม่ได้ ไว้ตั้งตอนถึงแมปที่มี)
+            if (s.Boss is { } boss && boss != c.Boss && await ClickAuto("label.mo[data-boss]", ct))
+            {
+                if ((await ReadAutoWindow(ct))?.Boss == c.Boss) ch.Add("ตีบอส" + (c.Boss ? " เปิด" : " ปิด"));
+                else await ClickAuto("label.mo[data-boss]", ct); // ไม่ติด (เช่นตั้งหลบบอสตัวนี้ไว้): กดคืน
+            }
+
+            (string Key, bool Want, string Name)[] switches =
+            [
+                ("share", c.Share, "ไม่แย่งมอนคนอื่น"), ("group", c.Group, "เกาะกลุ่มตี้"), ("flee", c.Flee, "ถอยเมื่อเลือดน้อย"),
+                ("back", c.Retaliate, "ตีสวนมอนที่รุม"), ("quest", c.Quest, "ส่งเควสเมื่อครบ"), ("rise", c.Rise, "ตายแล้วใช้ใบเกิดที่เดิม"),
+                ("warpout", c.WarpOut, "HP ต่ำใช้ใบวาปกลับค่าย"), ("stand", c.Stand, "ยืนตีอยู่กับที่"), ("rest", c.Rest, "นั่งพักเมื่อยาหมด"),
+            ];
+            foreach (var (key, want, name) in switches)
+                if (s.Sw.TryGetValue(key, out var on) && on != want && await ClickAuto($"span.sw[data-af][data-{key}]", ct))
+                    ch.Add(name + (want ? " เปิด" : " ปิด"));
+
+            if (s.Loot != null && s.Loot != c.Loot && await ClickAuto($"[data-af][data-lootw=\"{c.Loot}\"]", ct)) ch.Add("เก็บของ");
+
+            // สกิล: ตีธรรมดาอย่างเดียว / ใช้ทุกสกิล (เปิดทุกช่อง) แล้วปิดช่องที่ตั้งไว้ / ไม่ตีธรรมดา รอสกิลอย่างเดียว
+            if (c.Skills == "basic")
+            {
+                if (!s.Basic && await ClickAuto("[data-p3=basic]", ct)) ch.Add("โหมดสกิล");
+            }
+            else
+            {
+                if (s.Basic && await ClickAuto("[data-p3=useall]", ct)) { ch.Add("โหมดสกิล"); s = await ReadAutoWindow(ct) ?? s; }
+                foreach (var sl in s.Slots.Where(x => x.Has))
+                {
+                    bool want = !c.SkillOff.Any(k => string.Equals(k, sl.Key, StringComparison.OrdinalIgnoreCase));
+                    if (sl.On != want && await ClickAuto($".aw-slot[data-p3slot=\"{sl.Key}\"]", ct))
+                        ch.Add($"สกิล {sl.Key.ToUpperInvariant()}" + (want ? " เปิด" : " ปิด"));
+                }
+                bool only = c.Skills == "only";
+                if (s.Only is { } o && o != only && await ClickAuto("span.sw[data-p3=skillonly]", ct)) ch.Add("ไม่ตีธรรมดา" + (only ? " เปิด" : " ปิด"));
+            }
+
+            if (s.Range != null && s.Range != c.Range && await ClickAuto($"[data-af][data-range=\"{c.Range}\"]", ct)) { ch.Add("ระยะล่า"); s = await ReadAutoWindow(ct) ?? s; }
+            if (c.Range == "near" && s.Radius is { } rad && rad != c.Radius && await WheelAutoRadius(c.Radius, ct)) ch.Add("รัศมี");
+
+            // ตรวจซ้ำจากหน้าจอ: ตัวที่กดแล้วไม่ติดบอกไว้ในรายงาน (ไม่กดวนซ้ำ)
+            var miss = new List<string>();
+            if (await ReadAutoWindow(ct) is { } f)
+            {
+                foreach (var (key, want, name) in switches) if (f.Sw.TryGetValue(key, out var on) && on != want) miss.Add(name);
+                if (f.Loot != null && f.Loot != c.Loot) miss.Add("เก็บของ");
+                if ((c.Skills == "basic") != f.Basic) miss.Add("โหมดสกิล");
+                if (f.Range != null && f.Range != c.Range) miss.Add("ระยะล่า");
+                if (c.BossOnly ? f.Mons.Any(m => m.On) : c.AllMonsters && f.Mons.Any(m => !m.On)) miss.Add("มอน");
+            }
+            var detail = string.Join(", ", ch);
+            return CommandResult.Success(miss.Count > 0 ? (detail.Length > 0 ? detail + " · " : "") + "ตั้งไม่ติด: " + string.Join(", ", miss) : detail);
+        }
+        finally { await CloseWindows(ct); }
+    }
+
+    /// <summary>ปรับรัศมีด้วยการหมุนล้อเมาส์บนแถบรัศมี (เกมรับทีละ 100 หน่วย: หมุนขึ้น = เพิ่ม)</summary>
+    async Task<bool> WheelAutoRadius(int want, CancellationToken ct)
+    {
+        var pt = await EvalAsync<string>($$"""
+            (() => { const e = [...document.querySelectorAll('{{AutoWin}} input[type=range][data-radius]')].find(e => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0);
+              if (!e) return ''; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
+              return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()
+            """, ct);
+        if (string.IsNullOrEmpty(pt)) return false;
+        var p = JsonDocument.Parse(pt).RootElement;
+        double x = p.GetProperty("x").GetDouble(), y = p.GetProperty("y").GetDouble();
+        await EnsureInputAllowed(ct);
+        await Mouse("mouseMoved", x, y, ct);
+        for (int round = 0; round < 2; round++)
+        {
+            if ((await ReadAutoWindow(ct))?.Radius is not { } cur || cur == want) break;
+            int ticks = Math.Min(20, Math.Abs(want - cur) / 100);
+            for (int i = 0; i < ticks; i++)
+            {
+                await _cdp.SendAsync("Input.dispatchMouseEvent", new { type = "mouseWheel", x, y, deltaX = 0, deltaY = want > cur ? -100 : 100 }, ct);
+                await Task.Delay(120, ct);
+            }
+            await Pause(ct);
+        }
+        return (await ReadAutoWindow(ct))?.Radius == want;
     }
 
     // ---------- shop trip ----------

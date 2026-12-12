@@ -1,0 +1,396 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using NightCamp.Core;
+
+namespace NightCamp.App;
+
+/// <summary>
+/// เมนู "ทดสอบแมป EXP": ตั้งค่า (แมปละกี่นาที · ให้แอปเลือกเอง/เลือกจากรายการ · ช่วงเลเวลมอน · เอาผลไปตั้งแมป)
+/// กับแท็บผลลัพธ์ (อันดับแมปจาก EXP ที่ได้จริง) · ตั้งค่าในเมนูนี้มีผลทันที ไม่ต้องกดบันทึก
+/// </summary>
+public partial class MainWindow
+{
+    bool _expLoading;
+    int? _expLv;
+    string? _expSig, _expListSig;
+    DateTimeOffset? _mapsAppliedSeen;
+    ExpTestReport? _expFileReport;
+    bool _expFileLoaded;
+
+    static string ExpTestPath => ExpTestStore.PathNextTo(StatePath!);
+
+    ExpTestReport? ExpReport
+    {
+        get
+        {
+            if (_engine is { } en) return en.LastExpTest;
+            if (!_expFileLoaded) { _expFileLoaded = true; _expFileReport = ExpTestStore.Load(ExpTestPath); }
+            return _expFileReport;
+        }
+    }
+
+    int? ExpCharLv => _expLv ?? CharLevel;
+
+    void LoadExpTestUi()
+    {
+        var s = _settings;
+        _expLoading = true;
+        try
+        {
+            TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
+            TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
+            CbExpLv.IsChecked = s.ExpTestLvOn;
+            TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
+            TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
+            CbExpApply.IsChecked = s.ExpTestApply;
+            TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
+        }
+        finally { _expLoading = false; }
+        _expListSig = null; _expSig = null;
+        RefreshExpTest(null);
+    }
+
+    /// <summary>อ่านช่องในเมนูเก็บลงตั้งค่า แล้วบันทึกทันที (ค่าผิดช่วงปรับให้อยู่ในช่วง)</summary>
+    void SaveExpSettings()
+    {
+        if (_expLoading || !IsLoaded) return;
+        var s = _settings;
+        static int I(string t, int def, int lo, int hi) => int.TryParse(t.Trim(), out var v) ? Math.Clamp(v, lo, hi) : def;
+        s.ExpTestMinutes = double.TryParse(TbExpMin.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, 1, 30) : s.ExpTestMinutes;
+        s.ExpTestMaps = I(TbExpMaps.Text, s.ExpTestMaps, 1, 30);
+        s.ExpTestLvOn = CbExpLv.IsChecked == true;
+        s.ExpTestLvMin = I(TbExpLvMin.Text, s.ExpTestLvMin, 1, 999);
+        s.ExpTestLvMax = I(TbExpLvMax.Text, s.ExpTestLvMax, 1, 999);
+        s.ExpTestApply = CbExpApply.IsChecked == true;
+        s.ExpTestBackups = I(TbExpBackups.Text, s.ExpTestBackups, 0, 10);
+        s.Save(SettingsPath);
+        _log?.Write("setting", new { exp_test = true, minutes = s.ExpTestMinutes, maps = s.ExpTestMaps, listed = s.ExpTestList.Count, lv_on = s.ExpTestLvOn, lv = $"{s.ExpTestLvMin}-{s.ExpTestLvMax}", apply = s.ExpTestApply, backups = s.ExpTestBackups });
+        _expLoading = true;
+        try
+        {
+            // โชว์ค่าที่ใช้จริง (ปรับเข้าช่วงแล้ว)
+            TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
+            TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
+            TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
+            TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
+            TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
+        }
+        finally { _expLoading = false; }
+        _expListSig = null;
+        RefreshExpTest(null);
+    }
+
+    void ExpSetting_Changed(object sender, RoutedEventArgs e) => SaveExpSettings();
+    void ExpSetting_Click(object sender, RoutedEventArgs e) => SaveExpSettings();
+    void ExpSetting_Key(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) SaveExpSettings(); }
+
+    /// <summary>ปุ่ม −/+ ข้างช่องตัวเลข (Tag = ชื่อช่อง|ทีละเท่าไร) · บันทึกทันที แล้วแอปบีบค่าให้อยู่ในช่วงที่ใช้ได้</summary>
+    void ExpStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string t } || t.Split('|') is not [var name, var step] || FindName(name) is not TextBox tb) return;
+        double.TryParse(tb.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v);
+        tb.Text = Math.Max(0, v + double.Parse(step, CultureInfo.InvariantCulture)).ToString("0.#", CultureInfo.InvariantCulture);
+        SaveExpSettings();
+    }
+    void ExpFind_Changed(object sender, TextChangedEventArgs e) { _expListSig = null; RenderExpMapList(); }
+
+    void ExpRun_Click(object sender, RoutedEventArgs e)
+    {
+        SaveExpSettings();
+        const string title = "ทดสอบแมป EXP";
+        if (_engine is not { } en || _runner is not { Running: true })
+        {
+            AppDialog.Show(this, "กด ▶ เริ่มฟาร์ม ก่อน แล้วค่อยกดทดสอบ (แอปต้องเข้าเกมอยู่)", title);
+            return;
+        }
+        if (en.ExpTestRunning)
+        {
+            if (AppDialog.Show(this, "กำลังทดสอบอยู่ ต้องการยกเลิกไหม?\n\nแมปที่ทดสอบเสร็จแล้วยังดูได้ในแท็บผลลัพธ์ · แอปกลับไปฟาร์มแมปหลักเดิม", title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            en.CancelExpTest();
+            _log?.Write("exp_test_cancel_click", new { });
+            TxtExpNow.Text = "ยกเลิกการทดสอบแล้ว · กลับไปฟาร์มแมปหลัก";
+            return;
+        }
+        if (_runner.Paused) { AppDialog.Show(this, "แอปพักอยู่ (ดูอย่างเดียว) กด ▶ ทำต่อ ก่อน", title); return; }
+        if (_catalog.Count == 0) LoadCatalog();
+        var cat = _catalog.Where(m => m.Blocked == null).ToList();
+        if (cat.Count == 0) { AppDialog.Show(this, "ยังไม่มีข้อมูลแมป: แอปอ่านจากเกมเองหลังเข้าเกม รอสักครู่แล้วกดใหม่", title); return; }
+        if (ExpCharLv is not { } lv) { AppDialog.Show(this, "ยังไม่รู้เลเวลตัวละคร: รอแอปอ่านจอเกมสักรอบแล้วกดใหม่", title); return; }
+        var q = ExpTestPlan.Pick(cat, _settings, lv, en.State.MapStats);
+        if (q.Count == 0)
+        {
+            var (lo, hi) = ExpTestPlan.LvWindow(_settings, lv);
+            AppDialog.Show(this, $"ไม่มีแมปที่เข้าได้ซึ่งมอนตัวสูงสุด Lv {lo}–{hi} · ปรับช่วงเลเวล หรือติ๊กแมปที่อยากลองในรายการ แล้วลองใหม่", title);
+            return;
+        }
+        var total = q.Count * (_settings.ExpTestMinutes + 1.5);
+        var list = string.Join("\n", q.Select((m, i) => $"{i + 1}. {m.Name} (มอน Lv {m.LvMin}–{m.LvMax})"));
+        var after = _settings.ExpTestApply ? $"เสร็จแล้วตั้งแมปหลัก + แมปสำรอง {_settings.ExpTestBackups} แมปตามผลให้เลย" : "เสร็จแล้วสรุปผลในแท็บผลลัพธ์ แล้วกลับไปฟาร์มแมปหลักเดิม";
+        if (AppDialog.Show(this, $"ทดสอบ {q.Count} แมป แมปละ {_settings.ExpTestMinutes:0.#} นาที (รวมเดินทางประมาณ {total:0} นาที)\n\n{list}\n\n{after}\n\nเริ่มเลยไหม?",
+                title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        en.RequestExpTest(cat);
+        _log?.Write("exp_test_request", new { maps = q.Count, listed = _settings.ExpTestList.Count, minutes = _settings.ExpTestMinutes });
+        TxtExpNow.Text = $"กำลังเริ่มทดสอบ {q.Count} แมป…";
+    }
+
+    void ExpApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExpReport is not { } rep) return;
+        var ranked = ExpTestPlan.Rank(rep.Results, _settings.MaxPotionsPerMinute).Where(x => x.Ok).ToList();
+        if (ranked.Count == 0) { AppDialog.Show(this, "ผลรอบนี้ไม่มีแมปที่วัดได้และใช้ยาไม่เกินเกณฑ์", "ทดสอบแมป EXP"); return; }
+        var backs = ranked.Skip(1).Take(_settings.ExpTestBackups).Select(x => x.R.Name).ToList();
+        if (AppDialog.Show(this, $"ตั้งแมปหลักเป็น {ranked[0].R.Name}" + (backs.Count > 0 ? $"\nแมปสำรอง: {string.Join(", ", backs)}" : "\nไม่มีแมปสำรอง (ล้างรายการแมปสำรองเดิม)") + "\n\nตกลงไหม?",
+                "ทดสอบแมป EXP", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        string? msg;
+        if (_engine is { } en) msg = en.ApplyExpTest(rep);
+        else
+        {
+            msg = ExpTestPlan.Apply(_settings, rep);
+            ExpTestStore.Save(ExpTestPath, rep);
+            _log?.Write("exp_test_apply", new { main = rep.AppliedMain, backups = rep.AppliedBackups });
+        }
+        if (msg == null) return;
+        _settings.Save(SettingsPath);
+        SyncMapControls();
+        _mapsAppliedSeen = _engine?.MapsAppliedAt;
+        _expSig = null;
+        RefreshExpTest(null);
+    }
+
+    /// <summary>แอปตั้งแมปหลัก/สำรองใหม่: ช่องเลือกแมปในหน้าตั้งค่าให้ตรง (ไม่นับเป็นการแก้ตั้งค่าค้าง)</summary>
+    void SyncMapControls()
+    {
+        bool was = _loadingUi;
+        _loadingUi = true;
+        try
+        {
+            if (!CbMainRegion.Items.Contains(_settings.MainMap.Region)) CbMainRegion.Items.Add(_settings.MainMap.Region);
+            CbMainRegion.SelectedItem = _settings.MainMap.Region;
+            FillMaps(CbMainRegion, CbMainMap, _settings.MainMap);
+            LstBackups.Items.Clear();
+            foreach (var b in _settings.BackupMaps) LstBackups.Items.Add(new MapItem(Find(b), BackupWarn(Find(b))));
+        }
+        finally { _loadingUi = was; }
+        MainMap_Changed(this, null!);
+    }
+
+    /// <summary>ทุกรอบตรวจ + ตอนแก้ตั้งค่าในเมนู: ปุ่ม สถานะ รายการแมป และผลลัพธ์</summary>
+    void RefreshExpTest(Observation? o)
+    {
+        if (o?.Level is { } lv) _expLv = lv;
+        var en = _engine;
+        // แอปตั้งแมปตามผลทดสอบเอง (ติ๊กไว้): บันทึกการตั้งค่า + ช่องเลือกแมปให้ตรง
+        if (en?.MapsAppliedAt is { } at && at != _mapsAppliedSeen)
+        {
+            _mapsAppliedSeen = at;
+            _settings.Save(SettingsPath);
+            SyncMapControls();
+        }
+        bool running = en?.ExpTestRunning == true;
+        BtnExpRun.Content = running ? "⏹ ยกเลิกการทดสอบ" : "▶ เริ่มทดสอบ";
+        if (running && en!.State.TestQueue is { } tq)
+        {
+            int i = Math.Min(en.State.TestIndex + 1, tq.Count);
+            var cur = en.State.TestIndex >= 0 && en.State.TestIndex < tq.Count ? tq[en.State.TestIndex].Name : "-";
+            var clock = en.State.TestMeasureSinceUtc is { } since
+                ? $" · จับเวลาแล้ว {(DateTimeOffset.UtcNow - since).TotalMinutes:0.0}/{_settings.ExpTestMinutes:0.#} นาที"
+                : en.State.TestArriveUtc != null ? " · ถึงแล้ว รอ AUTO ตีก่อนเริ่มจับเวลา" : " · กำลังเดินทาง";
+            TxtExpNow.Text = $"กำลังทดสอบ {i}/{tq.Count}: {cur}{clock}";
+        }
+        else if (running) TxtExpNow.Text = "กำลังเริ่มทดสอบ… (รอรอบตรวจถัดไป)";
+        else if (!TxtExpNow.Text.StartsWith("ยกเลิก", StringComparison.Ordinal))
+            TxtExpNow.Text = "แอปพาไปฟาร์มทีละแมปด้วยระบบของเกม (กด M เลือกแมป วาร์ป เปิด AUTO) จับเวลาแมปละกี่นาทีตามที่ตั้ง แล้วเทียบ EXP ที่ได้จริง";
+
+        if (ExpCharLv is { } clv)
+        {
+            var (lo, hi) = ExpTestPlan.LvWindow(_settings, clv);
+            TxtExpLvAuto.Text = _settings.ExpTestLvOn
+                ? $"เลเวลตัวละครตอนนี้ {clv} · ลองแมปที่มอนตัวสูงสุด Lv {lo}–{hi}"
+                : $"อัตโนมัติ: เลเวลตัว {clv} → ลองแมปที่มอนตัวสูงสุด Lv {lo}–{hi} (ต่ำกว่าตัวได้ {_settings.EasierMapMaxLevelBelow} · สูงกว่าได้ 4)";
+        }
+        else TxtExpLvAuto.Text = "อัตโนมัติ: ตามเลเวลตัวละคร (รู้เลเวลหลังแอปเข้าเกม)";
+        RenderExpMapList();
+        RenderExpResults();
+    }
+
+    /// <summary>การ์ด "แมปที่จะทดสอบ" ตามลำดับ (📌 ติ๊กไว้ · 🤖 แอปเลือกให้) และการ์ดรายชื่อแมปทั้งหมดให้ติ๊กแมปที่อยากลองแน่ ๆ</summary>
+    void RenderExpMapList()
+    {
+        var s = _settings;
+        if (_catalog.Count == 0) LoadCatalog();
+        var lv = ExpCharLv;
+        var find = TbExpFind.Text.Trim();
+        var sig = $"{string.Join(",", s.ExpTestList)}|{lv}|{_catalog.Count}|{s.ExpTestMaps}|{s.ExpTestLvOn}|{s.ExpTestLvMin}|{s.ExpTestLvMax}|{find}";
+        if (sig == _expListSig) return;
+        _expListSig = sig;
+        ExpMapList.Children.Clear();
+        ExpQueueList.Children.Clear();
+        TxtExpTickHead.Text = s.ExpTestList.Count > 0 ? $"ติ๊กแล้ว {s.ExpTestList.Count} แมป · ลองก่อนตามลำดับที่ติ๊ก (#1, #2, …)" : "ไม่ติ๊กเลย = แอปเลือกเองทั้งหมด";
+        if (_catalog.Count == 0)
+        {
+            TxtExpListSub.Text = "ยังไม่มีข้อมูลแมป: แอปอ่านจากเกมเองหลังเข้าเกม (ครั้งเดียว เก็บไว้ใช้ต่อ)";
+            return;
+        }
+        var open = _catalog.Where(m => m.Blocked == null).ToList();
+        if (lv is { } clv)
+        {
+            var q = ExpTestPlan.Pick(open, s, clv, _engine?.State.MapStats);
+            int mine = q.Count(m => s.ExpTestList.Contains(m.Name));
+            TxtExpListSub.Text = q.Count == 0 ? "ไม่มีแมปที่เข้าได้ในช่วงเลเวลนี้"
+                : $"ทดสอบ {q.Count} แมปตามลำดับนี้ · 📌 ติ๊กไว้ {mine} · 🤖 แอปเลือก {q.Count - mine} (เรียงจาก \"EXP ที่นี่\" ของเกม แล้วผลฟาร์มจริงที่เคยวัด · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป)";
+            int n = 0;
+            foreach (var m in q) ExpQueueList.Children.Add(ExpQueueRow(++n, s.ExpTestList.Contains(m.Name), m.Name, MapLine(m), n == q.Count));
+        }
+        else TxtExpListSub.Text = "รู้เลเวลตัวละครแล้วจะโชว์แมปที่แอปเลือกให้ดู";
+
+        var maps = _catalog.Where(m => find.Length == 0 || m.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || m.Region.Contains(find, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(m => s.ExpTestList.Contains(m.Name)).ThenBy(m => s.ExpTestList.IndexOf(m.Name))
+            .ThenBy(m => m.Blocked != null).ThenBy(m => m.Region).ThenBy(m => m.LvMax).ToList();
+        foreach (var m in maps)
+        {
+            int idx = s.ExpTestList.IndexOf(m.Name);
+            var title = new TextBlock { Text = (idx >= 0 ? $"#{idx + 1}  " : "") + m.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+            var sub = new TextBlock { Text = MapLine(m) + (m.Blocked is { } why ? $" · เข้าไม่ได้: {why}" : ""), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+            sub.SetResourceReference(TextBlock.ForegroundProperty, m.Blocked != null ? "BadText" : "Muted");
+            var cb = new CheckBox
+            {
+                IsChecked = idx >= 0, IsEnabled = m.Blocked == null || idx >= 0, Margin = new Thickness(0, 5, 0, 5), Tag = m.Name,
+                Content = new StackPanel { Children = { title, sub } }, VerticalContentAlignment = VerticalAlignment.Top,
+            };
+            cb.Click += ExpMapTick_Click;
+            ExpMapList.Children.Add(cb);
+        }
+    }
+
+    void ExpMapTick_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { Tag: string name } cb) return;
+        var l = _settings.ExpTestList;
+        l.Remove(name);
+        if (cb.IsChecked == true) l.Add(name);
+        _settings.Save(SettingsPath);
+        _log?.Write("setting", new { exp_test_list = l.Count, map = name, on = cb.IsChecked == true });
+        _expListSig = null;
+        RenderExpMapList();
+    }
+
+    string MapLine(MapInfo m)
+    {
+        var parts = new List<string> { m.Region, $"มอน Lv {m.LvMin}–{m.LvMax}" };
+        if (m.ExpPct is { } x) parts.Add($"EXP ที่นี่ {x}%");
+        if (_engine?.State.MapStats.TryGetValue(m.Name, out var st) == true && st.Minutes >= 3) parts.Add($"เคยฟาร์มได้ {st.ExpPerHour:0.0}%/ชม.");
+        if (m.Dungeon) parts.Add("ดันเจี้ยน");
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>แถวในคิวทดสอบ: เลขลำดับในวงกลม (ทองตอนติ๊กไว้) ชื่อแมป รายละเอียด และป้ายว่าใครเลือก</summary>
+    static Border ExpQueueRow(int n, bool mine, string name, string sub, bool last)
+    {
+        var num = new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), FontSize = 13, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        num.SetResourceReference(TextBlock.ForegroundProperty, mine ? "AccentFg" : "SecondaryBtnFg");
+        var badge = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Child = num, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 12, 0) };
+        badge.SetResourceReference(Border.BackgroundProperty, mine ? "Accent" : "SecondaryBtnBg");
+        DockPanel.SetDock(badge, Dock.Left);
+        var tag = new TextBlock { Text = mine ? "📌 ติ๊กไว้" : "🤖 แอปเลือก", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 3, 0, 0) };
+        tag.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        DockPanel.SetDock(tag, Dock.Right);
+        var title = new TextBlock { Text = name, FontSize = 14.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        var subT = new TextBlock { Text = sub, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+        subT.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var b = new Border
+        {
+            Child = new DockPanel { Children = { badge, tag, new StackPanel { Children = { title, subT } } } },
+            BorderThickness = new Thickness(0, 0, 0, last ? 0 : 1), Padding = new Thickness(0, 9, 0, 9),
+        };
+        b.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+        return b;
+    }
+
+    /// <summary>แท็บผลลัพธ์: แมปที่ดีสุด สรุป และตารางทุกแมป (ระหว่างทดสอบอัปเดตทีละแมป)</summary>
+    void RenderExpResults()
+    {
+        var rep = ExpReport;
+        var en = _engine;
+        bool running = en?.ExpTestRunning == true;
+        var tq = running ? en!.State.TestQueue : null;
+        var sig = rep == null ? "none" : $"{rep.StartedAt:O}|{rep.Results.Count}|{rep.FinishedAt:O}|{rep.AppliedMain}|{rep.Cancelled}|{running}|{en?.State.TestIndex}|{_settings.MaxPotionsPerMinute}";
+        if (sig == _expSig) return;
+        _expSig = sig;
+        ExpRows.Children.Clear();
+        var tz = Tz();
+        if (rep == null)
+        {
+            TxtExpBest.Text = "ยังไม่เคยทดสอบ";
+            TxtExpSum.Text = "ตั้งค่าในแท็บ ตั้งค่าทดสอบ แล้วกด ▶ เริ่มทดสอบ (ต้องกด ▶ เริ่มฟาร์ม ก่อน)";
+            BtnExpApply.IsEnabled = false;
+            return;
+        }
+        var ranked = ExpTestPlan.Rank(rep.Results, _settings.MaxPotionsPerMinute);
+        var best = ranked.FirstOrDefault(x => x.Ok).R;
+        string when = $"เริ่ม {TimeZoneInfo.ConvertTime(rep.StartedAt, tz):d MMM HH:mm}" + (rep.FinishedAt is { } f ? $"–{TimeZoneInfo.ConvertTime(f, tz):HH:mm}" : "");
+        string how = $"เลเวลตัว {rep.Level} · แมปละ {rep.MinutesPerMap:0.#} นาที · " + (rep.FromList ? "แมปที่ติ๊กไว้ + แอปเลือกเพิ่ม" : "แอปเลือกเอง") + (rep.LvRange != null ? $" (มอนตัวสูงสุด Lv {rep.LvRange})" : "");
+        if (running && rep.FinishedAt == null)
+            TxtExpBest.Text = $"กำลังทดสอบ… ทดสอบแล้ว {rep.Results.Count}/{tq?.Count ?? rep.Results.Count} แมป" + (best != null ? $" · ตอนนี้ดีสุด {best.Name} ({best.ExpPerMin * 60:0.0}%/ชม.)" : "");
+        else if (best != null)
+            TxtExpBest.Text = $"🏆 แมปที่ดีสุด: {best.Name} · EXP {best.ExpPerMin * 60:0.0}% ต่อชั่วโมง" + (best.RedPerMin is { } r ? $" · ยา {r:0.0} ขวด/นาที" : "");
+        else TxtExpBest.Text = rep.Cancelled ? "ยกเลิกกลางทาง: ยังไม่มีแมปที่วัดได้" : "ไม่มีแมปที่วัดได้และใช้ยาไม่เกินเกณฑ์";
+        var lines = new List<string> { when + " · " + how };
+        if (rep.Cancelled) lines.Add("ยกเลิกกลางทาง (โชว์เฉพาะแมปที่ทดสอบเสร็จ)");
+        if (best != null && rep.FinishedAt != null && ExpCharLv is { } clv && clv == rep.Level && best.ExpPerMin is > 0)
+            lines.Add($"ฟาร์ม {best.Name} ต่อ: ขึ้นเลเวลละประมาณ {100 / (best.ExpPerMin!.Value * 60):0.0} ชม.");
+        if (rep.AppliedMain != null)
+            lines.Add($"✅ ตั้งแมปหลักเป็น {rep.AppliedMain}" + (rep.AppliedBackups is { Count: > 0 } ab ? $" · แมปสำรอง {string.Join(", ", ab)}" : "") + " แล้ว");
+        else if (best != null && rep.FinishedAt != null)
+            lines.Add("ยังไม่ได้เอาไปตั้งแมป: กดปุ่ม ✅ ตั้งแมปหลัก/สำรองตามผลนี้");
+        TxtExpSum.Text = string.Join("\n", lines);
+        BtnExpApply.IsEnabled = !running && best != null;
+
+        ExpRows.Children.Add(ExpRow(true, "#", "แมป", "มอน Lv", "EXP/ชม.", "ยา/นาที", "เงิน/ชม.", "EXP ที่นี่", "ผล", null));
+        int rank = 0;
+        foreach (var (r, ok, why) in ranked)
+        {
+            string? brush = ok ? (rank == 0 ? "GoodText" : null) : r.ExpPerMin is > 0 ? "Warn" : "BadText";
+            ExpRows.Children.Add(ExpRow(false, ok ? (++rank).ToString(CultureInfo.InvariantCulture) : "–", r.Name, $"{r.LvMin}–{r.LvMax}",
+                r.ExpPerMin is { } x ? $"{x * 60:0.0}%" : "–", r.RedPerMin is { } red ? $"{red:0.0}" : "–",
+                r.GoldPerMin is { } g ? (g * 60).ToString("+#,0;-#,0;0", CultureInfo.InvariantCulture) : "–",
+                r.GameExpPct is { } gp ? $"{gp}%" : "–",
+                ok ? (rank == 1 ? "ดีสุด" : "ใช้ได้") + (r.Minutes is { } mm ? $" · วัด {mm:0.#} นาที" : "") : why ?? "", brush));
+        }
+        if (tq != null)
+            for (int i = Math.Max(0, en!.State.TestIndex); i < tq.Count; i++)
+            {
+                var m = tq[i];
+                if (rep.Results.Any(r => r.Name == m.Name)) continue;
+                ExpRows.Children.Add(ExpRow(false, "", m.Name, $"{m.LvMin}–{m.LvMax}", "", "", "", m.ExpPct is { } gp ? $"{gp}%" : "–",
+                    i == en.State.TestIndex ? "กำลังทดสอบ" : "รอทดสอบ", "Muted"));
+            }
+    }
+
+    static Border ExpRow(bool head, string rank, string name, string lv, string exp, string red, string gold, string gexp, string note, string? brush)
+    {
+        var g = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+        foreach (var w in new[] { 34.0, -1, 76, 80, 70, 96, 80, 190 })
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = w < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+        string[] cells = [rank, name, lv, exp, red, gold, gexp, note];
+        for (int c = 0; c < cells.Length; c++)
+        {
+            var t = new TextBlock
+            {
+                Text = cells[c], FontSize = head ? 12.5 : 14, FontWeight = head || c == 1 && brush == "GoodText" ? FontWeights.SemiBold : FontWeights.Normal,
+                TextWrapping = c == 1 || c == 7 ? TextWrapping.Wrap : TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = c is >= 2 and <= 6 ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(0, 0, c is >= 2 and <= 6 ? 12 : 8, 0),
+            };
+            t.SetResourceReference(TextBlock.ForegroundProperty, head ? "Muted" : brush ?? "Ink");
+            Grid.SetColumn(t, c);
+            g.Children.Add(t);
+        }
+        var b = new Border { Child = g, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 2, 0, 2) };
+        b.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+        return b;
+    }
+}
