@@ -105,6 +105,40 @@ public sealed class SimulationTests : IDisposable
     }
 
     [Fact]
+    public async Task ReturnToMain_WarpsStraightFromBackup_NoCampStop()
+    {
+        _w.StopAtCamp(Start.AddHours(1));
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromHours(3));
+        log.Dispose();
+
+        // คำสั่งหลังถึงแมปสำรอง (เปิด AUTO ครั้งแรก) จนกลับแมปหลัก
+        var after = _w.Commands.Select(c => c.cmd).SkipWhile(c => c is not SetAutoCmd).Skip(1).ToList();
+        Assert.DoesNotContain(after, c => c is WarpToCampCmd);
+        Assert.Contains(after, c => c is TravelCmd { FromField: true } t && t.Map.Name == FakeWorld.Main);
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+    }
+
+    [Fact]
+    public async Task ReturnToMain_NoWarpButton_GoesViaCamp()
+    {
+        _w.StopAtCamp(Start.AddHours(1));
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromHours(1.5));
+        _w.Unvisited.Add(FakeWorld.Main);
+        await Run(e, TimeSpan.FromHours(1.5));
+        log.Dispose();
+
+        // คำสั่งหลังถึงแมปสำรอง (เปิด AUTO ครั้งแรก) จนกลับแมปหลัก
+        var after = _w.Commands.Select(c => c.cmd).SkipWhile(c => c is not SetAutoCmd).Skip(1).ToList();
+        Assert.Contains(after, c => c is TravelCmd { FromField: true });
+        Assert.Contains(after, c => c is WarpToCampCmd);
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+    }
+
+    [Fact]
     public async Task WrongCharacterOnReturn_SelectsByNameBeforeEntering()
     {
         _w.Disconnect(Start.AddHours(2), TimeSpan.FromMinutes(1), selectedOnReturn: 0);

@@ -309,8 +309,12 @@ public sealed record SetAutoCmd(bool On, bool? WarpBack = null) : GameCommand(On
 
 /// <summary>Open the world map, pick the map and warp (or walk). Refuses maps outside the level window.</summary>
 /// <param name="RequireWarp">ต้องวาร์ปได้เท่านั้น (แมปสำรอง): ยังไม่เคยไป = ไม่เดินไป ให้ข้ามไปแมปอื่น</param>
+/// <param name="FromField">วาร์ปจากแมปฟาร์ม (AUTO เปิดอยู่) ไปแมปอื่นตรง ๆ: ไม่มีปุ่มวาร์ป = ไม่เดิน ตอบ FailCodes.NoWarp</param>
 public sealed record TravelCmd(MapRef Map, bool AllowWarp, int? MinLevel, int? MaxLevel, bool RequireWarp = false)
-    : GameCommand($"เดินทางไป {Map.Name}");
+    : GameCommand($"เดินทางไป {Map.Name}")
+{
+    public bool FromField { get; init; }
+}
 
 /// <summary>ติดเลเวลอาชีพเสริม: ต้องฝึก Skill ให้ถึง Lv ก่อน (Why = เอาไปทำอะไร)</summary>
 public sealed record LifeNeed(string Skill, int Lv, string Why);

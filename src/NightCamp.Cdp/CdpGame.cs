@@ -385,11 +385,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     async Task<CommandResult> CloseWindows(CancellationToken ct)
     {
-        for (int i = 0; i < 3; i++)
+        // กด Esc เฉพาะตอนมีหน้าต่างเปิดอยู่ (ทีละบาน) · ไม่มีอะไรเปิดแล้วกด Esc เกมจะเปิดหน้าเมนูขึ้นมาแทน
+        for (int i = 0; i < 3 && await AnyWindowOpen(ct); i++)
         {
             await Key("Escape", ct);
             await Pause(ct);
-            if (!await AnyWindowOpen(ct)) break;
         }
         return CommandResult.Success();
     }
@@ -568,6 +568,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         {
             // ไม่มีปุ่มวาร์ป = ยังไม่เคยไปแมปนี้: วาร์ปไปแมปที่เคยไปซึ่งใกล้ที่สุด แล้วเดินต่อด้วยระบบนำทางของเกม
             await CloseWindows(ct);
+            // วาร์ปตรงจากแมปฟาร์ม: ไม่เดินจากกลางแมปมอน ให้ Engine กลับแคมป์ก่อน
+            if (c.FromField) return CommandResult.Fail(FailCodes.NoWarp);
             return await WalkRoute(c, ct);
         }
         if (!sent) { await CloseWindows(ct); return CommandResult.Fail(warpOnly ? "ไม่เห็นปุ่มวาร์ป" : "ไม่เห็นปุ่ม ให้บอทล่าตัวนี้"); }
@@ -1089,12 +1091,18 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงฐานใน 60 วิ");
         }
         if (await AutoIsOn(ct)) await PressAutoAsync(false, ct); // ฐานไม่มีมอน ปิดได้ ไม่ใช่กลางการสู้
-        await Task.Delay(TimeSpan.FromSeconds(c.WaitSeconds), ct);
+        // เกมให้ย้าย CH เมื่อพ้นการต่อสู้ 5 วิ: ย้ายทันทีที่เกมยอม ไม่ยืนรอครบเวลา (WaitSeconds = รอนานสุด)
+        var why = await ChannelWhy(first.Pick, ct) ?? "";
+        for (int i = 0; i < c.WaitSeconds && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
+        {
+            await Task.Delay(1000, ct);
+            why = await ChannelWhy(first.Pick, ct) ?? "";
+        }
 
         var pick = await ReadChannels(mapId, ct);
         if (pick.Err != null) return CommandResult.Fail(pick.Err);
         if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่างเต็มหมด (ดู {pick.Count} CH)");
-        var why = await ChannelWhy(pick.Pick, ct) ?? "";
+        why = await ChannelWhy(pick.Pick, ct) ?? "";
         for (int i = 0; i < 15 && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
         {
             await Task.Delay(2000, ct);

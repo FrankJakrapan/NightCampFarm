@@ -685,7 +685,7 @@
                                                 </DockPanel>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Style="{StaticResource Field}">
-                                                <TextBlock Text="รอที่ฐานก่อนย้าย" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                                <TextBlock Text="รอที่ฐานนานสุด (ย้ายทันทีที่เกมยอม)" Style="{StaticResource Label}" Margin="0,0,0,4"/>
                                                 <DockPanel>
                                                     <TextBlock DockPanel.Dock="Right" Text="วินาที" Style="{StaticResource Unit}"/>
                                                     <TextBox x:Name="TbHopWait"/>

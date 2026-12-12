@@ -119,7 +119,7 @@ public sealed class AppSettings
     public int HopMinOthers { get; set; } = 1;
     /// <summary>เจอต่อเนื่องนานกี่วินาทีถึงย้าย (คนเดินผ่านไม่นับ)</summary>
     public int HopAfterSeconds { get; set; } = 60;
-    /// <summary>กลับฐานแล้วรอกี่วินาทีก่อนย้าย (ให้พ้นการต่อสู้)</summary>
+    /// <summary>กลับฐานแล้วรอให้พ้นการต่อสู้นานสุดกี่วินาที (ย้ายทันทีที่เกมยอม)</summary>
     public int HopWaitAtCampSeconds { get; set; } = 60;
     /// <summary>ย้ายแล้ว/ไปดูแล้วไม่มี CH ว่าง รออย่างน้อยกี่นาทีก่อนย้ายอีก (เกมให้ย้ายห่างกัน 5 นาที)</summary>
     public int HopCooldownMinutes { get; set; } = 10;

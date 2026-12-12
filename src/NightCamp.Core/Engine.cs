@@ -353,6 +353,13 @@ public sealed class Engine
             _log.Write("channel_hop", new { ok = false, detail = res.Detail });
             return Report(obs, $"ไม่ได้ย้าย CH: {res.Detail} · ดูใหม่หลัง {ToLocal(now + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes))):HH:mm}", cmd);
         }
+        if (!res.Ok && cmd is TravelCmd { FromField: true } ftc && res.Detail == FailCodes.NoWarp)
+        {
+            // ไม่มีปุ่มวาร์ปตรงไปแมปนี้: รอบหน้ากลับแคมป์ก่อนแล้วเดินไปตามเดิม (ไม่เดินจากแมปมอน)
+            _noFieldWarp.Add(ftc.Map.Name);
+            State.Attempts.Remove(key);
+            return Report(obs, $"{plan} · ไม่มีปุ่มวาร์ปไป {ftc.Map.Name} จากที่นี่ กลับแคมป์ก่อน", cmd);
+        }
         if (!res.Ok)
         {
             // ทดสอบ EXP: แมปที่วาร์ปไปไม่ได้/เวลไม่ถึง ข้ามทันที ไม่ต้องรอ 8 นาที
@@ -687,6 +694,15 @@ public sealed class Engine
             if (now - State.OffTargetSinceUtc.Value < TimeSpan.FromSeconds(20))
                 return ($"{goalText} · AUTO อยู่ {o.MapName} (อาจไล่มอนข้ามเขต) รอดู", null, null);
             State.OffTargetSinceUtc = null;
+            // ย้ายแมปฟาร์ม: วาร์ปจากตรงนี้ไปแมปใหม่เลยเหมือนผู้เล่นกดเอง (AUTO สู้อยู่จนวาร์ปลง) ไม่แวะแคมป์
+            // · แมปที่ไม่มีปุ่มวาร์ป (ต้องเดิน) เท่านั้นที่ยังกลับแคมป์ก่อน เพราะเดินจากแมปมอนต้องปิด AUTO
+            if (IsKnownFarmMap(target.Name) && !_noFieldWarp.Contains(target.Name))
+            {
+                if (_s.TravelFightBack && o.HpPercent is { } shp && shp < _s.MinTravelHpPercent)
+                    return ($"{goalText} · HP {shp:0}% · สู้/กินยาให้ถึง {_s.MinTravelHpPercent}% ก่อนไป {target.Name}", null, null);
+                return ($"{goalText} · ย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปไปเลย", Travel(o, target) with { FromField = true },
+                    ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+            }
             return ($"{goalText} · จะย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปกลับแคมป์ก่อน", new WarpToCampCmd(_s.CampMap),
                 ("warp-camp", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(40)));
         }
@@ -1452,6 +1468,8 @@ public sealed class Engine
 
     /// <summary>แมปสำรองที่ลองแล้วใช้ไม่ได้รอบนี้ → เหตุผล (รวมบอกตอนกลับแมปหลัก)</summary>
     readonly Dictionary<string, string> _backupRejects = [];
+    /// <summary>แมปที่วาร์ปตรงจากแมปฟาร์มไม่ได้ (ไม่มีปุ่มวาร์ป): ย้ายไปแมปนี้ต้องกลับแคมป์ก่อน</summary>
+    readonly HashSet<string> _noFieldWarp = [];
 
     /// <summary>มอนและของดรอปทุกแมป (ช่องค้นหาแมปจากชื่อมอน/ไอเทม) · อ่านใหม่ทุก 12 ชม. · เก็บใน monbook.json ข้าง state.json</summary>
     public MonBook? MonBook { get; private set; }

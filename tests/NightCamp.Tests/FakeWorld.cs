@@ -314,6 +314,7 @@ public sealed class FakeWorld : IGame
         if (c.MinLevel is { } min && c.MaxLevel is { } max && (lv.lo < min || lv.hi > max))
             return CommandResult.Fail(FailCodes.LevelOutOfRange);
         _resting = false;
+        if (c.FromField && Unvisited.Contains(c.Map.Name)) return CommandResult.Fail(FailCodes.NoWarp);
         if (Unvisited.Remove(c.Map.Name))
         {
             // วาร์ปไปจุดใกล้สุดแล้วเดินต่อ: ระหว่างเดินอยู่แมปทางผ่าน AUTO ปิด

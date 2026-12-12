@@ -101,9 +101,11 @@ public sealed partial class CdpGame
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงแคมป์ใน 60 วิ");
             await Task.Delay(1500, ct);
         }
-        if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
+        // ป๋าหมูหริ่งก่อน (ต้มยา ซ่อมของ ตามที่เกมออกแบบ) แล้วค่อยไปลุงโกโก้
         // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
         var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
+        var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
+        if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
         if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)");
 
         long gold0 = await SettledGold(ct);
@@ -122,7 +124,6 @@ public sealed partial class CdpGame
         int matsDeposited = plan.DepositKeptGear ? await DepositMaterials(ct) : 0;
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
         await CloseWindows(ct);
-        var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
         return CommandResult.Success(
             (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (leaves != null ? " · " + leaves : "")
             + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : ""));
@@ -359,19 +360,33 @@ public sealed partial class CdpGame
     }
 
     /// <summary>
-    /// ต้มยาด้วยระบบต้มยาของเกม (NC.Brew = หน้า "งานฝีมือ · ต้มยา": ต้มได้ทุกที่ที่ไม่ได้สู้อยู่ / ข้างลุงโกโก้)
+    /// ต้มยาที่ป๋าหมูหริ่งเหมือนผู้เล่นกดเอง: เดินไปหา กด Y เปิดงานฝีมือ หน้า "ต้มยา" แล้วกดปุ่มต้ม 100/50/10 ของเกม
     /// ต้มรอบละไม่เกิน 10 หม้อ (100 ขวด เท่าปุ่มในเกม) จนครบจำนวนที่ตั้ง · ต้มเท่าที่วัสดุและเงินพอ
     /// ข้ามถ้าเกมบอกว่าขายวัสดุแล้วซื้อคุ้มกว่า (วัสดุเลเวลสูงราคาดี) · ที่ยังขาดไปซื้อต่อใน BuyPotions
     /// </summary>
     async Task<string?> BrewPotions(ShopPlan plan, CancellationToken ct)
     {
         var parts = new List<string>();
+        bool atForge = false;
         foreach (var (id, count, sizeOnly) in PotionJobs(plan))
         {
             if (!PotionKeys.ContainsKey(id) || count <= 0) continue;
             // นับยาสีนี้ทุกขนาดรวมกัน: มีครบแล้วไม่ต้ม · ขาดเท่าไหร่ต้มขนาดที่เลือกเท่านั้น (ยาสำรอง: นับเฉพาะขนาดนั้น)
             int have = await PotionCount(id, ct), start = have, total = sizeOnly ? have : await ColorTotal(id, ct);
             if (total >= count) continue;
+            if (!atForge)
+            {
+                if (!await WalkTo("forge", 110, ct)) return $"ไม่ได้ต้มยา (เดินไปหาป๋าหมูหริ่งไม่ถึง)";
+                // เพิ่งวาร์ปลงจากแมปมอน: เกมให้ทำงานฝีมือหลังพ้นการต่อสู้
+                for (int i = 0; i < 15 && !await EvalAsync<bool>("!!(NC.CraftGo && NC.CraftGo.state && NC.CraftGo.state(window.__nc.game).ok)", ct); i++)
+                    await Task.Delay(1000, ct);
+                await CloseWindows(ct);
+                await Key("y", ct);
+                await Pause(ct);
+                if (!await ClickSelector("#sq .win[data-sq=craft] [data-cgo=brew]", ct)) { await CloseWindows(ct); return "ไม่ได้ต้มยา (เปิดหน้าต้มยาไม่ได้)"; }
+                await Pause(ct);
+                atForge = true;
+            }
             long gold0 = await Gold(ct);
             string? why = null;
             for (int round = 0; round < 10 && total < count; round++)
@@ -384,19 +399,21 @@ public sealed partial class CdpGame
                       const g = window.__nc && window.__nc.game, B = NC.Brew, p = g && g.player;
                       if (!g || !B || !B.plan || !B.brew) return '!เกมไม่มีระบบต้มยา';
                       const st = NC.CraftGo && NC.CraftGo.state ? NC.CraftGo.state(g) : { ok: true };
-                      if (!st.ok && !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(g))) return '!' + (st.why || 'ต้มยาตอนนี้ไม่ได้');
+                      if (!st.ok) return '!' + (st.why || 'ต้มยาตอนนี้ไม่ได้');
                       let last = null;
-                      for (let n = want; n >= 1; n--) {
+                      // ปุ่มในเกมมี 3 ขนาด (10/50/100 ขวด = 1/5/10 หม้อ): เลือกปุ่มใหญ่สุดที่ไม่เกินที่ขาดและวัสดุ/เงินพอ
+                      for (const n of [10, 5, 1].filter(n => n <= Math.max(1, want))) {
                         const P = B.plan(p, id, n); last = P;
                         if (!P) return '!ไม่รู้จักยา ' + id;
                         if (P.save < 0) return '!ขายวัสดุแล้วซื้อคุ้มกว่า';
-                        if (P.ok && (p.coins ?? p.gold ?? 0) - P.coins >= reserve) { B.brew(g, id, n); return String(n); }
+                        if (P.ok && (p.coins ?? p.gold ?? 0) - P.coins >= reserve) return String(n);
                       }
                       return '!' + (last && last.short > 0 ? 'วัสดุมอนไม่พอ' : 'เงินไม่พอ');
                     })({{JsonSerializer.Serialize(id)}}, {{batches}}, {{reserve}})
                     """;
                 var r = await EvalAsync<string>(js, ct) ?? "!";
                 if (r.StartsWith('!')) { why = r[1..]; break; }
+                if (!await ClickBrewButton(id, int.Parse(r, CultureInfo.InvariantCulture), ct)) { why = "ไม่เห็นปุ่มต้ม"; break; }
                 // ออนไลน์เซิร์ฟเวอร์เป็นคนต้ม: รอจนจำนวนยาเพิ่ม
                 int now = have;
                 for (int i = 0; i < 16 && now <= have; i++) { await Task.Delay(500, ct); now = await PotionCount(id, ct); }
@@ -407,7 +424,25 @@ public sealed partial class CdpGame
             if (have > start) parts.Add($"ต้ม {id} +{have - start} จ่าย {gold0 - await Gold(ct):N0}");
             else if (why != null && total < count) parts.Add($"ไม่ได้ต้ม {id} ({why})");
         }
+        if (atForge) await CloseWindows(ct);
         return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    /// <summary>กดปุ่ม "ต้ม 10/50/100" ของยาชนิดนี้ในหน้าต้มยา (แถวที่ชื่อยาตรงกัน) ด้วยเมาส์เหมือนผู้เล่น</summary>
+    async Task<bool> ClickBrewButton(string id, int pots, CancellationToken ct)
+    {
+        var js = $$"""
+            ((id, n) => { const B = NC.Brew, R = B && B.RECIPES && B.RECIPES.find(r => r.id === id); if (!R) return '';
+              const w = document.querySelector('#sq .win[data-sq=craft]'); if (!w) return '';
+              const row = [...w.querySelectorAll('.it')].find(it => ((it.querySelector('.n') || {}).textContent || '').trim().startsWith(R.q.name + ' ×'));
+              if (!row) return '';
+              const label = 'ต้ม ' + n * (B.batchOf ? B.batchOf(R) : 10);
+              const el = [...row.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === label); if (!el) return '';
+              const t = el.closest('button,[data-brew],[data-brewn],[role=button]') || el; if (t.disabled || t.getAttribute('aria-disabled') === 'true') return '';
+              const r = t.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return '';
+              return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })({{JsonSerializer.Serialize(id)}}, {{pots}})
+            """;
+        return await ClickAt(await EvalAsync<string>(js, ct), ct);
     }
 
     async Task<string> BuyPotions(ShopPlan plan, CancellationToken ct)
