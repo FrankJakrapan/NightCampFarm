@@ -75,6 +75,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (pl && o.red == null && typeof pl.potionsM === 'number') {
           o.red = String((pl.potions || 0) + (pl.potionsM || 0) + (pl.potionsL || 0));
           o.reds = { red: pl.potions || 0, red_m: pl.potionsM || 0, red_l: pl.potionsL || 0 }; } } catch (e) { }
+      // ความทนของอุปกรณ์ที่ใส่อยู่ (ต่ำสุด %) → ถึงเกณฑ์ซ่อมให้กลับไปหาป๋าหมูหริ่ง
+      try { const dv = Object.values(JSON.parse(NC.DurUI.sig().split('|')[0])); if (dv.length) o.dur = String(Math.round(Math.min(...dv))); } catch (e) { }
       o.dead = vis(q('#sq .win[data-sq=fallen]'));
       o.otherWin = wins.some(w => w.dataset.sq !== 'fallen');
       o.loading = !o.zone && !o.charSel && !o.server && !o.login && /\d+%/.test(document.body.innerText.slice(0, 400));
@@ -170,6 +172,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             Int = Int(Str("int")),
             SpMax = Int(Str("spmax")),
             BluePotions = Int(Str("blue")),
+            MinDurability = Int(Str("dur")),
             WindowOpen = screen == GameScreen.InGame && B("otherWin"),
             OthersOnMap = Int(Str("others")),
             PageUpSeconds = o.TryGetProperty("up", out var upv) && upv.ValueKind == JsonValueKind.Number ? upv.GetInt64() : null,

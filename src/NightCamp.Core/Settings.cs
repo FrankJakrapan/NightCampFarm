@@ -146,6 +146,8 @@ public sealed class AppSettings
 
     // ---------- ตัวกรองการขาย ----------
     public bool SellMonsterMaterials { get; set; } = true;
+    /// <summary>ไม่ขายของจากบอส (อุปกรณ์/ชุด/หมวกบอส และวัสดุที่ดรอปจากบอสเท่านั้น) · ของที่เหลือฝากคลังตามปกติ</summary>
+    public bool KeepBossItems { get; set; } = true;
     /// <summary>วัตถุดิบที่ไม่ขายแม้ขึ้นต้นด้วย mat_ (หินออฟ หินขัดเกรด)</summary>
     public List<string> KeepMaterialIds { get; set; } = ["mat_opt_stone", "mat_polish"];
     /// <summary>ขายอาวุธที่อาชีพเราใส่ไม่ได้ทั้งหมด</summary>

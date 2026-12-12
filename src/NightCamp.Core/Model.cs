@@ -40,6 +40,8 @@ public sealed record Observation
     public long? Gold { get; init; }
     public int? Weight { get; init; }
     public int? WeightMax { get; init; }
+    /// <summary>ความทนต่ำสุดของอุปกรณ์ที่ใส่อยู่ (%) · null = อ่านไม่ได้</summary>
+    public int? MinDurability { get; init; }
     public double? ExpPercent { get; init; }
     public bool AutoOn { get; init; }
     /// <summary>ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (null = อ่านไม่ได้)</summary>
@@ -274,6 +276,7 @@ public sealed class ShopPlan
     public List<string> KeepGearKinds { get; init; } = [];
     public int RepairBelowPercent { get; init; } = 50;
     public bool DepositKeptGear { get; init; }
+    public bool KeepBossItems { get; init; } = true;
     /// <summary>ใบชุบให้มีในตัวเท่านี้: เกินขายที่ร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
     public int KeepReviveLeaves { get; init; }
     /// <summary>ขนนกไออุ่นให้มีในตัวเท่านี้: ขาดซื้อเพิ่มที่ร้าน · 0 = ไม่ซื้อ</summary>

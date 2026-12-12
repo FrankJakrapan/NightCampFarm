@@ -464,6 +464,7 @@ public partial class MainWindow : Window
         TbKeepLeaves.Text = s.KeepReviveLeaves.ToString();
         TbKeepFeathers.Text = s.KeepFeathers.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
+        CbKeepBoss.IsChecked = s.KeepBossItems;
         CbSellOffClass.IsChecked = s.SellOffClassWeapons;
         CbSellWrongElem.IsChecked = s.SellWrongElementWeapons;
         Pick(CbElement, s.KeepWeaponElement);
@@ -751,6 +752,7 @@ public partial class MainWindow : Window
             s.KeepReviveLeaves = I(TbKeepLeaves.Text, 0, 9999);
             s.KeepFeathers = I(TbKeepFeathers.Text, 0, 999);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
+            s.KeepBossItems = CbKeepBoss.IsChecked == true;
             s.SellOffClassWeapons = CbSellOffClass.IsChecked == true;
             s.SellWrongElementWeapons = CbSellWrongElem.IsChecked == true;
             s.KeepWeaponElement = Tag(CbElement);

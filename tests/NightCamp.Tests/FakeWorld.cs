@@ -118,6 +118,7 @@ public sealed class FakeWorld : IGame
     public double? AutoHp { get; private set; }
     public List<ShopPlan> ShopTrips { get; } = [];
     public int WeightMax { get; set; } = 3650;
+    public int? Durability { get; set; }
     /// <summary>น้ำหนักหลังขายของที่ร้าน (ของที่ขายไม่ได้/ยาที่ถือ)</summary>
     public int WeightAfterShop { get; set; } = 400;
     /// <summary>ผู้เล่นคนอื่นในแมปเดียวกัน CH เดียวกัน</summary>
@@ -216,6 +217,7 @@ public sealed class FakeWorld : IGame
                 Gold = Gold,
                 Weight = Weight,
                 WeightMax = WeightMax,
+                MinDurability = Durability,
                 OthersOnMap = OthersOnMap,
                 PageUpSeconds = PageLoadedAt is { } pl ? (long)(_clock.UtcNow - pl).TotalSeconds : null,
                 InParty = InParty,
@@ -283,6 +285,7 @@ public sealed class FakeWorld : IGame
             {
                 ShopTrips.Add(c.Plan);
                 Map = Camp; AutoOn = false; _resting = false; Weight = WeightAfterShop;
+                if (c.Plan.RepairBelowPercent > 0 && Durability < c.Plan.RepairBelowPercent) Durability = 100;
                 RedPotions = c.Plan.Buy.Where(kv => kv.Key.StartsWith("red")).Sum(kv => kv.Value);
                 if (RedLarge != null) RedLarge = c.Plan.Reserve.GetValueOrDefault("red_l");
             }),

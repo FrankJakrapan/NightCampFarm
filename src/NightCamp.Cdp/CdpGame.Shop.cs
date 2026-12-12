@@ -238,12 +238,14 @@ public sealed partial class CdpGame
           const mine = new Set(N.jobWeaponTypes(pl.job));
           const w = document.querySelector('#sq .win[data-sq=shop]');
           const gear = [], mats = [];
-          // ของจากบอส (ห้ามขาย): วัสดุที่บอสทุกแบบดรอป (บอสโลก/ดันเจี้ยน/บอสเนื้อเรื่อง) และอุปกรณ์บอส/ชุดบอส/หมวกบอส
-          const bossMat = new Set();
-          for (const sp of new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]))
-            for (const x of (N.MAT_DROPS || {})[sp] || []) bossMat.add(x[0]);
+          // ของจากบอส (ตั้งให้ไม่ขาย): อุปกรณ์บอส/ชุดบอส/หมวกบอส และวัสดุที่ดรอปจากบอสเท่านั้น (บอสโลก/ดันเจี้ยน/บอสเนื้อเรื่อง)
+          // วัสดุที่มอนธรรมดาดรอปด้วย (เช่นเปลือกไข่มังกร: ลูกมังกรไพรก็ดรอป) = ของฟาร์ม ขายตามปกติ
+          const bossMat = new Set(), bossSp = new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]);
+          if (cfg.boss) { const common = new Set();
+            for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
+            for (const m of common) bossMat.delete(m); }
           const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.keys(N.BOSS_GEAR_NEW || {})]);
-          const bossGear = (d) => !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id));
+          const bossGear = (d) => !!cfg.boss && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id));
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
             const d = I[it.id]; if (!d || bossGear(d)) continue;
@@ -281,7 +283,7 @@ public sealed partial class CdpGame
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
-            mats = plan.SellMaterials, keep = plan.KeepMaterialIds,
+            mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
         });
         var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);
         if (string.IsNullOrEmpty(js)) return (0, 0, []);
@@ -711,15 +713,18 @@ public sealed partial class CdpGame
     async Task<string?> RepairIfWorn(int belowPercent, CancellationToken ct)
     {
         if (await MinDurability(ct) is not { } min || min >= belowPercent) return null;
-        if (!await WalkTo("forge", 110, ct)) return $"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่งไม่ถึง";
-        // คุยกับป๋าหมูหริ่ง (T) แล้วกดเปิดหน้างานของป๋า: กด Y ตรง ๆ เกมเปิดหน้าต่างของ NPC ที่คุยล่าสุด
-        // (หลังต้มยาที่ป้าหมีหม้อดำ = หน้าต่างของป้า ไม่มีหน้าซ่อม)
+        // ทางเดียวกับปุ่ม "ไปซ่อม" ของเกม: เดินไปหาป๋าหมูหริ่งแล้วเปิดหน้าซ่อมของเอง (กด T/Y เองเปิดหน้าต่างของ NPC ที่คุยล่าสุดแทน
+        // เช่นป้าหมีหม้อดำหลังต้มยา = ไม่มีหน้าซ่อม)
         await CloseWindows(ct);
-        await Key("t", ct);
-        await Pause(ct);
-        if (await ClickSelector("#sq .win[data-sq=talk] [data-qd=open]", ct)) await Pause(ct);
-        if (!await EvalAsync<bool>("!!document.querySelector('#sq .win[data-sq=craft] [data-cgo=repair]')", ct)) { await CloseWindows(ct); await Key("y", ct); await Pause(ct); }
-        if (!await ClickSelector("#sq .win[data-sq=craft] [data-cgo=repair]", ct)) { await CloseWindows(ct); return "เปิดหน้าซ่อมของไม่ได้"; }
+        if (!await EvalAsync<bool>("!!(window.NC && NC.CraftGo && NC.CraftGo.walkForge && (NC.CraftGo.walkForge('repair'), true))", ct))
+            return $"ความทน {min}% แต่เปิดทางไปซ่อมของเกมไม่ได้";
+        bool ready = false;
+        for (int i = 0; i < 60 && !ready; i++)
+        {
+            await Task.Delay(1000, ct);
+            ready = await EvalAsync<bool>("!!document.querySelector('#sq .win[data-sq=craft] [data-durfix]')", ct);
+        }
+        if (!ready) { await CloseWindows(ct); return $"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่ง/เปิดหน้าซ่อมไม่ได้"; }
         await Pause(ct);
         bool clicked = await ClickSelector("#sq .win[data-sq=craft] [data-durfix]", ct);
         await Task.Delay(1500, ct);

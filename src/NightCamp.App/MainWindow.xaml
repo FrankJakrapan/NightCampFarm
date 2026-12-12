@@ -972,6 +972,7 @@
                                             <TextBlock Text="🔒 การ์ด รูน หินออฟ หินขัดเกรด และของที่ล็อก/ใส่อยู่/ตีบวก ไม่ขายเด็ดขาด" Foreground="{DynamicResource WarnBoxText}" TextWrapping="Wrap" FontSize="14"/>
                                         </Border>
                                         <CheckBox x:Name="CbSellMats" Content="ขายวัตถุดิบที่ดรอปจากมอน"/>
+                                        <CheckBox x:Name="CbKeepBoss" Content="👑 ไม่ขายของจากบอส (อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน)"/>
                                         <CheckBox x:Name="CbSellOffClass" Content="⚔ ขายอาวุธสายอื่น (อาชีพเราใส่ไม่ได้)"/>
                                         <CheckBox x:Name="CbSellWrongElem" Content="🔫 ขายอาวุธสายเราที่ไม่ใช่ธาตุที่เลือก"/>
                                         <StackPanel Style="{StaticResource Field}" Margin="0,8,0,14">

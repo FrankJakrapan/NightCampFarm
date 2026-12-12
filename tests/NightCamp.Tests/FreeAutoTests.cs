@@ -170,6 +170,19 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task WornGear_GoesToShopToRepair()
+    {
+        _s.AutoPickMap = false;
+        _w.Durability = 19;
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(10));
+        log.Dispose();
+        // ของใกล้พังต่ำกว่าเกณฑ์ซ่อม: กลับไปซ่อมเองครั้งเดียว ไม่รอให้กระเป๋าหนัก
+        Assert.Single(_w.ShopTrips);
+        Assert.Equal(100, _w.Durability);
+    }
+
+    [Fact]
     public async Task HeavyBagAgainSoon_ShopsAgainWithoutWaitingRetryTime()
     {
         _s.AutoPickMap = false;

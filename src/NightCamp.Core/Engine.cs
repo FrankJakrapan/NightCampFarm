@@ -1002,6 +1002,9 @@ public sealed class Engine
         if (!_s.UsePremiumShop && _s.ShopWeightPercent > 0 && o.Weight is { } w && o.WeightMax is > 0
             && 100.0 * w / o.WeightMax.Value >= _s.ShopWeightPercent)
             return $"กระเป๋าหนัก {100.0 * w / o.WeightMax!.Value:0}%";
+        // ของใกล้พัง: เดิมซ่อมแค่ตอนบังเอิญกลับไปขายของ (อาวุธเหลือ 19% ก็ยังไม่กลับ)
+        if (!_s.UsePremiumShop && _s.RepairBelowPercent > 0 && o.MinDurability is { } dur && dur < _s.RepairBelowPercent)
+            return $"ความทนอุปกรณ์เหลือ {dur}%";
         return null;
     }
 
@@ -1022,6 +1025,7 @@ public sealed class Engine
             BrewFirst = _s.BrewPotions,
             GoldReserve = _s.GoldReserve,
             SellMaterials = _s.SellMonsterMaterials,
+            KeepBossItems = _s.KeepBossItems,
             KeepMaterialIds = [.. _s.KeepMaterialIds],
             SellOffClassWeapons = _s.SellOffClassWeapons,
             SellWrongElementWeapons = _s.SellWrongElementWeapons,
