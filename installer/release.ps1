@@ -6,7 +6,7 @@
 #                                              จาก GitHub → build ตัวติดตั้ง + โฟลเดอร์ในเครื่อง · ยังไม่ขึ้น GitHub · ลงเครื่องทดสอบได้เลย
 #                                              (แก้แล้ว build ใหม่ด้วยเลขเดิมได้ ตราบที่ยังไม่ -Publish: commit ของเวอร์ชันนี้ถูกแก้ทับ โฟลเดอร์ทำใหม่)
 #   4) เจ้าของบอกว่าผ่าน → pwsh installer\release.ps1 -Publish
-#                                            = (flow เดียวกับงานในทีม) push branch → เปิด PR เข้า master → merge PR → ดึง master ลงเครื่อง
+#                                            = push branch → merge เข้า master ในเครื่องตรง ๆ (ไม่เปิด PR · เจ้าของขอ 13 ธ.ค. 2026) → push master
 #                                              → ติดแท็ก v<เลข> ที่ master แล้วทำหน้า Release แนบตัวติดตั้งตัวที่ทดสอบ
 #                                              (GitHub มีงานใหม่บน master หลังทดสอบ / มีโค้ดที่ยังไม่ commit = ไม่ push ต้อง build ทดสอบใหม่)
 #   เริ่มงานใหม่ทุกครั้ง: git switch master → git pull → git switch -c <ชนิด>/<เรื่อง> (อยู่ master ตอนรันสคริปต์ = ดึง master แล้วแตก release/v<เลข> ให้)
@@ -36,7 +36,7 @@ if ($git) {
   if (-not $LASTEXITCODE) { throw "มีแท็ก v$ver ใน git แล้ว (ขึ้น GitHub ไปแล้ว) · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
 }
 
-# ---------- -Publish: เจ้าของทดสอบแล้วบอกว่าผ่าน → push branch, PR, merge, แท็ก, หน้า Release ด้วยตัวติดตั้งตัวที่ทดสอบ ----------
+# ---------- -Publish: เจ้าของทดสอบแล้วบอกว่าผ่าน → push branch, merge เข้า master ตรง (ไม่มี PR), แท็ก, หน้า Release ด้วยตัวติดตั้งตัวที่ทดสอบ ----------
 if ($Publish) {
   if (-not $git) { throw '-Publish ต้องใช้ git' }
   $exe = Join-Path $dest "NightCampFarm-Setup-v$ver.exe"
@@ -54,19 +54,19 @@ if ($Publish) {
     git push -q --force-with-lease -u origin $branch; if ($LASTEXITCODE) { throw "push branch $branch ไม่ผ่าน" }
     $body = [IO.Path]::GetTempFileName()
     [IO.File]::WriteAllText($body, (($note | Select-Object -Skip 1) -join "`n").Trim() + "`n", [Text.UTF8Encoding]::new($false))
-    $pr = (gh pr list --head $branch --base $main --state open --json number --jq '.[0].number' 2>$null)
-    if (-not $pr) { gh pr create --base $main --head $branch --title $name --body-file $body | Out-Host; if ($LASTEXITCODE) { throw 'เปิด PR ไม่ผ่าน' } }
-    gh pr merge $branch --merge; if ($LASTEXITCODE) { throw "merge PR ของ $branch ไม่ผ่าน (ดูบน GitHub)" }
+    # merge เข้า master ในเครื่องแล้ว push เลย ไม่เปิด PR (เจ้าของขอ 13 ธ.ค. 2026) · ทีม push ขึ้น master ตรงได้เหมือนกัน
     git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
-    git pull -q --ff-only origin $main; if ($LASTEXITCODE) { throw "ดึง $main หลัง merge ไม่ผ่าน" }
-    git diff --quiet $branch HEAD; if ($LASTEXITCODE) { throw "$main หลัง merge ไม่ตรงกับตัวที่ทดสอบ · ยังไม่ติดแท็ก ดูบน GitHub" }
+    git merge -q --ff-only "origin/$main"; if ($LASTEXITCODE) { throw "$main ในเครื่องมี commit ที่ไม่อยู่บน GitHub · ดูก่อน" }
+    git merge -q --no-ff $branch -m "Merge branch '$branch': $name"; if ($LASTEXITCODE) { git merge --abort; throw "merge $branch เข้า $main ไม่ผ่าน" }
+    git diff --quiet $branch HEAD; if ($LASTEXITCODE) { throw "$main หลัง merge ไม่ตรงกับตัวที่ทดสอบ · ยังไม่ push" }
+    git push -q origin $main; if ($LASTEXITCODE) { throw "push $main ไม่ผ่าน (GitHub อาจมีงานใหม่ของทีม: รัน release.ps1 ใหม่แล้วทดสอบอีกรอบ)" }
     # branch งานเก็บไว้ทั้งในเครื่องและบน GitHub (เจ้าของขอ 13 ธ.ค. 2026: ไม่ลบ branch หลัง merge)
     git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
     git push -q origin "v$ver"; if ($LASTEXITCODE) { throw 'push แท็กไม่ผ่าน' }
     gh release create "v$ver" $exe --title $name --notes-file $body --latest
     if ($LASTEXITCODE) { throw 'ทำหน้า Release บน GitHub ไม่ผ่าน' }
     Remove-Item $body -Force
-    "ขึ้น GitHub แล้ว: PR ของ $branch merge เข้า $main · แท็ก v$ver + หน้า Release ($name)"
+    "ขึ้น GitHub แล้ว: merge $branch เข้า $main (ไม่มี PR) · แท็ก v$ver + หน้า Release ($name)"
   } finally { Pop-Location }
   return
 }
