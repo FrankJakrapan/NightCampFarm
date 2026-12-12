@@ -1379,6 +1379,7 @@
                                 <Grid Margin="0,14,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
@@ -1390,18 +1391,24 @@
                                     </StackPanel>
                                     <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
                                     <StackPanel Grid.Column="2" Margin="18,0,16,0">
+                                        <TextBlock Text="เงินที่ได้ (สุทธิ)" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumGold" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource GoodText}"/>
+                                        <TextBlock x:Name="SumGoldFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="4" Margin="18,0,16,0">
                                         <TextBlock Text="ตาย" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="SumDeaths" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="4" Margin="18,0,16,0">
+                                    <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="6" Margin="18,0,16,0">
                                         <TextBlock Text="แอปกินยาแดงให้" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="SumPotions" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="6" Margin="18,0,4,0">
+                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="8" Margin="18,0,4,0">
                                         <TextBlock Text="แอปแก้ปัญหาเอง" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="SumRecover" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumRecoverFail" Style="{StaticResource Label}"/>

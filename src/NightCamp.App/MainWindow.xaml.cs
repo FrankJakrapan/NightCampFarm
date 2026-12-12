@@ -1392,6 +1392,13 @@ public partial class MainWindow : Window
             SumExpFrom.Text = $"Lv {f.lv} · {f.exp:0.00}%  →  Lv {l.lv} · {l.exp:0.00}%" + (l.lv > f.lv ? $"  (+{l.lv - f.lv} เลเวล)" : "");
         }
         else { SumExp.Text = "–"; SumExpFrom.Text = "ยังอ่านเลเวลจากเกมไม่ได้"; }
+        if (n.GoldGained is { } gg)
+        {
+            SumGold.Text = (gg >= 0 ? "+" : "") + gg.ToString("N0");
+            SumGold.SetResourceReference(TextBlock.ForegroundProperty, gg >= 0 ? "GoodText" : "BadText");
+            SumGoldFrom.Text = $"{n.FirstGold:N0} → {n.LastGold:N0}" + (n.ShopTrips > 0 ? $" · ขายของ {n.ShopTrips} รอบ ได้ {n.Sold:N0}" : "");
+        }
+        else { SumGold.Text = "–"; SumGoldFrom.Text = "ยังอ่านเงินจากเกมไม่ได้"; }
         SumDeaths.Text = n.Deaths.ToString();
         SumDeaths.SetResourceReference(TextBlock.ForegroundProperty, n.Deaths > 0 ? "BadText" : "Ink");
         SumPotions.Text = n.Potions.ToString();

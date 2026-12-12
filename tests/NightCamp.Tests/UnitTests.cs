@@ -144,6 +144,24 @@ public sealed class StoreAndLogTests
         var text = sum.ToThaiText(TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"));
         Assert.Contains("สั่งกลับแมปหลัก 09/12 07:15", text);
     }
+
+    [Fact]
+    public void Summary_GoldGainedAndSold()
+    {
+        static JsonObject P(string t, long? gold) => new() { ["t"] = $"2026-12-12T{t}:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 91, ["exp"] = 10.0, ["gold"] = gold };
+        var ev = new[]
+        {
+            P("01:00", null), P("01:05", 1_000_000),
+            new JsonObject { ["t"] = "2026-12-12T01:30:00Z", ["sid"] = "s", ["type"] = "shop_trip", ["detail"] = "ต้ม red_l +40 จ่าย 760 · ขายอุปกรณ์ 46 ชิ้น วัตถุดิบ 17 ชนิด ได้ 80,595 · ซื้อ ไม่ได้ซื้อ, ขนนก +20 (มี 20) จ่าย 16,000" },
+            new JsonObject { ["t"] = "2026-12-12T02:30:00Z", ["sid"] = "s", ["type"] = "shop_trip", ["detail"] = "ไม่มีของต้องขาย" },
+            P("03:00", 1_064_000),
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(64_000, sum.GoldGained);
+        Assert.Equal(80_595, sum.Sold);
+        Assert.Equal(2, sum.ShopTrips);
+        Assert.Contains("สุทธิ +64,000", sum.ToThaiText(TimeZoneInfo.Utc));
+    }
 }
 
 public sealed class ServerMaintenanceTests

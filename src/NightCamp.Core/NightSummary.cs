@@ -23,6 +23,12 @@ public sealed class NightSummary
     public (int lv, double exp)? Last { get; init; }
     public int Deaths { get; init; }
     public int Potions { get; init; }
+    public long? FirstGold { get; init; }
+    public long? LastGold { get; init; }
+    /// <summary>เงินที่ได้จากการขายของในรอบกลับร้านทั้งหมด (ก่อนหักค่ายา/ซ่อม)</summary>
+    public long Sold { get; init; }
+    public int ShopTrips { get; init; }
+    public long? GoldGained => FirstGold is { } a && LastGold is { } b ? b - a : null;
     public TimeSpan FarmTotal => FarmByMap.Values.Aggregate(TimeSpan.Zero, (a, b) => a + b);
 
     /// <summary>Latest session in the log directory (or a given one).</summary>
@@ -47,7 +53,9 @@ public sealed class NightSummary
         var returns = new List<(DateTimeOffset, DateTimeOffset?)>();
         var backups = new List<DateTimeOffset>();
         (int, double)? first = null, last = null;
-        int deaths = 0, potions = 0;
+        int deaths = 0, potions = 0, trips = 0;
+        long? firstGold = null, lastGold = null;
+        long sold = 0;
 
         void CloseFarm(DateTimeOffset at)
         {
@@ -95,6 +103,15 @@ public sealed class NightSummary
                         first ??= (lv, xp);
                         last = (lv, xp);
                     }
+                    if (long.TryParse(S(e, "gold"), out var gold))
+                    {
+                        firstGold ??= gold;
+                        lastGold = gold;
+                    }
+                    break;
+                case "shop_trip":
+                    trips++;
+                    sold += SoldIn(S(e, "detail"));
                     break;
                 case "dead":
                     deaths++;
@@ -144,6 +161,10 @@ public sealed class NightSummary
             Last = last,
             Deaths = deaths,
             Potions = potions,
+            FirstGold = firstGold,
+            LastGold = lastGold,
+            Sold = sold,
+            ShopTrips = trips,
         };
     }
 
@@ -160,6 +181,8 @@ public sealed class NightSummary
             var gained = (l.lv - f.lv) * 100 + (l.exp - f.exp);
             sb.AppendLine($"เลเวล {f.lv} ({f.exp:0.00}%) → {l.lv} ({l.exp:0.00}%) · เพิ่ม {l.lv - f.lv} เลเวล (รวมประมาณ {gained:0.0}% ของเลเวล)");
         }
+        if (GoldGained is { } gg)
+            sb.AppendLine($"เงิน {FirstGold:N0} → {LastGold:N0} · สุทธิ {(gg >= 0 ? "+" : "")}{gg:N0} · ขายของ {ShopTrips} รอบ ได้ {Sold:N0}");
         sb.AppendLine($"ตาย {Deaths} ครั้ง · แอปกินยาแดงให้ {Potions} ครั้ง");
         sb.AppendLine($"ฟาร์มที่ยืนยันได้รวม {D(FarmTotal)}");
         foreach (var kv in FarmByMap.OrderByDescending(k => k.Value))
@@ -172,6 +195,14 @@ public sealed class NightSummary
         sb.AppendLine($"ขั้นล่าสุด: {LastStep ?? "-"}");
         if (LastFailure != null) sb.AppendLine($"ล้มเหลวล่าสุด: {LastFailure}");
         return sb.ToString();
+    }
+
+    /// <summary>ยอดขายจากข้อความ shop_trip เช่น "ขายอุปกรณ์ 46 ชิ้น วัตถุดิบ 17 ชนิด ได้ 80,595"</summary>
+    internal static long SoldIn(string? detail)
+    {
+        if (detail == null) return 0;
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"ขาย[^·]*?ได้ ([\d,]+)");
+        return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
     }
 
     static DateTimeOffset T(JsonObject e) => DateTimeOffset.Parse(e["t"]!.GetValue<string>());
