@@ -85,7 +85,7 @@ public sealed class Engine
     {
         if (SellList.When is not (SellWhen.Now or SellWhen.NextTrip) || now < _sellRetryAt || SellList.Picks is not { Count: > 0 } picks) return null;
         if (SellList.When == SellWhen.NextTrip && !IsCamp(o.MapName)) return null;
-        var plan = $"ขายของในลิสต์ {picks.Count} ชิ้น";
+        var plan = $"ขายของในลิสต์ {picks.Count} รายการ";
         if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(plan + " · กลับแคมป์ไปหาลุงโกโก้", now);
         return (plan + " · ไปหาลุงโกโก้", new SellPicksCmd(_s.CampMap, picks), ("sell-picks", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
     }
@@ -93,8 +93,28 @@ public sealed class Engine
     void NotePickSale(PickSale r)
     {
         _sellFails = 0;
-        SellList.Apply(r);
-        _log.Write("sell_picks", new { sold = r.Sold.Count, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
+        NoteSale(_log, SellList, r);
+    }
+
+    /// <summary>ขายของในลิสต์เสร็จ: บันทึกว่าขายอะไรไป แล้วเอาออกจากลิสต์ (ใช้ทั้งตอนฟาร์ม และตอนกดขายโดยไม่ได้ฟาร์ม)</summary>
+    public static void NoteSale(EventLog log, SellList list, PickSale r)
+    {
+        var items = list.Picks.Where(p => r.Sold.Contains(p.U)).Select(p => p.Label).ToList();
+        list.Apply(r);
+        log.Write("sell_picks", new { sold = r.Sold.Count, items, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
+    }
+
+    volatile bool _storeCheck;
+    /// <summary>ปุ่มตรวจของในคลังตอนกำลังฟาร์ม: รอบถัดไปพาไปหาลุงโกโก้ อ่านของ แล้วกลับไปฟาร์ม · ผลแจ้งทาง StoreChecked</summary>
+    public void RequestStoreCheck(bool on = true) => _storeCheck = on;
+    /// <summary>ตรวจคลังเสร็จหรือไม่สำเร็จ (มาจากเธรดของ engine)</summary>
+    public event Action<CommandResult>? StoreChecked;
+
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? StoreCheckStep(Observation o, DateTimeOffset now)
+    {
+        if (!_storeCheck) return null;
+        if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp("ตรวจของในคลัง · กลับแคมป์ไปหาลุงโกโก้", now);
+        return ("ตรวจของในคลัง · ไปหาลุงโกโก้", new CheckStoreCmd(_s.CampMap), ("store-check", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
     }
 
     MapRef Target => _boss is { } tb ? BossMap(tb) : FarmTarget;
@@ -391,6 +411,18 @@ public sealed class Engine
         }
 
         if (res.PickSale is { } sale) NotePickSale(sale);
+        if (cmd is CheckStoreCmd)
+        {
+            // ทำครั้งเดียวต่อการกด: ไม่สำเร็จก็บอกผู้ใช้ แล้วกลับไปฟาร์ม
+            _storeCheck = false;
+            _log.Write("store_check", new { ok = res.Ok, detail = res.Detail });
+            StoreChecked?.Invoke(res);
+            if (!res.Ok && !res.CampUnreachable)
+            {
+                State.Attempts.Remove(key);
+                return Report(obs, $"{plan} · ไม่สำเร็จ: {res.Detail}", cmd);
+            }
+        }
         if (!res.Ok && cmd is SellPicksCmd && !res.CampUnreachable)
         {
             // ขายลิสต์ไม่ได้ไม่ใช่เหตุให้หยุดฟาร์ม: ลองใหม่ 2 ครั้ง แล้วเลิกจนกว่าผู้ใช้จะกดอีก
@@ -661,6 +693,7 @@ public sealed class Engine
         }
 
         if (SellPicksStep(o, now) is { } sell) return sell;
+        if (StoreCheckStep(o, now) is { } check) return check;
 
         if (LowRed(o))
         {
@@ -2026,10 +2059,11 @@ public sealed class Engine
         }
         // สั่งขายของในลิสต์ระหว่างทำอาชีพเสริม: พักอาชีพเสริมไปขายก่อน แล้วค่อยกลับมาทำต่อ
         if (State.LifeJob != null && SellList.When == SellWhen.Now && SellPicksStep(o, now) != null) { await StopLifeAsync("ไปขายของในลิสต์", ct); return null; }
+        if (State.LifeJob != null && _storeCheck) { await StopLifeAsync("ไปตรวจของในคลัง", ct); return null; }
         var (want, head) = life;
         var step = State.Season?.Current?.No;
         // ยังไม่เริ่ม: ซื้อยา/ขายของที่ถึงรอบไปก่อน (ไม่ให้ค้างตอนกลับไปฟาร์ม)
-        if (State.LifeJob == null && SellPicksStep(o, now) != null) return null;
+        if (State.LifeJob == null && (_storeCheck || SellPicksStep(o, now) != null)) return null;
         if (State.LifeJob == null && ShopReason(o) != null
             && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes))) return null;
         bool atFarm = (o.MapId ?? _obsMapId) == LifeFarmId;

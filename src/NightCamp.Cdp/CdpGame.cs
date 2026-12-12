@@ -328,6 +328,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 SetAutoPotionCmd c => await SetAutoPotion(c, ct),
                 ShopTripCmd c => await ShopTrip(c.Plan, ct),
                 SellPicksCmd c => await SellPicksTrip(c, ct),
+                CheckStoreCmd c => await CheckStore(c, ct),
                 SelectAllMonstersCmd => await SelectAllMonsters(ct),
                 ApplyGameAutoCmd c => await ApplyGameAuto(c.Config, ct),
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
@@ -1434,6 +1435,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             "b" => ("KeyB", 66, "b"),
             "y" => ("KeyY", 89, "y"),
             "t" => ("KeyT", 84, "t"),
+            "i" => ("KeyI", 73, "i"),
             _ => (key, 0, null),
         };
         ct.ThrowIfCancellationRequested();

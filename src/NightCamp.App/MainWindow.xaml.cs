@@ -89,7 +89,12 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => RegisterStopHotkey();
         Closing += async (_, e) =>
         {
-            if (_runner?.Running == true) { e.Cancel = true; await StopAsync("ปิดแอป"); Close(); }
+            if (_runner?.Running != true && _errand == null) return;
+            e.Cancel = true;
+            _closing = true;
+            await StopErrandAsync();
+            await StopAsync("ปิดแอป");
+            Close();
         };
         ShowSummary();
         LoadBossesFromState();
@@ -126,6 +131,7 @@ public partial class MainWindow : Window
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
             _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList };
+            _engine.StoreChecked += r => Dispatcher.BeginInvoke(() => StoreChecked(r));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
             _runner.Ticked += r => Dispatcher.BeginInvoke(() => ShowTick(r));
@@ -163,6 +169,7 @@ public partial class MainWindow : Window
     {
         if (_runner == null) return;
         TxtRun.Text = "กำลังหยุด...";
+        await StopErrandAsync();
         await _runner.StopAsync(); // cancels any click that is waiting to be sent
         // ตัวทำอาชีพเสริม (Auto Season) ทำงานอยู่ในเกม: สั่งหยุดด้วย ไม่ให้ทำต่อเองหลังกดหยุด
         if (_engine != null)
@@ -178,6 +185,7 @@ public partial class MainWindow : Window
         SetPill("หยุดแล้ว (" + reason + ")", PillIdle);
         TxtPlan.Text = $"แอปหยุดทำงานแล้ว ({reason}) · กด ▶ เริ่มฟาร์ม เพื่อทำต่อ";
         ShowSummary();
+        BagFarmStopped();
         ShowSellBar();
     }
 
@@ -1139,7 +1147,8 @@ public partial class MainWindow : Window
             TxtRecNote.Text = "กำลังอ่านแผนที่จากเกม...";
             IReadOnlyList<MapInfo>? book = null;
             int? lv = null;
-            if (!await WithGameAsync(async (game, ct) => { book = await game.ReadMapBookAsync(ct); lv = await game.ReadLevelAsync(ct); }))
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            if (!await WithGameAsync(async (game, ct) => { book = await game.ReadMapBookAsync(ct); lv = await game.ReadLevelAsync(ct); }, limit.Token))
             {
                 ShowRecommended();
                 TxtRecNote.Text = "ยังไม่ได้เปิดเกม · กด ▶ เริ่มฟาร์ม ให้เข้าเกมก่อน แล้วกดอ่านอีกครั้ง";

@@ -1737,16 +1737,18 @@
                             <DockPanel DockPanel.Dock="Top">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                                     <Button Content="? อธิบาย" Click="Help_Click" Tag="bag" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
-                                    <Button x:Name="BtnBagRead" Content="🔍 ตรวจสอบของ" Click="BagRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="16,7" Margin="0"/>
+                                    <Button x:Name="BtnBagRead" Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,7" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของทุกชิ้น ไม่ต้องกลับแคมป์"/>
+                                    <Button x:Name="BtnStoreRead" Content="📦 ตรวจคลัง" Click="StoreRead_Click" Style="{StaticResource Btn2}" Padding="14,7" Margin="8,0,0,0" ToolTip="พาตัวละครไปหาลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของทุกชิ้น"/>
                                 </StackPanel>
                                 <WrapPanel>
                                     <Border x:Name="BoxBagWhere" Style="{StaticResource ChipBox}" Margin="0,0,12,6"><WrapPanel x:Name="ChipBagWhere"/></Border>
-                                    <TextBlock x:Name="TxtBagState" Style="{StaticResource Label}" FontSize="13.5" VerticalAlignment="Center" Margin="0,0,0,6" Text="กด &quot;ตรวจสอบของ&quot; เพื่ออ่านของทุกชิ้นจากเกม (อ่านอย่างเดียว ไม่กดอะไรในเกม)"/>
+                                    <TextBlock x:Name="TxtBagState" Style="{StaticResource Label}" FontSize="13.5" VerticalAlignment="Center" Margin="0,0,0,6" Text="กด &quot;ตรวจกระเป๋า&quot; เพื่ออ่านของทุกชิ้นจากเกม (อ่านอย่างเดียว ไม่กดอะไรในเกม)"/>
                                 </WrapPanel>
                             </DockPanel>
                             <StackPanel x:Name="PnlBagFilter" DockPanel.Dock="Top" Margin="0,2,0,0">
                                 <WrapPanel>
                                     <Border Style="{StaticResource ChipBox}" Margin="0,0,10,8"><WrapPanel x:Name="ChipBagSlot"/></Border>
+                                    <Border x:Name="BoxBagMat" Style="{StaticResource ChipBox}" Margin="0,0,10,8"><WrapPanel x:Name="ChipBagMat"/></Border>
                                 </WrapPanel>
                                 <WrapPanel>
                                     <ComboBox x:Name="CbBagWeapon" Width="124" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ประเภทอาวุธ"/>
@@ -1809,7 +1811,7 @@
                                                     <ColumnDefinition Width="34"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
                                                     <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="122"/><ColumnDefinition Width="106"/>
                                                 </Grid.ColumnDefinitions>
-                                                <CheckBox IsChecked="{Binding Picked, Mode=OneWay}" IsEnabled="{Binding CanPick}" Visibility="{Binding PickVisible}" Click="BagPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding PickName}"/>
+                                                <CheckBox IsChecked="{Binding Picked, Mode=OneWay}" IsEnabled="{Binding CanPick}" Click="BagPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding PickName}"/>
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                                                     <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{Binding Kind}" Style="{StaticResource Label}" FontSize="12.5"/>
@@ -1841,7 +1843,10 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <TextBlock Grid.Column="6" Text="{Binding Price}" FontSize="14" TextAlignment="Right" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Column="6" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Price}" FontSize="14" TextAlignment="Right"/>
+                                                    <TextBlock Text="{Binding PriceSub}" Style="{StaticResource Label}" FontSize="12" TextAlignment="Right"/>
+                                                </StackPanel>
                                                 <StackPanel Grid.Column="7" VerticalAlignment="Center" ToolTip="{Binding MarketTip}">
                                                     <TextBlock Text="{Binding Market}" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Right"/>
                                                     <TextBlock Text="{Binding MarketSub}" Style="{StaticResource Label}" FontSize="12" TextAlignment="Right"/>
