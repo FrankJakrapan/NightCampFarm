@@ -140,6 +140,52 @@ public sealed class ExpTestMenuTests : IDisposable
     }
 
     [Fact]
+    public async Task Engine_AutoTestEveryXLevels_StartsAtBasePlusX_ThenCountsFromThere()
+    {
+        const string Canyon = "ใจกลางหุบผา";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70);
+        w.FarmMaps.Add(Canyon);
+        w.Book = [new MapInfo("แดนใต้สีแดง", Canyon, 60, 70) { Id = Canyon }];
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 1, ExpTestList = [Canyon], ExpTestMinutes = 5, ExpTestEveryLv = 5,
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(Path.Combine(_dir, "state.json")), log);
+        async Task<bool> RunUntilTest(TimeSpan d)
+        {
+            var end = _clock.UtcNow + d;
+            while (_clock.UtcNow < end)
+            {
+                await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds));
+                if (e.ExpTestRunning) return true;
+            }
+            return false;
+        }
+        Assert.False(await RunUntilTest(TimeSpan.FromMinutes(2)));
+        Assert.Equal(70, e.State.ExpTestAutoBaseLv); // เปิดตัวเลือกตอน Lv 70: นับจากตอนนี้
+        Assert.Equal(75, e.ExpTestAutoNextLv);
+        w.Level = 74;
+        Assert.False(await RunUntilTest(TimeSpan.FromMinutes(3)));
+        w.Level = 75;
+        Assert.True(await RunUntilTest(TimeSpan.FromMinutes(3)));
+        await RunUntilTest(TimeSpan.FromSeconds(s.TickSeconds * 2));
+        Assert.Equal(75, e.State.ExpTestAutoBaseLv); // ทดสอบแล้ว: รอบหน้านับจาก 75 → 80
+        Assert.Equal(80, e.ExpTestAutoNextLv);
+        var end = _clock.UtcNow + TimeSpan.FromMinutes(30);
+        while (e.ExpTestRunning && _clock.UtcNow < end) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        Assert.False(e.ExpTestRunning);
+        Assert.False(await RunUntilTest(TimeSpan.FromMinutes(3))); // ยัง Lv 75: ไม่ทดสอบซ้ำ
+        log.Dispose();
+        var evs = EventLog.ReadAll(Path.Combine(_dir, "logs"));
+        Assert.Single(evs, ev => ev["type"]!.ToString() == "exp_test_auto");
+        s.ExpTestEveryLv = 0;
+        Assert.Null(e.ExpTestAutoNextLv);
+    }
+
+    [Fact]
     public async Task Engine_ShopTripsMidTest_ClockContinues_NotMarkedUnreachable()
     {
         // แมปดรอปเยอะ กระเป๋าเต็มทุก ~4 นาที (ทดสอบแมปละ 10 นาที): เคยเริ่มจับเวลาใหม่ทุกรอบแล้วโดน "ไปไม่ถึง" ตอนครบ 8 นาที

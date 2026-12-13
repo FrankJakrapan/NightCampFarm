@@ -2311,6 +2311,19 @@
                                     </Border>
                                     <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                         <StackPanel>
+                                            <TextBlock Text="🔁  ทดสอบเองตามเลเวล" Style="{StaticResource CardTitle}"/>
+                                            <TextBlock Text="ทดสอบใหม่ทุก ๆ" Style="{StaticResource FLabel}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="−" Tag="TbExpEvery|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ทดสอบใหม่ทุกกี่เลเวล"/>
+                                                <TextBox x:Name="TbExpEvery" Style="{StaticResource StepBox}" ToolTip="0 = ปิด (1–100 เลเวล)" AutomationProperties.Name="ทดสอบใหม่ทุกกี่เลเวล"/>
+                                                <Button Content="+" Tag="TbExpEvery|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ทดสอบใหม่ทุกกี่เลเวล"/>
+                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="TxtExpEvery" Style="{StaticResource Label}" Margin="0,12,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
                                             <TextBlock Text="🛡  ระหว่างทดสอบ" Style="{StaticResource CardTitle}"/>
                                             <TextBlock Style="{StaticResource Label}" Text="ไม่ไปล่าบอส ไม่ย้าย CH · ของเต็ม/ยาหมดไปร้านตามปกติ กลับมาแล้วจับเวลาใหม่"/>
                                             <Expander Style="{StaticResource Details}" Header="ข้ามแมปเมื่อไหร่">

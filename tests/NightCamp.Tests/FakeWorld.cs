@@ -32,6 +32,7 @@ public sealed class FakeWorld : IGame
     public int Selected { get; set; } = 2;
     public int Hp { get; set; } = 981;
     public double Exp { get; set; } = 10;
+    public int Level { get; set; } = 70;
     public long Gold { get; set; } = 390_000;
     public int Weight { get; set; } = 1500;
     public bool AlwaysFailTravel { get; set; }
@@ -238,7 +239,7 @@ public sealed class FakeWorld : IGame
                 MapName = Map,
                 MapId = Map,
                 CharName = Characters[Selected],
-                Level = 70,
+                Level = Level,
                 Hp = Hp,
                 HpMax = 981,
                 ExpPercent = Math.Round(Exp, 2),
