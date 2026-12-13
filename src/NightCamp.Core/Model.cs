@@ -301,6 +301,7 @@ public sealed class ShopPlan
     /// <summary>ซ่อมทุกรอบที่ไปร้าน ไม่สน RepairBelowPercent (เต็มแล้วข้าม)</summary>
     public bool RepairEveryTrip { get; init; }
     public bool DepositKeptGear { get; init; }
+    public bool DepositCards { get; init; }
     public bool KeepBossItems { get; init; } = true;
     /// <summary>ใบชุบให้มีในตัวเท่านี้: เกินขายที่ร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
     public int KeepReviveLeaves { get; init; }

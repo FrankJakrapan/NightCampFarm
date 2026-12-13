@@ -171,6 +171,9 @@ public sealed class AppSettings
     /// <summary>หลังขาย ฝากของที่เหลือเข้าคลังแคมป์ทั้งหมด: อุปกรณ์ที่ไม่ได้ใส่ + วัสดุ (ของดรอป การ์ดมอน ของอาชีพเสริม เมล็ด) · คลังไม่คิดน้ำหนัก
     /// ตอนจะใช้ (ทำอาหาร ปลูกผัก ยา) แอปเบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อใหม่</summary>
     public bool DepositKeptGear { get; set; } = true;
+    /// <summary>ฝากการ์ด (bl_card_) เข้าคลังแคมป์ตอนกลับร้าน · แยกจาก DepositKeptGear: ปิดฝากของอื่นแต่ฝากการ์ดได้ หรือเก็บการ์ดไว้ในตัวได้
+    /// null = ยังไม่เคยตั้ง: ตาม DepositKeptGear เหมือนเดิม (เดิมการ์ดฝากไปพร้อมของอื่น)</summary>
+    public bool? DepositCards { get; set; }
     public int RepairBelowPercent { get; set; } = 50; // 0 = ไม่ซ่อม
     /// <summary>กลับไปร้านเมื่อไหร่ซ่อมทุกครั้ง ไม่สนความทนที่ตั้ง (ของเต็ม 100% อยู่แล้วไม่ไปหาป๋าหมูหริ่ง)</summary>
     public bool RepairEveryTrip { get; set; }
