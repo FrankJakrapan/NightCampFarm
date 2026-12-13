@@ -412,12 +412,36 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         var filled = await EvalAsync<bool>("""
             (() => { const v = e => e && e.getBoundingClientRect().width > 0;
               const pw = [...document.querySelectorAll('#sq input[type=password]')].find(v);
-              const em = [...document.querySelectorAll('#sq input[type=email], #sq input[type=text]')].find(v);
+              // ช่องอีเมลของเกมไม่มีแอตทริบิวต์ type ([type=text] จับไม่ได้) จึงดูจากชนิดจริงของช่อง
+              const em = [...document.querySelectorAll('#sq input')].filter(e => e.type === 'email' || e.type === 'text').find(v);
               return !!pw && pw.value.length > 0 && !!em && em.value.length > 0; })()
             """, ct);
         if (!filled) return CommandResult.Fail("ยังไม่ได้ล็อกอินเกม: ล็อกอินเองในหน้าต่างเบราว์เซอร์ที่แอปเปิดไว้ (ครั้งแรกครั้งเดียว) แล้วแอปจะทำต่อเอง");
+        // ข้อความ "รหัสผ่านไม่ถูกต้อง" ค้างจากรอบก่อน: กดซ้ำในหน้าเดิมก็ไม่ผ่าน · รีเฟรชก่อน
+        if (await LoginRejected(ct)) return await ReloadAfterRejectedLogin(ct);
         if (!await ClickRegex("^ตกลง$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มตกลง");
+        // เกมตอบ "อีเมลหรือรหัสผ่านไม่ถูกต้อง" ทั้งที่เบราว์เซอร์กรอกให้ถูกแล้ว: รีเฟรชหน้า แล้วรอบถัดไปกดตกลงใหม่ (ไม่พิมพ์อะไรลงช่อง)
+        for (int i = 0; i < 16; i++)
+        {
+            await Wait(500, ct);
+            if (await LoginRejected(ct)) return await ReloadAfterRejectedLogin(ct);
+            if (!await IsVisibleText("#sq .tab", "เข้าสู่ระบบ", ct)) break;
+        }
         return CommandResult.Success();
+    }
+
+    /// <summary>หน้าต่างเข้าสู่ระบบขึ้นข้อความว่าอีเมล/รหัสผ่านไม่ถูกต้อง</summary>
+    Task<bool> LoginRejected(CancellationToken ct) => EvalAsync<bool>("""
+        (() => { const w = [...document.querySelectorAll('#sq .win')].find(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0
+            && (w.querySelector('.tb')?.textContent || '').trim().startsWith('เข้าสู่ระบบ'));
+          return !!w && /รหัสผ่านไม่ถูกต้อง/.test(w.innerText || ''); })()
+        """, ct);
+
+    async Task<CommandResult> ReloadAfterRejectedLogin(CancellationToken ct)
+    {
+        await EvalAsync<bool>("(setTimeout(() => location.reload(), 50), true)", ct);
+        await Wait(8000, ct); // รอหน้าโหลดใหม่ให้เสร็จก่อนรอบถัดไป
+        return CommandResult.Fail("เกมบอกว่าอีเมลหรือรหัสผ่านไม่ถูกต้อง: รีเฟรชหน้าแล้ว จะกดตกลงใหม่");
     }
 
     /// <summary>

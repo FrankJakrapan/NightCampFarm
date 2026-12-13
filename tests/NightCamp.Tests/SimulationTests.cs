@@ -527,4 +527,28 @@ public sealed class SimulationTests : IDisposable
         Assert.Equal(GameScreen.InGame, _w.Screen);
         Assert.Equal(FakeWorld.Main, _w.Map);
     }
+
+    [Fact]
+    public async Task LoginKeepsFailing_ThreeTriesThenWaits30Minutes()
+    {
+        _w.Disconnect(Start.AddMinutes(10), TimeSpan.FromHours(3), toLogin: true);
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromHours(2));
+        log.Dispose();
+        var logins = _w.Commands.Where(c => c.cmd is SubmitLoginCmd).Select(c => c.at).ToList();
+        Assert.True(logins.Count >= 6, $"logins={logins.Count}");
+        // ลองติดกันได้ 3 ครั้ง แล้วเว้นอย่างน้อย 30 นาทีก่อนรอบถัดไป
+        for (int i = 0; i + 3 < logins.Count; i++)
+            Assert.True(logins[i + 3] - logins[i] >= Engine.EntryRetryWait, $"{i}: {logins[i + 3] - logins[i]}");
+        Assert.True(logins[2] - logins[0] < TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public void ServerDown_ReloadsThreeTimesThenEvery30Minutes()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(3), Engine.ServerDownWait(0));
+        Assert.Equal(TimeSpan.FromMinutes(3), Engine.ServerDownWait(2));
+        Assert.Equal(TimeSpan.FromMinutes(30), Engine.ServerDownWait(3));
+        Assert.Equal(TimeSpan.FromMinutes(30), Engine.ServerDownWait(10));
+    }
 }

@@ -312,7 +312,7 @@ public sealed partial class Engine
             }
         }
 
-        if (!obs.ServerDown && obs.Screen is not (GameScreen.Loading or GameScreen.Unknown)) State.ServerDownSinceUtc = null;
+        if (!obs.ServerDown && obs.Screen is not (GameScreen.Loading or GameScreen.Unknown)) { State.ServerDownSinceUtc = null; State.ServerDownReloads = 0; }
 
         // 2) Back-off after a step failed too many times.
         // ขั้นของหน้าเข้าเกม (ล็อกอิน/เซิร์ฟเวอร์/เลือกตัว/เข้าเล่น) ค้างไว้ แต่ตอนนี้อยู่ในเกมแล้ว = ผ่านแล้ว ทำต่อทันที
@@ -608,16 +608,18 @@ public sealed partial class Engine
                 return ("เจอหน้าเลือกเซิร์ฟเวอร์", new SelectServerCmd(_s.Server),
                     ("server", ExpectKind.ScreenLeaves, nameof(GameScreen.ServerSelect), TimeSpan.FromSeconds(40)));
             case GameScreen.CharacterSelect or GameScreen.ServerSelect when o.ServerDown:
-                // เซิร์ฟเวอร์รีสตาร์ท/ต่อไม่ได้: รอ (กดเข้าเล่นไปก็ไม่ผ่าน) · เกิน 3 นาทีรีโหลดหน้าเกมทีหนึ่ง แล้วรอต่อ
+                // เซิร์ฟเวอร์รีสตาร์ท/ปิดปรับปรุง: รอ (กดเข้าเล่นไปก็ไม่ผ่าน) · รีโหลดหน้าเกมทุก 3 นาทีได้ 3 ครั้ง ยังไม่ได้ก็เว้นทีละ 30 นาที
                 State.ServerDownSinceUtc ??= now;
-                if (now - State.ServerDownSinceUtc.Value >= TimeSpan.FromMinutes(3))
+                var downWait = ServerDownWait(State.ServerDownReloads);
+                if (now - State.ServerDownSinceUtc.Value >= downWait)
                 {
                     State.ServerDownSinceUtc = now;
-                    _log.Write("server_down_reload", new { note = o.EnteringNote });
-                    return ("ต่อเซิร์ฟเวอร์ไม่ได้มา 3 นาที · รีโหลดหน้าเกม", new ReloadPageCmd(),
+                    State.ServerDownReloads++;
+                    _log.Write("server_down_reload", new { note = o.EnteringNote, count = State.ServerDownReloads });
+                    return ($"ต่อเซิร์ฟเวอร์ไม่ได้มา {downWait.TotalMinutes:0} นาที · รีโหลดหน้าเกม", new ReloadPageCmd(),
                         ("reload", ExpectKind.PageLoaded, null, TimeSpan.FromSeconds(60)));
                 }
-                return ($"{(o.Screen == GameScreen.ServerSelect ? $"เซิร์ฟเวอร์ {_s.Server} ปิดปรับปรุง" : "ต่อเซิร์ฟเวอร์ไม่ได้ (เซิร์ฟเวอร์รีสตาร์ท?)")} · รอ ลองรีโหลด {ToLocal(State.ServerDownSinceUtc.Value + TimeSpan.FromMinutes(3)):HH:mm}", null, null);
+                return ($"{(o.Screen == GameScreen.ServerSelect ? $"เซิร์ฟเวอร์ {_s.Server} ปิดปรับปรุง" : "ต่อเซิร์ฟเวอร์ไม่ได้ (เซิร์ฟเวอร์รีสตาร์ท?)")} · รอ ลองรีโหลด {ToLocal(State.ServerDownSinceUtc.Value + downWait):HH:mm}", null, null);
             case GameScreen.Login or GameScreen.CharacterSelect
                 when o.ServerName is { } sv && !SameServer(sv, _s.Server):
                 return ($"อยู่เซิร์ฟเวอร์ {sv} ไม่ใช่ {_s.Server} · เปิดหน้าเลือกเซิร์ฟเวอร์", new OpenServerListCmd(),
@@ -2538,7 +2540,9 @@ public sealed partial class Engine
             State.StuckStep = key;
             State.StuckReason = reason;
             // กลับแคมป์ไม่ได้ = ยังยืนอยู่กลางมอน: พักสั้น ๆ แล้วลองใหม่ ไม่รอเต็มเวลา
-            State.CooldownUntilUtc = now + (key is "warp-camp" or "walk-camp" ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(_s.StepCooldownMinutes));
+            // ขั้นเข้าเกม (ล็อกอิน/เซิร์ฟเวอร์/เลือกตัว) ลองครบแล้วไม่ผ่าน: เว้น 30 นาที ไม่กดรัว ๆ (กันบัญชีโดนล็อกตอนรหัสไม่ผ่าน / เซิร์ฟเวอร์ปิด)
+            State.CooldownUntilUtc = now + (key is "warp-camp" or "walk-camp" ? TimeSpan.FromSeconds(30)
+                : IsEntryStep(key) ? EntryRetryWait : TimeSpan.FromMinutes(_s.StepCooldownMinutes));
             State.Attempts.Remove(key);
             _log.Write("recover_fail", new { step = key, title, reason, attempts = n, retry_at = State.CooldownUntilUtc });
         }
@@ -2547,6 +2551,14 @@ public sealed partial class Engine
             _log.Problem("step-retry:" + key, $"{title}: {reason}", key, n);
         }
     }
+
+    /// <summary>ลองเข้าเกมครบรอบแล้วไม่ผ่าน: รอเท่านี้ค่อยลองใหม่</summary>
+    public static readonly TimeSpan EntryRetryWait = TimeSpan.FromMinutes(30);
+
+    static bool IsEntryStep(string key) => key is "login" or "server" or "open-server" or "select-char" or "enter-game";
+
+    /// <summary>ต่อเซิร์ฟเวอร์ไม่ได้: 3 ครั้งแรกรีโหลดทุก 3 นาที หลังจากนั้นทุก 30 นาที</summary>
+    public static TimeSpan ServerDownWait(int reloads) => reloads < 3 ? TimeSpan.FromMinutes(3) : EntryRetryWait;
 
     /// <summary>ขั้นของหน้าเข้าเกมที่ค้าง แต่ตอนนี้หน้าจอไม่ใช่หน้านั้นแล้ว (ไม่นับระหว่างโหลด/หน้าไม่รู้จัก)</summary>
     static bool StuckScreenLeft(string? step, GameScreen now)

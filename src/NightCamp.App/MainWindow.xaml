@@ -395,6 +395,15 @@
         <!-- header -->
         <Border DockPanel.Dock="Top" Padding="20,10" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,0,3">
             <DockPanel>
+                <!-- มีเวอร์ชันใหม่ / กำลังโหลด -->
+                <DockPanel x:Name="UpdateBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnUpdNotes" Content="มีอะไรใหม่" Click="UpdateNotes_Click" Style="{StaticResource Btn2}" Padding="12,4" FontSize="14"/>
+                        <Button x:Name="BtnUpdGo" Content="อัปเดต" Click="UpdateGo_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="12,4" FontSize="14"/>
+                        <Button x:Name="BtnUpdLater" Content="ไว้ทีหลัง" Click="UpdateLater_Click" Style="{StaticResource Btn2}" Padding="12,4" FontSize="14" Margin="0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtUpdate" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
                 <!-- ความคืบหน้าตอนขายของในลิสต์ เห็นได้จากทุกแท็บ -->
                 <DockPanel x:Name="SaleBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
                     <TextBlock x:Name="TxtSale" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis"/>
@@ -421,6 +430,9 @@
                 </DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="🔥 Night Camp Farm" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TitleInk}" VerticalAlignment="Center" Effect="{StaticResource NumShadow}"/>
+                    <Border x:Name="InstanceTag" Visibility="Collapsed" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="9" Padding="9,3" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="ชื่อของแอปชุดนี้">
+                        <TextBlock x:Name="TxtInstance" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" MaxWidth="120" TextTrimming="CharacterEllipsis"/>
+                    </Border>
                     <Border Background="{DynamicResource SegBg}" CornerRadius="9" Padding="3" Margin="16,0,0,0" VerticalAlignment="Center"
                             ToolTip="สลับโหมดสว่าง / มืด">
                         <StackPanel Orientation="Horizontal">
@@ -1661,6 +1673,14 @@
                                                     <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
+                                                                <TextBlock Text="🏷  ชื่อของแอปชุดนี้" Style="{StaticResource CardTitle}"/>
+                                                                <TextBlock Text="ชื่อ (ไม่ใส่ก็ได้)" Style="{StaticResource FLabel}"/>
+                                                                <TextBox x:Name="TbInstanceName" MaxLength="24" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="ชื่อของแอปชุดนี้"/>
+                                                                <TextBlock Text="เปิดแอปหลายชุดเพื่อเล่นหลายไอดี ใส่ชื่อไว้จะรู้ว่าหน้าต่างไหนของไอดีไหน ขึ้นที่หัวหน้าต่าง หน้าต่างเล็ก และแจ้งเตือน" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
                                                                 <TextBlock Text="👀  โหมดดูอย่างเดียว" Style="{StaticResource CardTitle}"/>
                                                                 <CheckBox x:Name="ChkObserve" Style="{StaticResource Switch}" AutomationProperties.Name="โหมดดูอย่างเดียว" Margin="0">
                                                                     <StackPanel>
@@ -1668,6 +1688,14 @@
                                                                         <TextBlock Text="แอปไม่กดอะไรในเกมเลย" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <TextBlock Text="⬆  เวอร์ชันของแอป" Style="{StaticResource CardTitle}"/>
+                                                                <TextBlock x:Name="TxtVersion" TextWrapping="Wrap"/>
+                                                                <TextBlock x:Name="TxtUpdateCheck" Text="แอปเช็กให้ตอนเปิดและทุก 6 ชั่วโมง มีของใหม่จะขึ้นที่แถบบนสุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                                                                <Button Content="🔄 เช็กเวอร์ชันใหม่" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">

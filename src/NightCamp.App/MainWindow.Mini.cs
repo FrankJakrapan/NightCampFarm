@@ -31,7 +31,7 @@ public partial class MainWindow
         CbMini.IsChecked = _settings.MiniWindowOn;
         CbAlerts.IsChecked = _settings.AlertsOn;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += (_, _) => { CheckCovered(); CheckAlerts(); };
+        timer.Tick += (_, _) => { CheckCovered(); CheckAlerts(); TryHotkey(); };
         Loaded += (_, _) => timer.Start();
         Activated += (_, _) => { _miniClosed = false; _coveredFor = 0; HideMini(); };
         Closed += (_, _) => { timer.Stop(); _mini?.Close(); _tray?.Dispose(); };
@@ -103,7 +103,8 @@ public partial class MainWindow
         if (_settings is { MiniLeft: { } l, MiniTop: { } t } && l >= vl - 8 && l + m.Width <= vr + 8 && t >= vt - 8 && t + 120 <= vb) { m.Left = l; m.Top = t; return; }
         var area = SystemParameters.WorkArea;
         m.Left = area.Right - m.Width - 20;
-        m.Top = area.Top + 64;
+        // เปิดหลายชุด: เรียงลงมา ไม่ทับหน้าต่างเล็กของชุดที่เปิดก่อน
+        m.Top = Math.Min(area.Top + 64 + OlderInstances() * 250, Math.Max(area.Top, area.Bottom - 250));
     }
 
     void HideMini() { if (_mini is { IsVisible: true }) _mini.Hide(); }
@@ -127,7 +128,7 @@ public partial class MainWindow
         double? job = selling && _sale is { Started: true } sale ? sale.Percent
             : testing && (_engine!.State.TestMeasureSinceUtc != null || _engine.State.TestBankMin > 0) ? Math.Clamp(_engine.State.TestMeasuredMinutes(DateTimeOffset.UtcNow) / _settings.ExpTestMinutes * 100, 0, 100) : null;
         string dot = problem != null || blocked ? "Danger" : !running ? "Neutral" : _runner!.Paused ? "Warn" : "GoodText";
-        return new(head, dot, running ? o?.Level : null, o?.ExpPercent, _engine?.Economy.ExpPerHour(TimeSpan.FromHours(1)),
+        return new(Named(head), dot, running ? o?.Level : null, o?.ExpPercent, _engine?.Economy.ExpPerHour(TimeSpan.FromHours(1)),
             o?.Hp, o?.HpMax, o?.Gold, o?.RedPotions, o?.BluePotions, note, problem != null, job);
     }
 
@@ -135,7 +136,7 @@ public partial class MainWindow
 
     void Notify(string title, string text, bool warn = true)
     {
-        try { (_tray ??= new Tray(OpenApp)).Notify(title, text, warn); }
+        try { (_tray ??= new Tray(OpenApp)).Notify(Named(title), text, warn, Named("Night Camp Farm")); }
         catch (Exception ex) { _log?.Write("alert_fail", new { title, detail = ex.Message }); }
     }
 

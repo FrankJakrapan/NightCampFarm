@@ -322,6 +322,9 @@ public sealed class AppSettings
     /// <summary>เด้งแจ้งเตือนของ Windows เมื่อฟาร์มมีปัญหา</summary>
     public bool AlertsOn { get; set; } = true;
 
+    /// <summary>ชื่อของแอปชุดนี้ (เปิดหลายชุดคนละไอดี): โชว์ที่หัวหน้าต่าง หน้าต่างเล็ก และแจ้งเตือน · ว่าง = ไม่โชว์</summary>
+    public string InstanceName { get; set; } = "";
+
     public int CdpPort { get; set; } = 9333;
     /// <summary>โฟลเดอร์โปรไฟล์ Edge ที่ล็อกอินเกมไว้ (ว่าง = โปรไฟล์ของแอป)</summary>
     public string? EdgeProfileDir { get; set; }
