@@ -531,6 +531,7 @@ public partial class MainWindow : Window
         TbMinBlue.Text = s.MinBluePotions.ToString();
         TbGoldReserve.Text = s.GoldReserve.ToString();
         CbDeposit.IsChecked = s.DepositKeptGear;
+        CbDepositCards.IsChecked = s.DepositCards ?? s.DepositKeptGear;
         TbRepair.Text = s.RepairBelowPercent.ToString();
         CbRepairEvery.IsChecked = s.RepairEveryTrip;
         TbKeepLeaves.Text = s.KeepReviveLeaves.ToString();
@@ -835,6 +836,7 @@ public partial class MainWindow : Window
             if (s.BuyPotions && s.MinRedPotions > 0 && s.BuyRedTo <= s.MinRedPotions)
                 throw new FormatException("ยาแดงให้ครบ ต้องมากกว่าจำนวน \"กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง\" (ยา › ซื้อและต้มยา)");
             s.DepositKeptGear = CbDeposit.IsChecked == true;
+            s.DepositCards = CbDepositCards.IsChecked == true;
             s.RepairBelowPercent = I(TbRepair.Text, 0, 99);
             s.RepairEveryTrip = CbRepairEvery.IsChecked == true;
             s.KeepReviveLeaves = I(TbKeepLeaves.Text, 0, 9999);

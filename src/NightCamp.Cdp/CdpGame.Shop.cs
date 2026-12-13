@@ -298,9 +298,9 @@ public sealed partial class CdpGame
         long gold2 = await SettledGold(ct);
         long spent = Math.Max(0, gold1 - gold2);
         // ฝากคลังหลังปิดหน้าต่างร้าน และรอให้เซิร์ฟเวอร์ตอบการซื้อขายก่อน (ฝากทันทีหลังซื้อ = ไม่เคยเข้าคลังสักชิ้น)
-        if (plan.DepositKeptGear) { await CloseWindows(ct); await Wait(1500, ct); }
+        if (plan.DepositKeptGear || plan.DepositCards) { await CloseWindows(ct); await Wait(1500, ct); }
         var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
-        var (matsDeposited, matsNote) = plan.DepositKeptGear ? await DepositMaterials(ct) : (0, null);
+        var (matsDeposited, matsNote) = plan.DepositKeptGear || plan.DepositCards ? await DepositMaterials(ct, plan.DepositKeptGear, plan.DepositCards) : (0, null);
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
         // ไม่ได้ตั้งให้ซื้อยาฟ้า (ใช้ HP แทน SP) = ยาฟ้าในตัวฝากคลังให้หมด ไม่ให้เกมหยิบกิน/ถ่วงกระเป๋า
         var blues = !PotionJobs(plan).Any(j => j.id.StartsWith("blue")) ? await StoreAllPotions("blue", "ยาฟ้า", ct) : null;
@@ -790,14 +790,17 @@ public sealed partial class CdpGame
     /// 1) ปุ่ม "ฝากวัสดุทั้งหมด" ของเกม: เซิร์ฟเวอร์ย้ายเฉพาะ mat_/lf_/fs_/lc_ ที่ไม่ใช่ของ "เก็บไว้" (keep: ชิ้นส่วนบอส เกล็ดมังกร
     ///    หินขัดเงา · ในกระเป๋ามีรูปกุญแจ) กับเมล็ดที่ไม่ได้ล็อก (mat_store.go putAllMats)
     /// 2) ที่ปุ่มนั้นไม่ย้าย ฝากทีละชนิดด้วยคำสั่งเดียวกับลากของเข้าคลัง: ของ keep/ของบอส การ์ดวิชา (bl_) แก่นปรับของ (fl_)
-    ///    ไม่ฝาก: ยา ยาบัฟ (bp_) อาหาร ไอเทมร้านเพชร (gx_ เช่นใบคูณ) ใบชุบ (ให้มีในตัวตามที่ตั้ง)</summary>
-    async Task<(int n, string? note)> DepositMaterials(CancellationToken ct)
+    ///    ไม่ฝาก: ยา ยาบัฟ (bp_) อาหาร ไอเทมร้านเพชร (gx_ เช่นใบคูณ) ใบชุบ (ให้มีในตัวตามที่ตั้ง)
+    /// mats = ฝากวัสดุ (ข้อ 1 และของอื่นในข้อ 2) · cards = ฝากการ์ด (bl_card_) · ปุ่มของเกมไม่ย้ายการ์ด จึงแยกกันได้</summary>
+    async Task<(int n, string? note)> DepositMaterials(CancellationToken ct, bool mats = true, bool cards = true)
     {
         const string Kinds = "(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && p.mats ? Object.keys(p.mats).filter(k => p.mats[k] > 0).length : -1; })()";
         const string Can = "!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game))";
-        const string Left = """
+        string Left = $$"""
             (() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, M = NC.MATERIALS || {}; if (!p || !p.mats) return '';
-              return Object.keys(p.mats).filter(id => p.mats[id] > 0 && /^(mat_|lf_|fs_|lc_|bl_|fl_)/.test(id) && !(M[id] || {}).food)
+              const mats = {{(mats ? "true" : "false")}}, cards = {{(cards ? "true" : "false")}};
+              return Object.keys(p.mats).filter(id => p.mats[id] > 0 && !(M[id] || {}).food
+                  && (/^bl_card_/.test(id) ? cards : mats && /^(mat_|lf_|fs_|lc_|bl_|fl_)/.test(id)))
                 .map(id => id + '|' + p.mats[id] + '|' + String((M[id] || {}).name || id).replace(/[|,]/g, ' ')).join(','); })()
             """;
         async Task<int> Settle(int from)
@@ -810,7 +813,7 @@ public sealed partial class CdpGame
         }
         int before = (int)(await EvalAsync<double?>(Kinds, ct) ?? -1);
         if (before <= 0 || !await EvalAsync<bool>(Can, ct)) return (0, null);
-        int after = await EvalAsync<bool>("!!NC.MatStore.send('putall')", ct) ? await Settle(before) : before;
+        int after = mats && await EvalAsync<bool>("!!NC.MatStore.send('putall')", ct) ? await Settle(before) : before;
         var left = (await EvalAsync<string>(Left, ct) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(x => x.Split('|')).Where(a => a.Length == 3 && int.TryParse(a[1], out var c) && c > 0).ToList();
         if (left.Count == 0) return (Math.Max(0, before - after), null);

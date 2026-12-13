@@ -1266,6 +1266,7 @@ public sealed partial class Engine
             KeepLuckTop = _s.KeepLuckTop,
             KeepGearKinds = _s.GearKeepKinds(),
             DepositKeptGear = _s.DepositKeptGear,
+            DepositCards = _s.DepositCards ?? _s.DepositKeptGear,
             RepairBelowPercent = _s.RepairBelowPercent,
             RepairEveryTrip = _s.RepairEveryTrip,
             KeepReviveLeaves = _s.KeepReviveLeaves,

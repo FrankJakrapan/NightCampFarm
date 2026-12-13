@@ -1275,8 +1275,14 @@
                                                                         <TextBlock Text="ให้กระเป๋าเบา · ตอนจะใช้ เบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อเพิ่ม" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <CheckBox x:Name="CbDepositCards" Style="{StaticResource Switch}" AutomationProperties.Name="ฝากการ์ดเข้าคลัง" Margin="0,0,0,6">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ฝากการ์ดเข้าคลัง" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ตั้งแยกจากของอื่นได้ · ปิด = เก็บการ์ดไว้ในตัว" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                                 <Expander Style="{StaticResource Details}" Header="อะไรฝาก อะไรไม่ฝาก">
-                                                                    <TextBlock Style="{StaticResource Label}" Text="ฝาก: อุปกรณ์ที่ไม่ได้ใส่ · วัสดุ/ของดรอป รวมของบอสและของที่เกมล็อกไว้ · การ์ดวิชา · ของอาชีพเสริม · เมล็ด · ยาฟ้า (ถ้าไม่ได้ตั้งให้ซื้อ)&#10;ไม่ฝาก: ยาแดง ยาบัฟ อาหาร ไอเทมร้านเพชร (ใบคูณ) ใบชุบตามจำนวนที่ให้มีในตัว"/>
+                                                                    <TextBlock Style="{StaticResource Label}" Text="ฝาก: อุปกรณ์ที่ไม่ได้ใส่ · วัสดุ/ของดรอป รวมของบอสและของที่เกมล็อกไว้ · การ์ด (ตามสวิตช์ ฝากการ์ดเข้าคลัง) · ของอาชีพเสริม · เมล็ด · ยาฟ้า (ถ้าไม่ได้ตั้งให้ซื้อ)&#10;ไม่ฝาก: ยาแดง ยาบัฟ อาหาร ไอเทมร้านเพชร (ใบคูณ) ใบชุบตามจำนวนที่ให้มีในตัว"/>
                                                                 </Expander>
                                                             </StackPanel>
                                                         </Border>
