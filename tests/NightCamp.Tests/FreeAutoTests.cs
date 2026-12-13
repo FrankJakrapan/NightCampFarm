@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using NightCamp.Core;
 
 namespace NightCamp.Tests;
@@ -648,6 +648,78 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.Null(e.CurrentBoss);
         Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "end");
+    }
+
+    [Fact]
+    public async Task BossFighting_HigherPickSpawns_FinishesThisOneFirst()
+    {
+        AddBoss(TimeSpan.FromMinutes(30));
+        // ตัวที่ลำดับมาก่อน เกิดทีหลังระหว่างกำลังตีตัวแรก
+        _s.BossPicks.Insert(0, new BossPick { Key = "bigmap:emperor", Name = "จักรพรรดิทดสอบ", Lv = 85, MapName = "ลานบอสใหญ่" });
+        _w.MapLevels["ลานบอสใหญ่"] = (75, 85);
+        var start = _clock.UtcNow + TimeSpan.FromMinutes(4);
+        _w.Bosses.Add(new BossInfo("bigmap:emperor", "emperor", "จักรพรรดิทดสอบ", 85, "ลานบอสใหญ่", "ลานบอสใหญ่", false,
+            start, start + TimeSpan.FromMinutes(30), start + TimeSpan.FromHours(2)));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "seen");
+        // ตัวที่มาก่อนเกิดแล้ว แต่ยังตีตัวนี้อยู่ ห้ามทิ้งไป
+        await Run(e, TimeSpan.FromMinutes(4));
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.Equal("bossmap:king", e.CurrentBoss?.Key);
+        Assert.DoesNotContain(Events("boss_hunt"), ev => ev["action"]?.ToString() == "start" && ev["key"]?.ToString() == "bigmap:emperor");
+        // ตัวนี้ล้มแล้ว: ค่อยไปตัวที่มาก่อน
+        _w.BossKilled = true;
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "end" && ev["key"]?.ToString() == "bossmap:king" && ev["reason"]?.ToString() == "ข้ามแล้ว");
+        Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "start" && ev["key"]?.ToString() == "bigmap:emperor");
+    }
+
+    [Fact]
+    public async Task BossOnTheWay_UserReordersPicks_KeepsGoingToTheSameOne()
+    {
+        AddBoss(TimeSpan.FromMinutes(30));
+        _w.BossOnMap = "แมปอื่น"; // ไปถึงแล้วยังไม่เห็นตัว
+        var start = _clock.UtcNow - TimeSpan.FromSeconds(1);
+        _w.MapLevels["ลานบอสใหญ่"] = (75, 85);
+        _w.Bosses.Add(new BossInfo("bigmap:emperor", "emperor", "จักรพรรดิทดสอบ", 85, "ลานบอสใหญ่", "ลานบอสใหญ่", false,
+            start, start + TimeSpan.FromMinutes(30), start + TimeSpan.FromHours(2)));
+        _s.BossPicks.Add(new BossPick { Key = "bigmap:emperor", Name = "จักรพรรดิทดสอบ", Lv = 85, MapName = "ลานบอสใหญ่" });
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromSeconds(8));
+        Assert.Equal("bossmap:king", e.CurrentBoss?.Key);
+        // ผู้ใช้สลับลำดับกลางทาง: ไปตัวเดิมต่อ ไม่สลับไปมา
+        for (int i = 0; i < 3; i++)
+        {
+            _s.BossPicks.Reverse();
+            await Run(e, TimeSpan.FromSeconds(3));
+        }
+        log.Dispose();
+        Assert.Equal("bossmap:king", e.CurrentBoss?.Key);
+        Assert.DoesNotContain(Events("boss_hunt"), ev => ev["action"]?.ToString() == "start" && ev["key"]?.ToString() == "bigmap:emperor");
+    }
+
+    [Fact]
+    public async Task FightingABossOnTheMap_PickSpawns_FinishesTheFightFirst()
+    {
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        // AUTO กำลังตีบอสของแมป (ไม่อยู่ในลิสต์) แล้วบอสในลิสต์เกิด
+        _w.FightingBoss = ("dragon_mom", "แม่มังกรทดสอบ");
+        AddBoss(TimeSpan.FromMinutes(30));
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        // ตีจบแล้ว: ค่อยไปล่าบอสในลิสต์
+        _w.FightingBoss = null;
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Equal(BossMapName, _w.Map);
     }
 
     [Fact]

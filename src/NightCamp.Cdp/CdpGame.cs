@@ -99,6 +99,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (ids && g) o.bossNear = [...new Set((g.enemies || []).filter(e => e && !e.dead && !(e.hp <= 0)).map(e => ids.includes(e.type) ? e.type : ids.includes(e.stype) ? e.stype : null).filter(Boolean))];
         o.bossNews = Object.entries(window.__ncRootBoss || {}).filter(([, n]) => n && n.out && n.map && Date.now() - n.t < 30 * 60000 && String(n.ch) === String(ch))
           .map(([id, n]) => [id, String(n.map), (NC.MAPS && NC.MAPS[n.map] && NC.MAPS[n.map].name) || String(n.map)]); } catch (e) {}
+      // บอสที่กำลังตีอยู่: เป้าที่ล็อกไว้ (ล็อกภายใน 8 วิล่าสุด) ยังไม่ตาย และเป็นบอส (บอสของแมป/บอสโลก ไม่ใช่แค่มอนตัวใหญ่)
+      try { const g = window.__nc?.game, t = g && g.target;
+        if (t && (g.enemies || []).includes(t) && !t.dead && t.hp > 0 && (t.boss || t.s2Kind === 'boss') && g.time - (g.targetT || 0) < 8)
+          { o.fightBoss = String(t.stype || t.type || 'boss'); o.fightBossName = String(t.name || o.fightBoss); } } catch (e) {}
       // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
       try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
         if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
@@ -217,6 +221,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             OthersOnMap = Int(Str("others")),
             PageUpSeconds = o.TryGetProperty("up", out var upv) && upv.ValueKind == JsonValueKind.Number ? upv.GetInt64() : null,
             BossesNear = o.TryGetProperty("bossNear", out var bn) && bn.ValueKind == JsonValueKind.Array ? [.. bn.EnumerateArray().Select(x => x.GetString() ?? "")] : null,
+            FightingBoss = Str("fightBoss"),
+            FightingBossName = Str("fightBossName"),
             BossNews = o.TryGetProperty("bossNews", out var bw) && bw.ValueKind == JsonValueKind.Array
                 ? [.. bw.EnumerateArray().Select(x => new BossSpotNews(x[0].GetString() ?? "", x[1].GetString() ?? "", x[2].GetString() ?? ""))] : null,
             InParty = B("inParty"),
