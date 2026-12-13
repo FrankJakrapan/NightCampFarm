@@ -1,4 +1,4 @@
-namespace NightCamp.Core;
+﻿namespace NightCamp.Core;
 
 /// <summary>What the monitor believes is on the game screen.</summary>
 public enum GameScreen
@@ -61,6 +61,9 @@ public sealed record Observation
     /// <summary>บอสที่ยังไม่ตายซึ่งเห็นอยู่ใกล้ตัว (BossId) · ประกาศตำแหน่งบอสย่านในแชนแนลนี้</summary>
     public IReadOnlyList<string>? BossesNear { get; init; }
     public IReadOnlyList<BossSpotNews>? BossNews { get; init; }
+    /// <summary>บอสที่ตัวละครกำลังตีอยู่ตอนนี้ (เป้าที่ล็อกไว้ ยังไม่ตาย) รหัส/ชื่อ · null = ไม่ได้ตีบอส</summary>
+    public string? FightingBoss { get; init; }
+    public string? FightingBossName { get; init; }
     public bool InParty { get; init; }
     /// <summary>แชนแนลที่อยู่ (CH)</summary>
     public string? Channel { get; init; }

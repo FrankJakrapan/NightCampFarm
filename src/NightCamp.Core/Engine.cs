@@ -19,6 +19,8 @@ public sealed partial class Engine
     bool? _lastAuto;
     /// <summary>บอสที่กำลังล่า (null = ฟาร์มแมปหลัก/สำรองตามปกติ) · รหัสแมปที่เห็นรอบนี้</summary>
     BossInfo? _boss;
+    /// <summary>บอสที่ตัวละครกำลังตีอยู่ (จากรอบตรวจล่าสุด) รหัส/ชื่อ</summary>
+    (string Id, string Name)? _fightBoss;
     string? _obsMapId;
     int? _obsLevel;
     /// <summary>แมปสำรองใช้ไม่ได้ทั้งหมดตอนแมปหลักเลเวลเกินช่วง: อยู่แมปหลักไปก่อนถึงเวลานี้ (กันวนสลับไปมา)</summary>
@@ -240,6 +242,7 @@ public sealed partial class Engine
 
         // ตารางบอส (อ่านอย่างเดียว) แล้วเลือกบอสที่จะล่าตอนนี้
         if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadMonBookAsync(now, ct); }
+        _fightBoss = obs.Screen == GameScreen.InGame && !obs.IsDead && obs.FightingBoss is { Length: > 0 } fid ? (fid, obs.FightingBossName ?? fid) : null;
         UpdateBoss(now);
         UpdateAvoid(obs, now);
 
@@ -800,6 +803,10 @@ public sealed partial class Engine
         State.BossLookSinceUtc = null;
         if (State.FarmingMap != null) EndFarm($"ออกจาก {State.FarmingMap}");
         State.Baseline = null;
+
+        // AUTO กำลังตีบอสอยู่ (บอสของแมปที่ไม่อยู่ในลิสต์ หรือคนละตัวกับที่จะไป): ตีให้จบก่อน ไม่วาร์ป/เดินออกกลางคัน
+        if (_fightBoss is { } fb && o.AutoOn && !fleeing && !AvoidOn && !IsCamp(o.MapName))
+            return ($"{goalText} · กำลังตีบอส {fb.Name} อยู่ ตีให้จบก่อนค่อยไป {target.Name}", null, null);
 
         if (IsCamp(o.MapName))
         {
@@ -1973,6 +1980,14 @@ public sealed partial class Engine
         // Auto Season ข้อล้มบอส: ไม่มีบอสที่ผู้ใช้เลือกเกิดอยู่ = บอสเลเวลต่ำสุดที่เกิดอยู่
         bool fromSeason = false;
         if (want == null && SeasonBossNow(now) is { } sb) { want = sb; fromSeason = true; }
+        // ไปล่า/กำลังตีตัวนี้อยู่ แล้วตัวที่ลำดับมาก่อนเกิด (หรือผู้ใช้สลับลำดับ): ทำตัวนี้ให้จบก่อน (ล้ม/หาย/ข้าม/หมดรอบเกิด) ค่อยไปตัวนั้น
+        if (want != null && State.BossKey is { } cur && want.Key != cur && !State.BossSkip.ContainsKey(cur)
+            && State.BossList?.FirstOrDefault(x => x.Key == cur) is { } cb && cb.LiveAt(now) && cb.Start == State.BossRound)
+        {
+            if (cur == State.SeasonBossKey ? SeasonWantsBoss && SeasonBossCandidates().Any(x => x.Key == cur)
+                : _s.BossHuntOn && inHours && State.TestQueue == null && _s.BossPicks.Any(p => p.Key == cur))
+            { want = cb; fromSeason = cur == State.SeasonBossKey; }
+        }
         if (want?.Key != State.BossKey || want != null && want.Start != State.BossRound)
         {
             if (State.BossKey is { } old && want?.Key != old)

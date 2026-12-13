@@ -1,4 +1,4 @@
-using NightCamp.Core;
+﻿using NightCamp.Core;
 
 namespace NightCamp.Tests;
 
@@ -164,6 +164,8 @@ public sealed class FakeWorld : IGame
     /// <summary>เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว (event bossRace "down")</summary>
     public bool BossDownHere { get; set; }
     public string? BossOnMap { get; set; }
+    /// <summary>AUTO กำลังตีบอสตัวนี้อยู่ (รหัส, ชื่อ)</summary>
+    public (string Id, string Name)? FightingBoss { get; set; }
     /// <summary>หนีบอส: บอสที่เห็นใกล้ตัว · ประกาศว่าบอสย่านอยู่แมปไหน</summary>
     public List<string> BossesNear { get; set; } = [];
     public List<BossSpotNews> BossNews { get; set; } = [];
@@ -248,6 +250,8 @@ public sealed class FakeWorld : IGame
                 PageUpSeconds = PageLoadedAt is { } pl ? (long)(_clock.UtcNow - pl).TotalSeconds : null,
                 InParty = InParty,
                 BossesNear = BossesNear,
+                FightingBoss = FightingBoss?.Id,
+                FightingBossName = FightingBoss?.Name,
                 BossNews = BossNews,
                 Channel = Channel.ToString(),
                 Boosts = BoostHave?.ToDictionary(kv => kv.Key, kv => new BoostInfo(kv.Value,
