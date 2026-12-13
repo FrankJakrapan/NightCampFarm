@@ -36,6 +36,24 @@ public sealed class StopCancelsPendingClickTests
                 : """{"result":{"type":"string","value":"{\"x\":100,\"y\":100}"}}""";
     }
 
+    [Theory]
+    [InlineData("08:00", "00:00", "07:59", false)]
+    [InlineData("08:00", "00:00", "08:00", true)]
+    [InlineData("08:00", "00:00", "23:59", true)]
+    [InlineData("08:00", "00:00", "00:00", false)]
+    [InlineData("22:00", "06:00", "02:30", true)]
+    [InlineData("22:00", "06:00", "12:00", false)]
+    [InlineData("8", "17:30", "17:29", true)]
+    [InlineData("10:00", "10:00", "03:00", true)]   // เท่ากัน = ทั้งวัน
+    [InlineData("xx", "00:00", "03:00", true)]      // อ่านไม่ได้ = ไม่จำกัด
+    public void BossHours_WindowWrapsMidnight(string from, string to, string now, bool allow)
+    {
+        var s = new AppSettings { BossHoursOn = true, BossHoursFrom = from, BossHoursTo = to };
+        Assert.Equal(allow, s.BossHoursAllow(TimeSpan.Parse(now)));
+        s.BossHoursOn = false;
+        Assert.True(s.BossHoursAllow(TimeSpan.Parse(now)));
+    }
+
     [Fact]
     public void ClickDelay_IsRandomInsideTheSetRange()
     {

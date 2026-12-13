@@ -470,6 +470,7 @@ public partial class MainWindow : Window
         foreach (var b in s.BackupMaps) LstBackups.Items.Add(new MapItem(Find(b), BackupWarn(Find(b))));
         CbAutoMapLive.IsChecked = s.AutoPickMap;
         LoadExpTestUi();
+        LoadBossSettingsUi();
         CbBoostExp.IsChecked = s.UseExpBoost; CbBoostJob.IsChecked = s.UseJobBoost; CbBoostDrop.IsChecked = s.UseDropBoost;
         TbBoostExpN.Text = s.BoostKeepOf("exp").ToString(); TbBoostJobN.Text = s.BoostKeepOf("job").ToString(); TbBoostDropN.Text = s.BoostKeepOf("drop").ToString();
         CbAutoLogin.IsChecked = s.AutoLogin;
@@ -555,6 +556,7 @@ public partial class MainWindow : Window
         TbGoldReserve.Text = s.GoldReserve.ToString();
         CbDeposit.IsChecked = s.DepositKeptGear;
         TbRepair.Text = s.RepairBelowPercent.ToString();
+        CbRepairEvery.IsChecked = s.RepairEveryTrip;
         TbKeepLeaves.Text = s.KeepReviveLeaves.ToString();
         TbKeepFeathers.Text = s.KeepFeathers.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
@@ -857,6 +859,7 @@ public partial class MainWindow : Window
                 throw new FormatException("ยาแดงให้ครบ ต้องมากกว่าจำนวน \"กลับไปซื้อเมื่อยาแดงเหลือไม่ถึง\" (ยา › ซื้อและต้มยา)");
             s.DepositKeptGear = CbDeposit.IsChecked == true;
             s.RepairBelowPercent = I(TbRepair.Text, 0, 99);
+            s.RepairEveryTrip = CbRepairEvery.IsChecked == true;
             s.KeepReviveLeaves = I(TbKeepLeaves.Text, 0, 9999);
             s.KeepFeathers = I(TbKeepFeathers.Text, 0, 999);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
@@ -880,6 +883,8 @@ public partial class MainWindow : Window
             s.EasierMapMaxLevelBelow = I(TbLvBelowChar.Text, 1, 50);
             s.MapTrialMinutes = I(TbTrialMin.Text, 10, 180);
             s.MapRestMinutes = I(TbRestMin.Text, 5, 1440);
+            ApplyBossSettingsFromUi();
+            ApplyExpSettingsFromUi();
             s.Save(SettingsPath);
             SetDirty(false);
             SetSaved("  ✔ บันทึกแล้ว" + (_runner?.Running == true ? " (มีผลรอบถัดไปที่กดเริ่ม)" : ""), "GoodText");
@@ -1466,7 +1471,7 @@ public partial class MainWindow : Window
     void ShowSaveBar()
     {
         if (SaveBar != null && TabSeason != null)
-            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabBoss.IsSelected || TabExp.IsSelected ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void SaveShortcut(object sender, System.Windows.Input.KeyEventArgs e)
@@ -1494,7 +1499,7 @@ public partial class MainWindow : Window
         CbLvRange.Click += (_, _) => RefreshBackupWarns();
         TextChangedEventHandler typed = (_, e) =>
         {
-            if (e.OriginalSource is TextBox tb && tb != TbMapSearch)
+            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind)
             {
                 Validate(tb); if (tb == TbMinRed) Validate(TbBuyRed); MarkDirty();
                 if (tb == TbLvBelow || tb == TbLvAbove) RefreshBackupWarns();
@@ -1510,12 +1515,13 @@ public partial class MainWindow : Window
         };
         RoutedEventHandler toggled = (_, e) =>
         {
-            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts) MarkDirty();
+            // ติ๊กแมปในรายการทดสอบ EXP มีผลทันที (เข้าคิวรอบที่กำลังทดสอบได้เลย) ไม่ต้องบันทึก
+            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts && c.Parent != ExpMapList) MarkDirty();
             if (e.OriginalSource is RadioButton { GroupName: var g } && g.StartsWith("Chip")) { MarkDirty(); UpdateNavSummaries(); }
             UpdateAutoEnabled();
         };
         SlRadius.ValueChanged += (_, _) => { RunRadius.Text = ((int)SlRadius.Value).ToString(); MarkDirty(); };
-        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, LogContent })
+        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, LogContent, BossContent, ExpContent })
         {
             page.AddHandler(TextBoxBase.TextChangedEvent, typed);
             page.AddHandler(Selector.SelectionChangedEvent, picked);
@@ -1593,6 +1599,16 @@ public partial class MainWindow : Window
                     ? "ช้าสุดต้องไม่น้อยกว่าเร็วสุด" : null);
         }
         Range(TbClickMin, TbClickMax, 0.2, 10); Range(TbWarpDelayMin, TbWarpDelayMax, 0.8, 10);
+        // แท็บล่าบอส / ทดสอบแมป EXP (ใช้แถบบันทึกเดียวกัน)
+        R(TbBossWarpGap, 0, 300);
+        static string? Clock(string t) => AppSettings.ParseClock(t) == null ? "ใส่เวลาแบบ 08:00 (00:00–23:59)" : null;
+        _rules[TbBossFrom] = () => Clock(TbBossFrom.Text);
+        _rules[TbBossTo] = () => Clock(TbBossTo.Text);
+        R(TbExpMaps, 1, 30); R(TbExpBackups, 0, 10); R(TbExpLvMin, 1, 999);
+        _rules[TbExpLvMax] = () => Int(TbExpLvMax.Text, 1, 999) ??
+            (int.TryParse(TbExpLvMin.Text.Trim(), out var elo) && int.TryParse(TbExpLvMax.Text.Trim(), out var ehi) && ehi < elo ? "ต้องไม่น้อยกว่าเลเวลเริ่ม" : null);
+        _rules[TbExpMin] = () => !double.TryParse(TbExpMin.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var em) ? "ใส่เป็นตัวเลข"
+            : em < AppSettings.MinExpTestMinutes || em > 30 ? $"ต้องอยู่ระหว่าง {AppSettings.MinExpTestMinutes:0.#}–30 นาที" : null;
 
         // ช่องที่มีปุ่ม −/+ และหน่วยอยู่ข้าง ๆ: ข้อความผิดอยู่ใต้ทั้งแถว
         foreach (var tb in _rules.Keys) _errors[tb] = AddErrorLine(tb.Parent is StackPanel { Orientation: Orientation.Horizontal } row ? row : tb);
@@ -1847,36 +1863,38 @@ public partial class MainWindow : Window
         }
         catch (Exception) { _bosses = []; }
         ShowAvoidBoss();
+        bool was = _loadingUi;
+        _loadingUi = true;
+        try { LoadBossSettingsUi(); }
+        finally { _loadingUi = was; }
+        RenderBosses();
+    }
+
+    void LoadBossSettingsUi()
+    {
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
+        CbBossHours.IsChecked = _settings.BossHoursOn;
+        TbBossFrom.Text = _settings.BossHoursFrom;
+        TbBossTo.Text = _settings.BossHoursTo;
+    }
+
+    /// <summary>กดบันทึก: ค่าในแท็บล่าบอสเก็บลงตั้งค่า (ช่องผ่านการตรวจค่าแล้ว) · มีผลทันที ระหว่างฟาร์มก็ได้</summary>
+    void ApplyBossSettingsFromUi()
+    {
+        var s = _settings;
+        string Clock(TextBox tb) => AppSettings.ParseClock(tb.Text) is { } t ? t.ToString(@"hh\:mm") : throw new FormatException("เวลาล่าบอสใส่แบบ 08:00");
+        bool hunt = CbBossHunt.IsChecked == true, hoursOn = CbBossHours.IsChecked == true;
+        int gap = int.Parse(TbBossWarpGap.Text.Trim());
+        string from = Clock(TbBossFrom), to = Clock(TbBossTo);
+        bool changed = hunt != s.BossHuntOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
+        s.BossHuntOn = hunt; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
+        TbBossFrom.Text = from; TbBossTo.Text = to;
+        if (!changed) return;
+        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_hours = hoursOn ? $"{from}-{to}" : "off" });
+        // เปิดล่า/เข้าช่วงเวลาล่า: อ่านตารางบอสใหม่เลย ไม่รอรอบ 10 นาทีของตอนไม่ได้ล่า
+        if (hunt) _engine?.RequestBossRefresh();
         RenderBosses();
-    }
-
-    void BossHunt_Click(object sender, RoutedEventArgs e)
-    {
-        // มีผลทันที ระหว่างฟาร์มก็ได้
-        _settings.BossHuntOn = CbBossHunt.IsChecked == true;
-        _settings.Save(SettingsPath);
-        _log?.Write("setting", new { boss_hunt = _settings.BossHuntOn, picks = _settings.BossPicks.Count });
-        if (_settings.BossHuntOn) _engine?.RequestBossRefresh();
-        RenderBosses();
-    }
-
-    void BossWarpGap_Changed(object sender, RoutedEventArgs e)
-    {
-        // มีผลทันที ระหว่างฟาร์มก็ได้
-        if (!int.TryParse(TbBossWarpGap.Text.Trim(), out var v)) { TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString(); return; }
-        v = Math.Clamp(v, 0, 300);
-        TbBossWarpGap.Text = v.ToString();
-        if (v == _settings.BossWarpGapSeconds) return;
-        _settings.BossWarpGapSeconds = v;
-        _settings.Save(SettingsPath);
-        _log?.Write("setting", new { boss_warp_gap = v });
-    }
-
-    void BossWarpGap_Key(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == System.Windows.Input.Key.Enter) BossWarpGap_Changed(sender, e);
     }
 
     void BossRefresh_Click(object sender, RoutedEventArgs e)
@@ -2181,6 +2199,7 @@ public partial class MainWindow : Window
         TxtBossNow.Text = (_engine?.CurrentBoss is { } cb ? $"กำลังล่า {cb.Name} ที่ {_engine.CurrentTarget.Name}" + (cb.Area is { Count: > 0 } ca ? $" (ไล่ดูแมป {Math.Min(_engine.State.BossAreaIndex + 1, ca.Count)}/{ca.Count} ในย่าน{cb.MapName})" : "") + (cb.End is { } ce ? $" · หมดรอบ {Hm(ce)}" : "")
             : !_settings.BossHuntOn ? "ปิดอยู่ · เปิดแล้วแอปจะไปตีบอสที่เลือกตอนเกิด แล้วกลับมาฟาร์มแมปหลักเอง"
             : picks.Count == 0 ? "เปิดอยู่ แต่ยังไม่ได้เลือกบอส"
+            : !_settings.BossHoursAllow(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Tz()).TimeOfDay) ? $"เปิดอยู่ · นอกช่วงเวลาล่าบอส ({_settings.BossHoursFrom}–{_settings.BossHoursTo} น.) ฟาร์มแมปหลักไปก่อน"
             : "เปิดอยู่ · ตอนนี้ไม่มีบอสที่เลือกเกิดอยู่ ฟาร์มแมปหลักไปก่อน") + table;
     }
 

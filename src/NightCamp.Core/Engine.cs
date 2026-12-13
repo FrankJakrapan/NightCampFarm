@@ -1251,6 +1251,7 @@ public sealed partial class Engine
             KeepGearKinds = _s.GearKeepKinds(),
             DepositKeptGear = _s.DepositKeptGear,
             RepairBelowPercent = _s.RepairBelowPercent,
+            RepairEveryTrip = _s.RepairEveryTrip,
             KeepReviveLeaves = _s.KeepReviveLeaves,
             KeepFeathers = _s.KeepFeathers,
         };
@@ -1276,10 +1277,12 @@ public sealed partial class Engine
     /// <summary>
     /// ค่า AUTO ในเกมที่ต้องการ: ฟาร์มปกติ = ตามหน้า "AUTO ในเกม" · ล่าบอสอยู่ = ตีเฉพาะบอส (มอนปกติไม่ตี แต่ตีสวนตัวที่รุมเรา กันตาย)
     /// จบล่าบอสแล้ว รายการมอนในเกมกลับเป็นแบบเดิมก่อนล่า
+    /// · ทดสอบ EXP = ไม่ไปล่าบอสที่อื่น แต่บอสที่เกิดในแมปที่ทดสอบตีตามปกติ (เหมือนฟาร์มแมปนั้นจริง)
     /// </summary>
     GameAutoConfig GameAutoWanted()
     {
         var c = GameAutoFromSettings();
+        if (State.TestQueue != null && State.BossKey == null) return c with { Boss = true };
         return State.BossKey != null ? c with { BossOnly = true, Boss = true, Retaliate = true } : c;
     }
 
@@ -1560,6 +1563,8 @@ public sealed partial class Engine
         State.TestMeasureSinceUtc = null;
         State.TestArriveUtc = null;
         State.TestLegStartUtc = now;
+        State.TestBankMin = 0; State.TestBankExp = 0; State.TestBankRed = 0; State.TestBankGold = 0;
+        State.TestLastUtc = null;
         if (State.TestQueue is { } q && State.TestIndex < q.Count)
         {
             var m = q[State.TestIndex];
@@ -1631,8 +1636,20 @@ public sealed partial class Engine
 
         if ((State.TestMeasureSinceUtc != null || State.TestArriveUtc != null) && (IsCamp(o.MapName) || State.Pending?.Key is "warp-camp" or "walk-camp" or "travel"))
         {
-            State.TestMeasureSinceUtc = null; // left the map (shop trip...): start the clock again on arrival
+            // ออกจากแมป (กลับไปร้าน ฯลฯ): เก็บช่วงที่จับเวลาไปแล้วไว้ ถึงแมปอีกรอบจับต่อ · เวลาไปให้ถึงเริ่มนับใหม่จากตอนนี้
+            // (เคยเริ่มจับเวลาใหม่ทุกรอบ + นับเวลาไปให้ถึงจากตอนเริ่มแมป: ไปร้าน 2 รอบ = "ไปไม่ถึง" ทั้งที่ฟาร์มอยู่ในแมปแล้ว)
+            if (State.TestMeasureSinceUtc is { } s0 && State.TestLastUtc is { } la && la > s0)
+            {
+                State.TestBankMin += (la - s0).TotalMinutes;
+                State.TestBankExp += (State.TestLastLv - State.TestStartLv) * 100 + State.TestLastExp - State.TestStartExp;
+                if (State.TestStartRed is { } br0 && State.TestLastRed is { } br1) State.TestBankRed += Math.Max(0, br0 - br1);
+                if (State.TestStartGold is { } bg0 && State.TestLastGold is { } bg1) State.TestBankGold += bg1 - bg0;
+                _log.Write("exp_test_pause", new { map = cur.Name, measured_min = Math.Round(State.TestBankMin, 2) });
+            }
+            State.TestMeasureSinceUtc = null;
             State.TestArriveUtc = null;
+            State.TestLastUtc = null;
+            State.TestLegStartUtc = now;
         }
         if (State.TestMeasureSinceUtc is not { } since)
         {
@@ -1648,7 +1665,10 @@ public sealed partial class Engine
                 if (now - arrived < TimeSpan.FromSeconds(20)) return null;
                 State.TestMeasureSinceUtc = now;
                 State.TestStartLv = lv; State.TestStartExp = xp; State.TestStartRed = o.RedPotions; State.TestStartGold = o.Gold;
-                return Report(o, $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว เริ่มจับเวลา {_s.ExpTestMinutes:0.#} นาที", null);
+                State.TestLastUtc = now; State.TestLastLv = lv; State.TestLastExp = xp; State.TestLastRed = o.RedPotions; State.TestLastGold = o.Gold;
+                return Report(o, State.TestBankMin > 0
+                    ? $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: กลับถึง {cur.Name} แล้ว จับเวลาต่อ ({State.TestBankMin:0.0}/{_s.ExpTestMinutes:0.#} นาที)"
+                    : $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว เริ่มจับเวลา {_s.ExpTestMinutes:0.#} นาที", null);
             }
             if (State.TestLegStartUtc is { } ls && now - ls > TimeSpan.FromMinutes(8))
             {
@@ -1658,7 +1678,12 @@ public sealed partial class Engine
             }
             return null;
         }
-        var mins = (now - since).TotalMinutes;
+        if (OnTarget(o.MapName, new MapRef { Name = cur.Name }) && o.Level is { } lvNow && o.ExpPercent is { } xpNow)
+        {
+            State.TestLastUtc = now; State.TestLastLv = lvNow; State.TestLastExp = xpNow; State.TestLastRed = o.RedPotions; State.TestLastGold = o.Gold;
+        }
+        var seg = (now - since).TotalMinutes;
+        var mins = State.TestBankMin + seg;
         if (o.HpPercent is < 40)
         {
             // เลือดตกหนักระหว่างทดสอบ = โหดเกิน: ออกทันที (วาร์ป AUTO ยังเปิด) ไม่ยืนรอตาย
@@ -1668,9 +1693,9 @@ public sealed partial class Engine
             return Report(o, $"ทดสอบ EXP: {cur.Name} โหดเกิน ออกไปแมปถัดไป", null);
         }
         if (mins < _s.ExpTestMinutes || o.Level is not { } lv2 || o.ExpPercent is not { } xp2) return null;
-        double exp = ((lv2 - State.TestStartLv) * 100 + xp2 - State.TestStartExp) / mins;
-        double? red = o.RedPotions is { } r && State.TestStartRed is { } r0 ? Math.Max(0, r0 - r) / mins : null;
-        long? gold = o.Gold is { } g && State.TestStartGold is { } g0 ? (long)((g - g0) / mins) : null;
+        double exp = (State.TestBankExp + (lv2 - State.TestStartLv) * 100 + xp2 - State.TestStartExp) / mins;
+        double? red = o.RedPotions is { } r && State.TestStartRed is { } r0 ? (State.TestBankRed + Math.Max(0, r0 - r)) / mins : null;
+        long? gold = o.Gold is { } g && State.TestStartGold is { } g0 ? (long)((State.TestBankGold + g - g0) / mins) : null;
         AddTestResult(Res(cur, exp, red, gold, null, mins));
         _log.Write("exp_test_map", new { map = cur.Name, exp_per_min = Math.Round(exp, 3), red_per_min = red, gold_per_min = gold });
         NextTestMap(now);
@@ -1880,7 +1905,7 @@ public sealed partial class Engine
     async Task MaybeReadBossesAsync(DateTimeOffset now, CancellationToken ct)
     {
         // ล่าบอสอยู่: อ่านทุกนาที (เท่าที่เกมถามเอง) · ไม่ได้ล่า: ทุก 10 นาที ไว้โชว์ในแอปให้เลือก · อ่านไม่ได้: ลองใหม่ทุกนาที
-        var every = _s.BossHuntOn && _s.BossPicks.Count > 0 || AvoidOn || SeasonWantsBoss || BossReadError != null ? TimeSpan.FromSeconds(60) : TimeSpan.FromMinutes(10);
+        var every = _s.BossHuntOn && _s.BossPicks.Count > 0 && _s.BossHoursAllow(ToLocal(now).TimeOfDay) || AvoidOn || SeasonWantsBoss || BossReadError != null ? TimeSpan.FromSeconds(60) : TimeSpan.FromMinutes(10);
         var last = _bossTriedAt ?? State.BossListUtc;
         if (!_bossRefresh && last is { } t && now - t < every) return;
         _bossRefresh = false;
@@ -1915,7 +1940,8 @@ public sealed partial class Engine
                 _log.Write("boss_hunt", new { action = "skip", key = d.Key, name = d.Name, reason = "เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว", until });
             }
         BossInfo? want = null;
-        if (_s.BossHuntOn && State.BossList is { } list && State.TestQueue == null)
+        bool inHours = _s.BossHoursAllow(ToLocal(now).TimeOfDay);
+        if (_s.BossHuntOn && inHours && State.BossList is { } list && State.TestQueue == null)
             foreach (var p in _s.BossPicks.ToArray())
             {
                 var b = list.FirstOrDefault(x => x.Key == p.Key);
@@ -1930,7 +1956,7 @@ public sealed partial class Engine
         {
             if (State.BossKey is { } old && want?.Key != old)
             {
-                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
+                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : !inHours && old != State.SeasonBossKey ? "นอกช่วงเวลาล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
                 // หมดรอบเกิดทั้งที่เห็นบอสยังไม่ล้ม (ข้อเดิม ความคืบหน้าเท่าเดิม) = ตีไม่ลง 1 ครั้ง
                 if (old == State.SeasonBossKey && !State.BossSkip.ContainsKey(old) && State.BossEverSeen
                     && State.Season?.Current is { Kind: "boss" } sc && State.SeasonBossHave == new SeasonMark(sc.No, sc.Have)

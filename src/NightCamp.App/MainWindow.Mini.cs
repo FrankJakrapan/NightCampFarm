@@ -125,7 +125,7 @@ public partial class MainWindow
         string head = !running ? _errand != null ? "กำลังทำงานที่สั่ง" : "ไม่ได้ฟาร์มอยู่" : o == null ? TxtRun.Text : DashHeadline.Text;
         string note = problem ?? (selling ? TxtSale.Text : testing ? TxtExpNow.Text : running ? _lastPlanText : _errand != null ? _errandText ?? "" : "เปิดแอปแล้วกดเริ่มฟาร์มเพื่อเริ่ม");
         double? job = selling && _sale is { Started: true } sale ? sale.Percent
-            : testing && _engine!.State.TestMeasureSinceUtc is { } since ? Math.Clamp((DateTimeOffset.UtcNow - since).TotalMinutes / _settings.ExpTestMinutes * 100, 0, 100) : null;
+            : testing && (_engine!.State.TestMeasureSinceUtc != null || _engine.State.TestBankMin > 0) ? Math.Clamp(_engine.State.TestMeasuredMinutes(DateTimeOffset.UtcNow) / _settings.ExpTestMinutes * 100, 0, 100) : null;
         string dot = problem != null || blocked ? "Danger" : !running ? "Neutral" : _runner!.Paused ? "Warn" : "GoodText";
         return new(head, dot, running ? o?.Level : null, o?.ExpPercent, _engine?.Economy.ExpPerHour(TimeSpan.FromHours(1)),
             o?.Hp, o?.HpMax, o?.Gold, o?.RedPotions, o?.BluePotions, note, problem != null, job);

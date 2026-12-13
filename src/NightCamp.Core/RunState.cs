@@ -220,6 +220,18 @@ public sealed class RunState
     public double TestStartExp { get; set; }
     public int? TestStartRed { get; set; }
     public long? TestStartGold { get; set; }
+    /// <summary>ช่วงที่จับเวลาไปแล้วก่อนออกจากแมป (กลับไปร้าน ฯลฯ): ถึงแมปอีกรอบจับเวลาต่อจากนี้ ไม่เริ่มนับใหม่</summary>
+    public double TestBankMin { get; set; }
+    public double TestBankExp { get; set; }
+    public int TestBankRed { get; set; }
+    public long TestBankGold { get; set; }
+    /// <summary>ค่าล่าสุดตอนยังอยู่ในแมปทดสอบ (ตอนรู้ว่าออกจากแมป ค่าในตัวเปลี่ยนไปแล้วจากการขาย/ซื้อยา)</summary>
+    public DateTimeOffset? TestLastUtc { get; set; }
+    public int TestLastLv { get; set; }
+    public double TestLastExp { get; set; }
+    public int? TestLastRed { get; set; }
+    public long? TestLastGold { get; set; }
+    public double TestMeasuredMinutes(DateTimeOffset now) => TestBankMin + (TestMeasureSinceUtc is { } s ? (now - s).TotalMinutes : 0);
     public List<TestResult> TestResults { get; set; } = [];
     /// <summary>กำลังให้บอทล่ามอนพาไปแมปใหม่ (AUTO ไม่ได้สู้ระหว่างทาง: แอปกินยาเอง ห้ามกดสู้กลับขัด)</summary>
     public bool BotTravel { get; set; }

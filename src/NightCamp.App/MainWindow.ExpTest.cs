@@ -9,11 +9,10 @@ namespace NightCamp.App;
 
 /// <summary>
 /// เมนู "ทดสอบแมป EXP": ตั้งค่า (แมปละกี่นาที · ให้แอปเลือกเอง/เลือกจากรายการ · ช่วงเลเวลมอน · เอาผลไปตั้งแมป)
-/// กับแท็บผลลัพธ์ (อันดับแมปจาก EXP ที่ได้จริง) · ตั้งค่าในเมนูนี้มีผลทันที ไม่ต้องกดบันทึก
+/// กับแท็บผลลัพธ์ (อันดับแมปจาก EXP ที่ได้จริง) · ตั้งค่าในเมนูนี้กดบันทึกที่แถบล่าง (Ctrl+S) · ติ๊กแมปในรายการมีผลทันที
 /// </summary>
 public partial class MainWindow
 {
-    bool _expLoading;
     int? _expLv;
     string? _expSig, _expListSig;
     DateTimeOffset? _mapsAppliedSeen;
@@ -37,27 +36,22 @@ public partial class MainWindow
     void LoadExpTestUi()
     {
         var s = _settings;
-        _expLoading = true;
-        try
-        {
-            TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
-            TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
-            CbExpLv.IsChecked = s.ExpTestLvOn;
-            TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
-            TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
-            CbExpApply.IsChecked = s.ExpTestApply;
-            TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
-        }
-        finally { _expLoading = false; }
+        TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
+        TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
+        CbExpLv.IsChecked = s.ExpTestLvOn;
+        TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
+        TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
+        CbExpApply.IsChecked = s.ExpTestApply;
+        TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
         _expListSig = null; _expSig = null;
         RefreshExpTest(null);
     }
 
-    /// <summary>อ่านช่องในเมนูเก็บลงตั้งค่า แล้วบันทึกทันที (ค่าผิดช่วงปรับให้อยู่ในช่วง)</summary>
-    void SaveExpSettings()
+    /// <summary>กดบันทึก: อ่านช่องในเมนูเก็บลงตั้งค่า (ช่องผ่านการตรวจค่าแล้ว · บันทึกไฟล์ทีเดียวพร้อมหน้าอื่น)</summary>
+    void ApplyExpSettingsFromUi()
     {
-        if (_expLoading || !IsLoaded) return;
         var s = _settings;
+        var before = (s.ExpTestMinutes, s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, s.ExpTestApply, s.ExpTestBackups);
         var picks = (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax);
         static int I(string t, int def, int lo, int hi) => int.TryParse(t.Trim(), out var v) ? Math.Clamp(v, lo, hi) : def;
         s.ExpTestMinutes = double.TryParse(TbExpMin.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, AppSettings.MinExpTestMinutes, 30) : s.ExpTestMinutes;
@@ -68,19 +62,14 @@ public partial class MainWindow
         s.ExpTestApply = CbExpApply.IsChecked == true;
         s.ExpTestBackups = I(TbExpBackups.Text, s.ExpTestBackups, 0, 10);
         if (picks != (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax)) ReplanExpTest();
-        s.Save(SettingsPath);
-        _log?.Write("setting", new { exp_test = true, minutes = s.ExpTestMinutes, maps = s.ExpTestMaps, listed = s.ExpTestList.Count, lv_on = s.ExpTestLvOn, lv = $"{s.ExpTestLvMin}-{s.ExpTestLvMax}", apply = s.ExpTestApply, backups = s.ExpTestBackups });
-        _expLoading = true;
-        try
-        {
-            // โชว์ค่าที่ใช้จริง (ปรับเข้าช่วงแล้ว)
-            TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
-            TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
-            TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
-            TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
-            TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
-        }
-        finally { _expLoading = false; }
+        if (before != (s.ExpTestMinutes, s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, s.ExpTestApply, s.ExpTestBackups))
+            _log?.Write("setting", new { exp_test = true, minutes = s.ExpTestMinutes, maps = s.ExpTestMaps, listed = s.ExpTestList.Count, lv_on = s.ExpTestLvOn, lv = $"{s.ExpTestLvMin}-{s.ExpTestLvMax}", apply = s.ExpTestApply, backups = s.ExpTestBackups });
+        // โชว์ค่าที่ใช้จริง (ปรับเข้าช่วงแล้ว)
+        TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
+        TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
+        TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
+        TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
+        TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
         _expListSig = null;
         RefreshExpTest(null);
     }
@@ -95,23 +84,19 @@ public partial class MainWindow
         if (OpenMaps() is { Count: > 0 } cat) en.ReplanExpTest(cat);
     }
 
-    void ExpSetting_Changed(object sender, RoutedEventArgs e) => SaveExpSettings();
-    void ExpSetting_Click(object sender, RoutedEventArgs e) => SaveExpSettings();
-    void ExpSetting_Key(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) SaveExpSettings(); }
-
-    /// <summary>ปุ่ม −/+ ข้างช่องตัวเลข (Tag = ชื่อช่อง|ทีละเท่าไร) · บันทึกทันที แล้วแอปบีบค่าให้อยู่ในช่วงที่ใช้ได้</summary>
+    /// <summary>ปุ่ม −/+ ข้างช่องตัวเลข (Tag = ชื่อช่อง|ทีละเท่าไร) · แก้ค่าในช่อง (กดบันทึกทีหลัง)</summary>
     void ExpStep_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string t } || t.Split('|') is not [var name, var step] || FindName(name) is not TextBox tb) return;
         double.TryParse(tb.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v);
         tb.Text = Math.Max(0, v + double.Parse(step, CultureInfo.InvariantCulture)).ToString("0.#", CultureInfo.InvariantCulture);
-        SaveExpSettings();
     }
     void ExpFind_Changed(object sender, TextChangedEventArgs e) { _expListSig = null; RenderExpMapList(); }
 
     void ExpRun_Click(object sender, RoutedEventArgs e)
     {
-        SaveExpSettings();
+        // มีค่าที่แก้ค้างไว้: บันทึกก่อน ทดสอบด้วยค่าบนจอ (ค่าผิด = ไม่เริ่ม ดูข้อความที่แถบบันทึก)
+        if (_dirty) { SaveSettings_Click(sender, e); if (_dirty) return; }
         const string title = "ทดสอบแมป EXP";
         if (_engine is not { } en || _runner is not { Running: true })
         {
@@ -209,8 +194,9 @@ public partial class MainWindow
         {
             int i = Math.Min(en.State.TestIndex + 1, tq.Count);
             var cur = en.State.TestIndex >= 0 && en.State.TestIndex < tq.Count ? tq[en.State.TestIndex].Name : "-";
-            var clock = en.State.TestMeasureSinceUtc is { } since
-                ? $" · จับเวลาแล้ว {(DateTimeOffset.UtcNow - since).TotalMinutes:0.0}/{_settings.ExpTestMinutes:0.#} นาที"
+            var clock = en.State.TestMeasureSinceUtc != null
+                ? $" · จับเวลาแล้ว {en.State.TestMeasuredMinutes(DateTimeOffset.UtcNow):0.0}/{_settings.ExpTestMinutes:0.#} นาที"
+                : en.State.TestBankMin > 0 ? $" · ออกจากแมปชั่วคราว (จับเวลาไปแล้ว {en.State.TestBankMin:0.0}/{_settings.ExpTestMinutes:0.#} นาที)"
                 : en.State.TestArriveUtc != null ? " · ถึงแล้ว รอ AUTO ตีก่อนเริ่มจับเวลา" : " · กำลังเดินทาง";
             TxtExpNow.Text = $"กำลังทดสอบ {i}/{tq.Count}: {cur}{clock}";
         }

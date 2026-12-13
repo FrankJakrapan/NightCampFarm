@@ -1203,6 +1203,12 @@
                                                                         <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                                     </StackPanel>
                                                                 </StackPanel>
+                                                                <CheckBox x:Name="CbRepairEvery" Style="{StaticResource Switch}" Margin="0,14,0,0" AutomationProperties.Name="ซ่อมทุกครั้งที่กลับไปขายของ">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ซ่อมทุกครั้งที่กลับไปขายของ" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ไม่สน % ด้านบน · ของเต็ม 100% อยู่แล้วไม่ไปหาป๋าหมูหริ่ง · % ด้านบนยังใช้บอกว่าเมื่อไหร่ต้องรีบกลับไปซ่อม" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
@@ -1961,22 +1967,30 @@
             </TabItem>
 
             <!-- ================= BOSS HUNT ================= -->
-            <TabItem Header="ล่าบอส">
-                <DockPanel Margin="4,10,4,4">
+            <TabItem x:Name="TabBoss" Header="ล่าบอส">
+                <DockPanel x:Name="BossContent" Margin="4,10,4,4">
                     <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="boss" Style="{StaticResource HelpBtn}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             <Button DockPanel.Dock="Right" Content="🔃 อ่านตารางบอสจากเกม" Click="BossRefresh_Click" Style="{StaticResource Btn2}" Margin="0" VerticalAlignment="Center"/>
                             <StackPanel>
-                                <CheckBox x:Name="CbBossHunt" Style="{StaticResource Switch}" Click="BossHunt_Click" Margin="0">
+                                <CheckBox x:Name="CbBossHunt" Style="{StaticResource Switch}" Margin="0">
                                     <TextBlock Text="ล่าบอส" Style="{StaticResource H}"/>
                                 </CheckBox>
                                 <TextBlock x:Name="TxtBossNow" Style="{StaticResource Label}" Margin="58,4,12,0"/>
                                 <StackPanel Orientation="Horizontal" Margin="58,6,12,0">
                                     <TextBlock Text="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
-                                    <TextBox x:Name="TbBossWarpGap" Width="60" Margin="8,0,6,0" LostFocus="BossWarpGap_Changed" KeyDown="BossWarpGap_Key"
+                                    <TextBox x:Name="TbBossWarpGap" Width="60" Margin="8,0,6,0"
                                              ToolTip="ถึงแมปแล้วแอปอ่านข้อมูลมอนก่อน ไม่เจอบอสค่อยวาร์ปต่อ · กันวาร์ปรัว ๆ ดูผิดปกติ (0–300 วิ)"/>
                                     <TextBlock Text="วิ" Style="{StaticResource Unit}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="58,8,12,0">
+                                    <CheckBox x:Name="CbBossHours" Content="ล่าเฉพาะช่วงเวลา" VerticalAlignment="Center" Margin="0"
+                                              ToolTip="นอกช่วงนี้ไม่ไปหาบอส ฟาร์มแมปหลักอย่างเดียว (กำลังล่าอยู่ตอนหมดช่วง = กลับไปฟาร์ม) · ใช้เวลาเครื่อง · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน เช่น 08:00 ถึง 00:00"/>
+                                    <TextBox x:Name="TbBossFrom" Width="70" Margin="10,0,6,0" ToolTip="เริ่มล่า (ชั่วโมง:นาที เช่น 08:00)"/>
+                                    <TextBlock Text="ถึง" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0"/>
+                                    <TextBox x:Name="TbBossTo" Width="70" Margin="6,0,6,0" ToolTip="หยุดล่า (ชั่วโมง:นาที เช่น 00:00 = เที่ยงคืน)"/>
+                                    <TextBlock Text="น." Style="{StaticResource Unit}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </StackPanel>
                         </DockPanel>
@@ -2160,8 +2174,8 @@
 
             <!-- ================= EXP MAP TEST ================= -->
             <!-- หน้าตาแบบเดียวกับหน้าตั้งค่า: หัวหน้า · การ์ด 2 คอลัมน์ (แคบ = คอลัมน์เดียว) · ปุ่ม −/+ · สวิตช์พร้อมคำอธิบาย -->
-            <TabItem Header="ทดสอบแมป EXP">
-                <DockPanel Margin="4,10,4,4">
+            <TabItem x:Name="TabExp" Header="ทดสอบแมป EXP">
+                <DockPanel x:Name="ExpContent" Margin="4,10,4,4">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,12,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="exptest" Style="{StaticResource HelpBtn}"/>
@@ -2191,7 +2205,7 @@
                                                     <TextBlock Text="จำนวนแมป" Style="{StaticResource FLabel}"/>
                                                     <StackPanel Orientation="Horizontal">
                                                         <Button Content="−" Tag="TbExpMaps|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด จำนวนแมป"/>
-                                                        <TextBox x:Name="TbExpMaps" Style="{StaticResource StepBox}" LostFocus="ExpSetting_Changed" KeyDown="ExpSetting_Key" ToolTip="1–30 แมป" AutomationProperties.Name="จำนวนแมป"/>
+                                                        <TextBox x:Name="TbExpMaps" Style="{StaticResource StepBox}" ToolTip="1–30 แมป" AutomationProperties.Name="จำนวนแมป"/>
                                                         <Button Content="+" Tag="TbExpMaps|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม จำนวนแมป"/>
                                                         <TextBlock Text="แมป" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                     </StackPanel>
@@ -2200,7 +2214,7 @@
                                                     <TextBlock Text="ทดสอบแมปละ" Style="{StaticResource FLabel}"/>
                                                     <StackPanel Orientation="Horizontal">
                                                         <Button Content="−" Tag="TbExpMin|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ทดสอบแมปละ"/>
-                                                        <TextBox x:Name="TbExpMin" Style="{StaticResource StepBox}" LostFocus="ExpSetting_Changed" KeyDown="ExpSetting_Key" AutomationProperties.Name="ทดสอบแมปละ"
+                                                        <TextBox x:Name="TbExpMin" Style="{StaticResource StepBox}" AutomationProperties.Name="ทดสอบแมปละ"
                                                                  ToolTip="จับเวลาหลังถึงแมปและ AUTO ตีไปแล้ว 20 วิ · นานขึ้น = ผลแม่นขึ้น (5–30 นาที)"/>
                                                         <Button Content="+" Tag="TbExpMin|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ทดสอบแมปละ"/>
                                                         <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
@@ -2214,7 +2228,7 @@
                                     <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                         <StackPanel>
                                             <TextBlock Text="🎚  ช่วงเลเวลมอน" Style="{StaticResource CardTitle}"/>
-                                            <CheckBox x:Name="CbExpLv" Style="{StaticResource Switch}" Click="ExpSetting_Click" Margin="0" AutomationProperties.Name="กำหนดช่วงเลเวลมอนเอง">
+                                            <CheckBox x:Name="CbExpLv" Style="{StaticResource Switch}" Margin="0" AutomationProperties.Name="กำหนดช่วงเลเวลมอนเอง">
                                                 <StackPanel>
                                                     <TextBlock Text="กำหนดช่วงเลเวลมอนเอง" TextWrapping="Wrap"/>
                                                     <TextBlock Text="ใช้กับแมปที่แอปเลือก · ปิด = เลือกตามเลเวลตัวละคร" Style="{StaticResource Label}" FontSize="13"/>
@@ -2225,7 +2239,7 @@
                                                     <TextBlock Text="มอนตัวสูงสุดตั้งแต่ Lv" Style="{StaticResource FLabel}"/>
                                                     <StackPanel Orientation="Horizontal">
                                                         <Button Content="−" Tag="TbExpLvMin|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด มอนตัวสูงสุดตั้งแต่"/>
-                                                        <TextBox x:Name="TbExpLvMin" Style="{StaticResource StepBox}" LostFocus="ExpSetting_Changed" KeyDown="ExpSetting_Key" AutomationProperties.Name="มอนตัวสูงสุดตั้งแต่"/>
+                                                        <TextBox x:Name="TbExpLvMin" Style="{StaticResource StepBox}" AutomationProperties.Name="มอนตัวสูงสุดตั้งแต่"/>
                                                         <Button Content="+" Tag="TbExpLvMin|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม มอนตัวสูงสุดตั้งแต่"/>
                                                     </StackPanel>
                                                 </StackPanel>
@@ -2233,7 +2247,7 @@
                                                     <TextBlock Text="ถึง Lv" Style="{StaticResource FLabel}"/>
                                                     <StackPanel Orientation="Horizontal">
                                                         <Button Content="−" Tag="TbExpLvMax|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ถึงเลเวล"/>
-                                                        <TextBox x:Name="TbExpLvMax" Style="{StaticResource StepBox}" LostFocus="ExpSetting_Changed" KeyDown="ExpSetting_Key" AutomationProperties.Name="ถึงเลเวล"/>
+                                                        <TextBox x:Name="TbExpLvMax" Style="{StaticResource StepBox}" AutomationProperties.Name="ถึงเลเวล"/>
                                                         <Button Content="+" Tag="TbExpLvMax|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ถึงเลเวล"/>
                                                     </StackPanel>
                                                 </StackPanel>
@@ -2244,7 +2258,7 @@
                                     <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                         <StackPanel>
                                             <TextBlock Text="🏁  หลังทดสอบเสร็จ" Style="{StaticResource CardTitle}"/>
-                                            <CheckBox x:Name="CbExpApply" Style="{StaticResource Switch}" Click="ExpSetting_Click" Margin="0" AutomationProperties.Name="เอาผลไปตั้งแมปหลักและแมปสำรองให้เลย">
+                                            <CheckBox x:Name="CbExpApply" Style="{StaticResource Switch}" Margin="0" AutomationProperties.Name="เอาผลไปตั้งแมปหลักและแมปสำรองให้เลย">
                                                 <StackPanel>
                                                     <TextBlock Text="เอาผลไปตั้งแมปหลักและแมปสำรองให้เลย" TextWrapping="Wrap"/>
                                                     <TextBlock Text="ปิด = แค่สรุปผลในแท็บผลลัพธ์ แล้วกลับไปฟาร์มแมปหลักเดิม (กดตั้งตามผลทีหลังได้)" Style="{StaticResource Label}" FontSize="13"/>
@@ -2254,7 +2268,7 @@
                                                 <TextBlock Text="แมปหลัก = อันดับ 1 · แมปสำรองอีก" Style="{StaticResource FLabel}"/>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Button Content="−" Tag="TbExpBackups|-1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด จำนวนแมปสำรอง"/>
-                                                    <TextBox x:Name="TbExpBackups" Style="{StaticResource StepBox}" LostFocus="ExpSetting_Changed" KeyDown="ExpSetting_Key" ToolTip="อันดับถัดไปกี่แมป (0–10)" AutomationProperties.Name="จำนวนแมปสำรอง"/>
+                                                    <TextBox x:Name="TbExpBackups" Style="{StaticResource StepBox}" ToolTip="อันดับถัดไปกี่แมป (0–10)" AutomationProperties.Name="จำนวนแมปสำรอง"/>
                                                     <Button Content="+" Tag="TbExpBackups|1" Click="ExpStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม จำนวนแมปสำรอง"/>
                                                     <TextBlock Text="แมป" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                 </StackPanel>
