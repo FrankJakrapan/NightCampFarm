@@ -196,6 +196,13 @@ public sealed partial class Engine
         _obsMapId = obs.MapId;
         if (obs.Level is { } olv) _obsLevel = olv;
         CancelTestIfAsked(now);
+        // พักแอปหรือย่อหน้าต่างเกมไว้ = แอปกดพาไปแมปทดสอบไม่ได้: เลื่อนเวลาเริ่มออกไป ไม่นับเข้า 8 นาทีของ "ไปไม่ถึง"
+        if (ObserveOnly || obs.Screen == GameScreen.Blocked) _testIdleFrom ??= now;
+        else if (_testIdleFrom is { } idle)
+        {
+            _testIdleFrom = null;
+            if (State.TestLegStartUtc is { } leg) State.TestLegStartUtc = leg + (now - (idle > leg ? idle : leg));
+        }
         if (obs.Screen == GameScreen.InGame && !obs.IsDead) { _lastAlive = obs; _lastAliveAt = now; }
         if (obs.Screen == GameScreen.InGame && IsCamp(obs.MapName)) { _campWarpBlockedUntil = null; _campWarpFails = 0; }
         if (await MaybeRecoverPageAsync(obs, now, ct) is { } rp) return rp;
@@ -1557,6 +1564,27 @@ public sealed partial class Engine
         return msg;
     }
 
+    /// <summary>เพิ่งเปิดแอป/กดเริ่ม: การทดสอบที่ค้างจากรอบก่อนต้องตัดช่วงที่แอปหยุดอยู่ออก</summary>
+    bool _testFresh = true;
+    DateTimeOffset? _testIdleFrom;
+
+    /// <summary>หยุดจับเวลาไว้ก่อน: เก็บช่วงที่วัดไปแล้วถึงครั้งล่าสุดที่เห็นว่าฟาร์มในแมปอยู่ ถึงแมป/กลับมาฟาร์มแล้วจับต่อ · เวลาไปให้ถึงเริ่มนับใหม่จากตอนนี้</summary>
+    void HoldTestClock(string map, string why, DateTimeOffset now)
+    {
+        if (State.TestMeasureSinceUtc is { } s0 && State.TestLastUtc is { } la && la > s0)
+        {
+            State.TestBankMin += (la - s0).TotalMinutes;
+            State.TestBankExp += (State.TestLastLv - State.TestStartLv) * 100 + State.TestLastExp - State.TestStartExp;
+            if (State.TestStartRed is { } br0 && State.TestLastRed is { } br1) State.TestBankRed += Math.Max(0, br0 - br1);
+            if (State.TestStartGold is { } bg0 && State.TestLastGold is { } bg1) State.TestBankGold += bg1 - bg0;
+            _log.Write("exp_test_pause", new { map, why, measured_min = Math.Round(State.TestBankMin, 2) });
+        }
+        State.TestMeasureSinceUtc = null;
+        State.TestArriveUtc = null;
+        State.TestLastUtc = null;
+        State.TestLegStartUtc = now;
+    }
+
     void NextTestMap(DateTimeOffset now)
     {
         State.TestIndex++;
@@ -1638,19 +1666,12 @@ public sealed partial class Engine
         {
             // ออกจากแมป (กลับไปร้าน ฯลฯ): เก็บช่วงที่จับเวลาไปแล้วไว้ ถึงแมปอีกรอบจับต่อ · เวลาไปให้ถึงเริ่มนับใหม่จากตอนนี้
             // (เคยเริ่มจับเวลาใหม่ทุกรอบ + นับเวลาไปให้ถึงจากตอนเริ่มแมป: ไปร้าน 2 รอบ = "ไปไม่ถึง" ทั้งที่ฟาร์มอยู่ในแมปแล้ว)
-            if (State.TestMeasureSinceUtc is { } s0 && State.TestLastUtc is { } la && la > s0)
-            {
-                State.TestBankMin += (la - s0).TotalMinutes;
-                State.TestBankExp += (State.TestLastLv - State.TestStartLv) * 100 + State.TestLastExp - State.TestStartExp;
-                if (State.TestStartRed is { } br0 && State.TestLastRed is { } br1) State.TestBankRed += Math.Max(0, br0 - br1);
-                if (State.TestStartGold is { } bg0 && State.TestLastGold is { } bg1) State.TestBankGold += bg1 - bg0;
-                _log.Write("exp_test_pause", new { map = cur.Name, measured_min = Math.Round(State.TestBankMin, 2) });
-            }
-            State.TestMeasureSinceUtc = null;
-            State.TestArriveUtc = null;
-            State.TestLastUtc = null;
-            State.TestLegStartUtc = now;
+            HoldTestClock(cur.Name, "ออกจากแมป", now);
         }
+        // แอปหยุด/ปิด/พัก หรือเกมถูกย่ออยู่: ไม่รู้ว่าช่วงนั้นได้ตีมอนไหม ไม่นับทั้งเวลาและ EXP (เคยนับเวลาที่ปิดแอปเป็นเวลาวัด EXP/นาทีเลยต่ำเกินจริง)
+        else if (_testFresh) HoldTestClock(cur.Name, "เพิ่งเริ่มแอป", now);
+        else if (State.TestMeasureSinceUtc != null && State.TestLastUtc is { } seen && now - seen > RunState.TestGap(_s.TickSeconds)) HoldTestClock(cur.Name, "ไม่ได้ดูเกมอยู่พักหนึ่ง", now);
+        _testFresh = false;
         if (State.TestMeasureSinceUtc is not { } since)
         {
             if (OnTarget(o.MapName, new MapRef { Name = cur.Name }) && o.AutoOn && !State.NeedAllMonsters && State.Pending == null

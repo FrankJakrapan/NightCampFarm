@@ -377,4 +377,64 @@ public sealed class ExpTestMenuTests : IDisposable
         Assert.True(e.LastExpTest!.Cancelled);
         Assert.Equal(FakeWorld.Main, s.MainMap.Name); // ยกเลิก = ไม่แตะตั้งค่า
     }
+
+    [Theory]
+    [InlineData("closed")]  // กดหยุด/ปิดแอป แล้วเปิดใหม่
+    [InlineData("paused")]  // กดพัก แล้วทำต่อ
+    [InlineData("blocked")] // ย่อหน้าต่างเกมไว้
+    public async Task Engine_GapMidTest_IsNotCountedAsMeasuredTime(string how)
+    {
+        const string Canyon = "ใจกลางหุบผา";
+        var (w, s, log, e, state) = TestRig([Canyon], [Canyon], 1);
+        s.ExpTestMinutes = 5;
+        await Ticks(e, s, 10);
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        var t0 = _clock.UtcNow;
+        while (e.State.TestMeasuredMinutes(_clock.UtcNow) < 2 && _clock.UtcNow - t0 < TimeSpan.FromMinutes(15)) await Ticks(e, s, 1);
+        e = await Gap(how, w, s, log, e, state);
+        Assert.InRange(e.State.TestMeasuredMinutes(_clock.UtcNow), 1.8, 2.2); // หน้าจอไม่โชว์เวลาที่ไม่ได้วัด
+        t0 = _clock.UtcNow;
+        while (e.ExpTestRunning && _clock.UtcNow - t0 < TimeSpan.FromMinutes(20)) await Ticks(e, s, 1);
+        log.Dispose();
+        var r = e.LastExpTest!.Results.Single();
+        Assert.Null(r.Note);
+        Assert.InRange(r.ExpPerMin!.Value, 0.08, 0.12);
+        Assert.True(_clock.UtcNow - t0 > TimeSpan.FromMinutes(2.8)); // วัดต่อจนครบ 5 นาทีจริง
+    }
+
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("paused")]
+    public async Task Engine_GapOnTheWay_IsNotUnreachable(string how)
+    {
+        const string Canyon = "ใจกลางหุบผา";
+        var (w, s, log, e, state) = TestRig([Canyon], [Canyon], 1);
+        await Ticks(e, s, 10);
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        await Ticks(e, s, 2);
+        Assert.NotNull(e.State.TestQueue);
+        Assert.Null(e.State.TestMeasureSinceUtc);
+        e = await Gap(how, w, s, log, e, state);
+        var t0 = _clock.UtcNow;
+        while (e.ExpTestRunning && _clock.UtcNow - t0 < TimeSpan.FromMinutes(20)) await Ticks(e, s, 1);
+        log.Dispose();
+        Assert.Null(e.LastExpTest!.Results.Single().Note); // เคยได้ "ไปไม่ถึง" เพราะนับ 8 นาทีรวมเวลาที่หยุด
+    }
+
+    /// <summary>แอปไม่ได้ฟาร์มอยู่ 30 นาที (ตัวละครยืนเฉย ไม่ได้ EXP) แล้วกลับมาทำต่อ</summary>
+    async Task<Engine> Gap(string how, FakeWorld w, AppSettings s, EventLog log, Engine e, string state)
+    {
+        w.AutoOn = false;
+        if (how == "closed")
+        {
+            e.Shutdown("กดหยุด");
+            _clock.Advance(TimeSpan.FromMinutes(30));
+            return new Engine(w, _clock, s, new StateStore(state), log);
+        }
+        if (how == "paused") e.ObserveOnly = true; else w.Screen = GameScreen.Blocked;
+        await Ticks(e, s, 30 * 60 / s.TickSeconds);
+        e.ObserveOnly = false;
+        w.Screen = GameScreen.InGame;
+        return e;
+    }
 }
