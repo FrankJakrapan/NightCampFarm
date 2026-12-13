@@ -246,6 +246,8 @@ public sealed class AppSettings
     /// <summary>ทดสอบเสร็จ: เอาแมปอันดับ 1 ไปตั้งเป็นแมปหลัก อันดับถัดไปเป็นแมปสำรอง (ExpTestBackups แมป)</summary>
     public bool ExpTestApply { get; set; }
     public int ExpTestBackups { get; set; } = 2;
+    /// <summary>ทดสอบแมป EXP เองทุก ๆ กี่เลเวล (นับจากเลเวลตอนทดสอบครั้งล่าสุด / ตอนเปิดตัวเลือกนี้) · 0 = ปิด</summary>
+    public int ExpTestEveryLv { get; set; }
     public string SpPotionPlan { get; set; } = "smart";
     /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
     public int AutoHpPercent { get; set; } = 70;

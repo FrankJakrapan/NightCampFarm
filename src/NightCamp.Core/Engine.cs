@@ -1619,9 +1619,11 @@ public sealed partial class Engine
     async Task<TickReport?> MaybeRunExpTestAsync(Observation o, DateTimeOffset now)
     {
         await Task.CompletedTask;
+        MaybeAutoExpTest(o);
         if (_testRequest is { } cat && o.Level is { } lv0)
         {
             _testReplan = null;
+            if (_s.ExpTestEveryLv > 0) State.ExpTestAutoBaseLv = lv0; // ทดสอบแล้ว (กดเองหรืออัตโนมัติ): รอบหน้านับจากเลเวลนี้
             var q = ExpTestPlan.Pick(cat, _s, lv0, State.MapStats);
             var (wlo, whi) = ExpTestPlan.LvWindow(_s, lv0);
             if (q.Count == 0)
@@ -1731,6 +1733,26 @@ public sealed partial class Engine
         _log.Write("exp_test_map", new { map = cur.Name, exp_per_min = Math.Round(exp, 3), red_per_min = red, gold_per_min = gold });
         NextTestMap(now);
         return Report(o, $"ทดสอบ EXP: {cur.Name} ได้ {exp:0.00}% ต่อนาที · ยา {red:0.0} ขวด/นาที", null);
+    }
+
+    /// <summary>ทดสอบเองทุก X เลเวล: เลเวลที่จะทดสอบรอบถัดไป · null = ปิด หรือยังไม่รู้เลเวล</summary>
+    public int? ExpTestAutoNextLv => _s.ExpTestEveryLv > 0 && State.ExpTestAutoBaseLv is { } b ? b + _s.ExpTestEveryLv : null;
+
+    /// <summary>
+    /// ทดสอบเองทุก X เลเวล (ตั้งในเมนูทดสอบแมป EXP): เลเวลถึงแล้วเริ่มทดสอบเหมือนกดปุ่มเอง
+    /// เพิ่งเปิดตัวเลือก = เริ่มนับจากเลเวลตอนนี้ · รอข้อมูลแมปของเลเวลใหม่ก่อน (EXP ที่นี่ % เปลี่ยนตามเลเวล) · ไม่แทรกตอนรอผลขั้นอื่นหรือล่าบอสอยู่
+    /// </summary>
+    void MaybeAutoExpTest(Observation o)
+    {
+        if (_s.ExpTestEveryLv <= 0) { State.ExpTestAutoBaseLv = null; return; }
+        if (_testRequest != null || State.TestQueue != null || _testCancel || o.Level is not { } lv) return;
+        if (State.ExpTestAutoBaseLv is not { } b || lv < b) { State.ExpTestAutoBaseLv = lv; return; }
+        if (lv < b + _s.ExpTestEveryLv || State.Pending != null || State.BossKey != null) return;
+        if (State.MapBook is not { Count: > 0 } book || State.MapBookLv != lv) return;
+        var open = book.Where(m => m.Blocked == null).ToList();
+        if (open.Count == 0) return;
+        _log.Write("exp_test_auto", new { lv, from = b, every = _s.ExpTestEveryLv });
+        _testRequest = open;
     }
 
     /// <summary>

@@ -1584,7 +1584,7 @@ public partial class MainWindow : Window
         static string? Clock(string t) => AppSettings.ParseClock(t) == null ? "ใส่เวลาแบบ 08:00 (00:00–23:59)" : null;
         _rules[TbBossFrom] = () => Clock(TbBossFrom.Text);
         _rules[TbBossTo] = () => Clock(TbBossTo.Text);
-        R(TbExpMaps, 1, 30); R(TbExpBackups, 0, 10); R(TbExpLvMin, 1, 999);
+        R(TbExpMaps, 1, 30); R(TbExpBackups, 0, 10); R(TbExpLvMin, 1, 999); R(TbExpEvery, 0, 100);
         _rules[TbExpLvMax] = () => Int(TbExpLvMax.Text, 1, 999) ??
             (int.TryParse(TbExpLvMin.Text.Trim(), out var elo) && int.TryParse(TbExpLvMax.Text.Trim(), out var ehi) && ehi < elo ? "ต้องไม่น้อยกว่าเลเวลเริ่ม" : null);
         _rules[TbExpMin] = () => !double.TryParse(TbExpMin.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var em) ? "ใส่เป็นตัวเลข"

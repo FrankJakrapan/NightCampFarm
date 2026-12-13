@@ -43,6 +43,7 @@ public partial class MainWindow
         TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
         CbExpApply.IsChecked = s.ExpTestApply;
         TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
+        TbExpEvery.Text = s.ExpTestEveryLv.ToString(CultureInfo.InvariantCulture);
         _expListSig = null; _expSig = null;
         RefreshExpTest(null);
     }
@@ -51,7 +52,7 @@ public partial class MainWindow
     void ApplyExpSettingsFromUi()
     {
         var s = _settings;
-        var before = (s.ExpTestMinutes, s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, s.ExpTestApply, s.ExpTestBackups);
+        var before = (s.ExpTestMinutes, s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, s.ExpTestApply, s.ExpTestBackups, s.ExpTestEveryLv);
         var picks = (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax);
         static int I(string t, int def, int lo, int hi) => int.TryParse(t.Trim(), out var v) ? Math.Clamp(v, lo, hi) : def;
         s.ExpTestMinutes = double.TryParse(TbExpMin.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, AppSettings.MinExpTestMinutes, 30) : s.ExpTestMinutes;
@@ -61,15 +62,17 @@ public partial class MainWindow
         s.ExpTestLvMax = I(TbExpLvMax.Text, s.ExpTestLvMax, 1, 999);
         s.ExpTestApply = CbExpApply.IsChecked == true;
         s.ExpTestBackups = I(TbExpBackups.Text, s.ExpTestBackups, 0, 10);
+        s.ExpTestEveryLv = I(TbExpEvery.Text, s.ExpTestEveryLv, 0, 100);
         if (picks != (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax)) ReplanExpTest();
-        if (before != (s.ExpTestMinutes, s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, s.ExpTestApply, s.ExpTestBackups))
-            _log?.Write("setting", new { exp_test = true, minutes = s.ExpTestMinutes, maps = s.ExpTestMaps, listed = s.ExpTestList.Count, lv_on = s.ExpTestLvOn, lv = $"{s.ExpTestLvMin}-{s.ExpTestLvMax}", apply = s.ExpTestApply, backups = s.ExpTestBackups });
+        if (before != (s.ExpTestMinutes, s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, s.ExpTestApply, s.ExpTestBackups, s.ExpTestEveryLv))
+            _log?.Write("setting", new { exp_test = true, minutes = s.ExpTestMinutes, maps = s.ExpTestMaps, listed = s.ExpTestList.Count, lv_on = s.ExpTestLvOn, lv = $"{s.ExpTestLvMin}-{s.ExpTestLvMax}", apply = s.ExpTestApply, backups = s.ExpTestBackups, every_lv = s.ExpTestEveryLv });
         // โชว์ค่าที่ใช้จริง (ปรับเข้าช่วงแล้ว)
         TbExpMin.Text = s.ExpTestMinutes.ToString("0.#", CultureInfo.InvariantCulture);
         TbExpMaps.Text = s.ExpTestMaps.ToString(CultureInfo.InvariantCulture);
         TbExpLvMin.Text = s.ExpTestLvMin.ToString(CultureInfo.InvariantCulture);
         TbExpLvMax.Text = s.ExpTestLvMax.ToString(CultureInfo.InvariantCulture);
         TbExpBackups.Text = s.ExpTestBackups.ToString(CultureInfo.InvariantCulture);
+        TbExpEvery.Text = s.ExpTestEveryLv.ToString(CultureInfo.InvariantCulture);
         _expListSig = null;
         RefreshExpTest(null);
     }
@@ -212,6 +215,14 @@ public partial class MainWindow
                 : $"อัตโนมัติ: เลเวลตัว {clv} → ลองแมปที่มอนตัวสูงสุด Lv {lo}–{hi} (ต่ำกว่าตัวได้ {_settings.EasierMapMaxLevelBelow} · สูงกว่าได้ 4)";
         }
         else TxtExpLvAuto.Text = "อัตโนมัติ: ตามเลเวลตัวละคร (รู้เลเวลหลังแอปเข้าเกม)";
+        int every = _settings.ExpTestEveryLv;
+        TxtExpEvery.Text = every <= 0
+            ? "0 = ปิด · ตั้งเช่น 5 = เลเวลขึ้นครบทุก 5 เลเวล แอปเริ่มทดสอบให้เองด้วยตั้งค่าในหน้านี้ (เหมือนกด ▶ เริ่มทดสอบ)"
+            : (en?.ExpTestAutoNextLv is { } next
+                ? $"ทดสอบรอบถัดไปตอนถึง Lv {next}" + (ExpCharLv is { } nlv ? $" (ตอนนี้ Lv {nlv})" : "")
+                : $"ทดสอบทุก {every} เลเวล · เริ่มนับจากเลเวลตอนแอปเข้าเกม")
+              + " · นับใหม่ทุกครั้งที่ทดสอบ (กดเองก็นับ)"
+              + (_settings.ExpTestApply ? "" : "\nยังไม่ได้เปิด \"เอาผลไปตั้งแมปหลักและแมปสำรองให้เลย\": ทดสอบเสร็จแค่สรุปผล แล้วกลับไปฟาร์มแมปหลักเดิม");
         RenderExpMapList();
         RenderExpResults();
     }

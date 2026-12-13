@@ -239,6 +239,8 @@ public sealed class RunState
     public double TestMeasuredMinutes(DateTimeOffset now) => TestBankMin
         + (TestMeasureSinceUtc is { } s ? ((TestLastUtc is { } la && now - la > TimeSpan.FromSeconds(20) ? la : now) - s).TotalMinutes : 0);
     public List<TestResult> TestResults { get; set; } = [];
+    /// <summary>ทดสอบเองทุก X เลเวล: นับจากเลเวลนี้ (ทดสอบครั้งล่าสุด หรือตอนเปิดตัวเลือก) · null = ยังไม่เริ่มนับ</summary>
+    public int? ExpTestAutoBaseLv { get; set; }
     /// <summary>กำลังให้บอทล่ามอนพาไปแมปใหม่ (AUTO ไม่ได้สู้ระหว่างทาง: แอปกินยาเอง ห้ามกดสู้กลับขัด)</summary>
     public bool BotTravel { get; set; }
     public DateTimeOffset? LastAutoPotionTryUtc { get; set; }
