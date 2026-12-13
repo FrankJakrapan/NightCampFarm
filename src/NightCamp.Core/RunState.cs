@@ -231,7 +231,11 @@ public sealed class RunState
     public double TestLastExp { get; set; }
     public int? TestLastRed { get; set; }
     public long? TestLastGold { get; set; }
-    public double TestMeasuredMinutes(DateTimeOffset now) => TestBankMin + (TestMeasureSinceUtc is { } s ? (now - s).TotalMinutes : 0);
+    /// <summary>ไม่เห็นตัวละครในแมปทดสอบนานกว่านี้ = ช่วงนั้นไม่นับ (ปกติแอปดูเกมทุก TickSeconds)</summary>
+    public static TimeSpan TestGap(int tickSeconds) => TimeSpan.FromSeconds(Math.Max(60, tickSeconds * 3));
+    /// <summary>เวลาที่วัดไปแล้วของแมปนี้ นับถึงครั้งล่าสุดที่เห็นว่าอยู่ในแมป (พัก/ย่อเกมอยู่ เวลาไม่เดิน)</summary>
+    public double TestMeasuredMinutes(DateTimeOffset now) => TestBankMin
+        + (TestMeasureSinceUtc is { } s ? ((TestLastUtc is { } la && now - la > TimeSpan.FromSeconds(20) ? la : now) - s).TotalMinutes : 0);
     public List<TestResult> TestResults { get; set; } = [];
     /// <summary>กำลังให้บอทล่ามอนพาไปแมปใหม่ (AUTO ไม่ได้สู้ระหว่างทาง: แอปกินยาเอง ห้ามกดสู้กลับขัด)</summary>
     public bool BotTravel { get; set; }
