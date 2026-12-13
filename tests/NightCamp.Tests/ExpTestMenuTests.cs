@@ -140,6 +140,73 @@ public sealed class ExpTestMenuTests : IDisposable
     }
 
     [Fact]
+    public async Task Engine_ShopTripsMidTest_ClockContinues_NotMarkedUnreachable()
+    {
+        // แมปดรอปเยอะ กระเป๋าเต็มทุก ~4 นาที (ทดสอบแมปละ 10 นาที): เคยเริ่มจับเวลาใหม่ทุกรอบแล้วโดน "ไปไม่ถึง" ตอนครบ 8 นาที
+        const string Canyon = "ใจกลางหุบผา";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70);
+        w.FarmMaps.Add(Canyon);
+        w.ExpRates[Canyon] = 0.10;
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 1, ExpTestList = [Canyon], ExpTestMinutes = 10,
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(Path.Combine(_dir, "state.json")), log);
+        for (int i = 0; i < 10; i++) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        var t0 = _clock.UtcNow;
+        int full = (int)(w.WeightMax * s.ShopWeightPercent / 100.0);
+        double perTick = (full - w.WeightAfterShop) / 4.0 / 60 * s.TickSeconds; // เต็ม 80% ใน 4 นาทีที่อยู่ในแมป
+        while (e.ExpTestRunning && _clock.UtcNow - t0 < TimeSpan.FromMinutes(40))
+        {
+            if (w.Map == Canyon) w.Weight += (int)Math.Ceiling(perTick);
+            await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds));
+        }
+        log.Dispose();
+        var evs = EventLog.ReadAll(Path.Combine(_dir, "logs"));
+        Assert.False(e.ExpTestRunning);
+        Assert.True(evs.Count(ev => ev["type"]!.ToString() == "shop_trip") >= 2);
+        Assert.Contains(evs, ev => ev["type"]!.ToString() == "exp_test_pause");
+        var r = e.LastExpTest!.Results.Single();
+        Assert.Null(r.Note);
+        Assert.InRange(r.ExpPerMin!.Value, 0.08, 0.12); // นับเฉพาะเวลาในแมป ไม่รวมเวลาไปร้าน
+    }
+
+    [Fact]
+    public async Task Engine_DuringTest_NoBossHunt_ButAutoHitsBossesOnTheTestMap()
+    {
+        const string Canyon = "ใจกลางหุบผา";
+        var w = new FakeWorld(_clock);
+        w.MapLevels[Canyon] = (60, 70);
+        w.FarmMaps.Add(Canyon);
+        w.MapLevels["ลานบอส"] = (70, 80);
+        var b = new BossInfo("ลานบอส:king", "king", "ราชาทดสอบ", 80, "ลานบอส", "ลานบอส", false,
+            _clock.UtcNow - TimeSpan.FromSeconds(1), _clock.UtcNow + TimeSpan.FromHours(1), _clock.UtcNow + TimeSpan.FromHours(3));
+        w.Bosses.Add(b);
+        var s = new AppSettings
+        {
+            TimeZoneId = "UTC", MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Main }, BackupMaps = TestMaps.Backups,
+            ExpTestMaps = 1, ExpTestList = [Canyon], ExpTestMinutes = 5, AutoBoss = false,
+            BossHuntOn = true, BossPicks = [new BossPick { Key = b.Key, Name = b.Name, Lv = 80, MapName = "ลานบอส" }],
+        };
+        var log = new EventLog(Path.Combine(_dir, "logs"), _clock, s.Log, "boot");
+        var e = new Engine(w, _clock, s, new StateStore(Path.Combine(_dir, "state.json")), log);
+        e.RequestExpTest([new MapInfo("แดนใต้สีแดง", Canyon, 60, 70)]);
+        var t0 = _clock.UtcNow;
+        while (_clock.UtcNow - t0 < TimeSpan.FromMinutes(4)) { await e.TickAsync(CancellationToken.None); _clock.Advance(TimeSpan.FromSeconds(s.TickSeconds)); }
+        log.Dispose();
+        Assert.True(e.ExpTestRunning);
+        Assert.Equal(Canyon, w.Map);           // ไม่ไปล่าบอสที่เลือกไว้
+        Assert.Null(e.CurrentBoss);
+        var applied = w.Commands.Select(c => c.cmd).OfType<ApplyGameAutoCmd>().Select(a => a.Config).ToList();
+        Assert.NotEmpty(applied);
+        Assert.All(applied, c => { Assert.True(c.Boss); Assert.False(c.BossOnly); }); // บอสในแมปทดสอบตีปกติ
+    }
+
+    [Fact]
     public async Task Engine_MapUnreachable_SkipsItRightAway_NoCooldown()
     {
         const string Canyon = "ใจกลางหุบผา", Oasis = "โอเอซิสแห้งขอด";

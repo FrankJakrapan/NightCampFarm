@@ -280,7 +280,8 @@ public sealed partial class CdpGame
         // ต้มยาที่ป้าหมีหม้อดำ ซ่อมของที่ป๋าหมูหริ่ง (ตามบทบาท NPC ของเกม) แล้วค่อยไปลุงโกโก้
         // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
         var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
-        var repair = plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
+        var repair = plan.RepairEveryTrip ? await RepairIfWorn(100, ct)
+            : plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
         if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
         // ของที่ผู้ใช้เลือกไว้ขายเอง: ขายก่อนตัวกรองอัตโนมัติ
         var picked = plan.Picks.Count > 0 ? (await SellPicks(plan.Picks, ct)).sale : null;

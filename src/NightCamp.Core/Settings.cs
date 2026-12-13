@@ -47,6 +47,27 @@ public sealed class AppSettings
     public int BossSpotGiveUpSeconds { get; set; } = 20;
     /// <summary>ล่าบอส: วาร์ปแต่ละครั้งห่างกันอย่างน้อยกี่วิ (ถึงแมปแล้วอ่านข้อมูลมอนก่อน · กันวาร์ปรัว ๆ ดูผิดปกติ)</summary>
     public int BossWarpGapSeconds { get; set; } = 10;
+    /// <summary>ล่าบอสเฉพาะช่วงเวลา (เวลาเครื่อง HH:mm) · นอกช่วง = ไม่ไปหาบอส ฟาร์มแมปหลัก · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน · เท่ากัน = ทั้งวัน</summary>
+    public bool BossHoursOn { get; set; }
+    public string BossHoursFrom { get; set; } = "08:00";
+    public string BossHoursTo { get; set; } = "00:00";
+
+    /// <summary>"8:00" / "08:00" / "8" → เวลาในวัน · อ่านไม่ได้ = null</summary>
+    public static TimeSpan? ParseClock(string? s)
+    {
+        s = s?.Trim();
+        if (string.IsNullOrEmpty(s)) return null;
+        if (int.TryParse(s, out var h)) return h is >= 0 and <= 24 ? TimeSpan.FromHours(h % 24) : null;
+        return TimeSpan.TryParseExact(s, [@"h\:mm", @"hh\:mm", @"h\.mm", @"hh\.mm"], System.Globalization.CultureInfo.InvariantCulture, out var t)
+            && t < TimeSpan.FromDays(1) ? t : null;
+    }
+
+    /// <summary>ตอนนี้ (เวลาเครื่อง) อยู่ในช่วงล่าบอสไหม · ปิดช่วงเวลาไว้หรือเวลาที่ตั้งอ่านไม่ได้ = ล่าได้ตลอด</summary>
+    public bool BossHoursAllow(TimeSpan timeOfDay)
+    {
+        if (!BossHoursOn || ParseClock(BossHoursFrom) is not { } from || ParseClock(BossHoursTo) is not { } to || from == to) return true;
+        return from < to ? timeOfDay >= from && timeOfDay < to : timeOfDay >= from || timeOfDay < to;
+    }
     /// <summary>
     /// จำกัดช่วงเลเวลมอน (LevelBelow/LevelAbove): แมปสำรองที่เกินช่วงจะข้าม · แมปหลักเกินช่วง = ไปฟาร์มแมปสำรองที่อยู่ในช่วงแทน
     /// · ปิด = ไปได้ทุกเลเวล (ฟาร์มกับปาร์ตี้ที่ไปแมปเลเวลสูงได้)
@@ -151,6 +172,8 @@ public sealed class AppSettings
     /// ตอนจะใช้ (ทำอาหาร ปลูกผัก ยา) แอปเบิกจากคลังก่อน ไม่พอค่อยหา/ซื้อใหม่</summary>
     public bool DepositKeptGear { get; set; } = true;
     public int RepairBelowPercent { get; set; } = 50; // 0 = ไม่ซ่อม
+    /// <summary>กลับไปร้านเมื่อไหร่ซ่อมทุกครั้ง ไม่สนความทนที่ตั้ง (ของเต็ม 100% อยู่แล้วไม่ไปหาป๋าหมูหริ่ง)</summary>
+    public bool RepairEveryTrip { get; set; }
     /// <summary>ใบชุบในตัวให้เหลือเท่านี้ ที่เกินขายตอนเข้าร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) · ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
     public int KeepReviveLeaves { get; set; } = 100;
     /// <summary>ขนนกไออุ่นให้มีในตัวเท่านี้ (ซื้อที่ร้านลุงโกโก้ตอนเข้าร้าน 800 coins/อัน) · หมดแรงแล้วไม่เสีย EXP 1% · 0 = ไม่ซื้อ</summary>

@@ -295,6 +295,8 @@ public sealed class ShopPlan
     /// <summary>"ชนิด|ระดับ" ของอุปกรณ์ที่ไม่ขายเลย (เช่น "hat|legend")</summary>
     public List<string> KeepGearKinds { get; init; } = [];
     public int RepairBelowPercent { get; init; } = 50;
+    /// <summary>ซ่อมทุกรอบที่ไปร้าน ไม่สน RepairBelowPercent (เต็มแล้วข้าม)</summary>
+    public bool RepairEveryTrip { get; init; }
     public bool DepositKeptGear { get; init; }
     public bool KeepBossItems { get; init; } = true;
     /// <summary>ใบชุบให้มีในตัวเท่านี้: เกินขายที่ร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>

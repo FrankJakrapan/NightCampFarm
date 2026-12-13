@@ -381,6 +381,20 @@ public sealed class FreeAutoTests : IDisposable
         Assert.True(((SetAutoCmd)_w.Commands.First(c => c.at >= arrived).cmd).On);
     }
 
+    [Fact]
+    public async Task RepairEveryTrip_GoesIntoTheShopPlan()
+    {
+        _s.AutoPickMap = false;
+        _s.RepairEveryTrip = true;
+        _w.Weight = _w.WeightMax; // กระเป๋าเต็ม = กลับไปขาย
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        var trip = _w.Commands.Select(c => c.cmd).OfType<ShopTripCmd>().First();
+        Assert.True(trip.Plan.RepairEveryTrip);
+    }
+
     const string BossMapName = "ลานบอส";
 
     BossInfo AddBoss(TimeSpan liveFor, TimeSpan startsIn = default)
@@ -634,6 +648,37 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.Null(e.CurrentBoss);
         Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "end");
+    }
+
+    [Fact]
+    public async Task BossOutsideHours_FarmsMain_NeverGoes()
+    {
+        AddBoss(TimeSpan.FromMinutes(30));
+        _s.BossHoursOn = true; _s.BossHoursFrom = "08:00"; _s.BossHoursTo = "22:00"; // ตอนนี้ 23:00
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        log.Dispose();
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.Null(e.CurrentBoss);
+        Assert.Equal(0, _w.BossHunts);
+        Assert.DoesNotContain(Events("boss_hunt"), ev => ev["action"]?.ToString() == "start");
+    }
+
+    [Fact]
+    public async Task BossHoursEnd_MidHunt_BackToMain()
+    {
+        AddBoss(TimeSpan.FromMinutes(30));
+        _s.BossHoursOn = true; _s.BossHoursFrom = "08:00"; _s.BossHoursTo = "23:04"; // ตอนนี้ 23:00 · หมดช่วงอีก 4 นาที
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(BossMapName, _w.Map);
+        await Run(e, TimeSpan.FromMinutes(5));
+        log.Dispose();
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.Null(e.CurrentBoss);
+        Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "end" && ev["reason"]?.ToString() == "นอกช่วงเวลาล่าบอส");
     }
 
     [Fact]
