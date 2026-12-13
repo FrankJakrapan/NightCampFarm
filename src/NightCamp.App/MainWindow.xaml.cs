@@ -98,6 +98,7 @@ public partial class MainWindow : Window
         LoadBossesFromState();
         SetupBag();
         SetupMini();
+        SetupUpdates();
         var args = Environment.GetCommandLineArgs();
         if (args.Contains("--new-night")) new StateStore(StatePath).NewNight(DateTimeOffset.UtcNow);
         if (args.Contains("--start")) Loaded += (_, _) => Start_Click(this, new RoutedEventArgs());

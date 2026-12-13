@@ -71,6 +71,7 @@ public partial class MainWindow
                 _ = StopAsync("คีย์ลัดหยุดทันที");
             }
             else if (StopAllMsg != 0 && (uint)msg == StopAllMsg && wParam != h) _ = StopAsync("คีย์ลัดหยุดทันที");
+            else if (CloseForUpdateMsg != 0 && (uint)msg == CloseForUpdateMsg) Dispatcher.BeginInvoke(() => CloseForUpdate(wParam, lParam));
             return IntPtr.Zero;
         });
         Closed += (_, _) => { if (_hasHotkey) UnregisterHotKey(h, HotkeyId); };

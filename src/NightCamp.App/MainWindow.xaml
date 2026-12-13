@@ -395,6 +395,15 @@
         <!-- header -->
         <Border DockPanel.Dock="Top" Padding="20,10" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,0,3">
             <DockPanel>
+                <!-- มีเวอร์ชันใหม่ / กำลังโหลด -->
+                <DockPanel x:Name="UpdateBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnUpdNotes" Content="มีอะไรใหม่" Click="UpdateNotes_Click" Style="{StaticResource Btn2}" Padding="12,4" FontSize="14"/>
+                        <Button x:Name="BtnUpdGo" Content="อัปเดต" Click="UpdateGo_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="12,4" FontSize="14"/>
+                        <Button x:Name="BtnUpdLater" Content="ไว้ทีหลัง" Click="UpdateLater_Click" Style="{StaticResource Btn2}" Padding="12,4" FontSize="14" Margin="0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtUpdate" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
                 <!-- ความคืบหน้าตอนขายของในลิสต์ เห็นได้จากทุกแท็บ -->
                 <DockPanel x:Name="SaleBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
                     <TextBlock x:Name="TxtSale" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis"/>
@@ -1679,6 +1688,14 @@
                                                                         <TextBlock Text="แอปไม่กดอะไรในเกมเลย" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <TextBlock Text="⬆  เวอร์ชันของแอป" Style="{StaticResource CardTitle}"/>
+                                                                <TextBlock x:Name="TxtVersion" TextWrapping="Wrap"/>
+                                                                <TextBlock x:Name="TxtUpdateCheck" Text="แอปเช็กให้ตอนเปิดและทุก 6 ชั่วโมง มีของใหม่จะขึ้นที่แถบบนสุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                                                                <Button Content="🔄 เช็กเวอร์ชันใหม่" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">

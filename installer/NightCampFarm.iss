@@ -69,12 +69,20 @@ Type: files; Name: "{app}\วิธีใช้.txt"
 [Run]
 Filename: "{win}\notepad.exe"; Parameters: """{app}\วิธีใช้.md"""; Description: "เปิดวิธีใช้"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; กดอัปเดตจากในแอป: แอปส่ง /OPENAFTER มา = เปิดชุดที่เคยเปิดอยู่กลับมาให้
+Filename: "{app}\{#AppExe}"; Parameters: "--updated"; WorkingDir: "{app}"; Flags: nowait; Check: OpenAfter('main')
+Filename: "{app}\ID2\{#AppExe}"; Parameters: "--updated"; WorkingDir: "{app}\ID2"; Flags: nowait; Check: OpenAfter('second')
 
 [Code]
 // ติ๊กชุดที่สองไว้ หรือเคยติดตั้งไว้แล้ว (ไม่ติ๊กรอบนี้ก็ยังอัปเดตให้ ไม่ปล่อยให้ค้างเวอร์ชันเก่า)
 function WantSecond: Boolean;
 begin
   Result := WizardIsTaskSelected('second') or FileExists(ExpandConstant('{app}\ID2\{#AppExe}'));
+end;
+
+function OpenAfter(Which: String): Boolean;
+begin
+  Result := Pos(Which, ExpandConstant('{param:OPENAFTER|}')) > 0;
 end;
 
 // การตั้งค่า บันทึก และการล็อกอินเกมอยู่ใน {app}\data: ถามก่อนลบ (ติดตั้งใหม่ทีหลังจะได้ไม่ต้องตั้งค่าใหม่)
