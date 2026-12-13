@@ -421,6 +421,9 @@
                 </DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="🔥 Night Camp Farm" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TitleInk}" VerticalAlignment="Center" Effect="{StaticResource NumShadow}"/>
+                    <Border x:Name="InstanceTag" Visibility="Collapsed" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="9" Padding="9,3" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="ชื่อของแอปชุดนี้">
+                        <TextBlock x:Name="TxtInstance" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" MaxWidth="120" TextTrimming="CharacterEllipsis"/>
+                    </Border>
                     <Border Background="{DynamicResource SegBg}" CornerRadius="9" Padding="3" Margin="16,0,0,0" VerticalAlignment="Center"
                             ToolTip="สลับโหมดสว่าง / มืด">
                         <StackPanel Orientation="Horizontal">
@@ -1659,6 +1662,14 @@
                                             <TabItem x:Name="SubSysApp" Header="การทำงานของแอป" Style="{StaticResource SubTab}">
                                                 <StackPanel Margin="0,16,0,0">
                                                     <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
+                                                                <TextBlock Text="🏷  ชื่อของแอปชุดนี้" Style="{StaticResource CardTitle}"/>
+                                                                <TextBlock Text="ชื่อ (ไม่ใส่ก็ได้)" Style="{StaticResource FLabel}"/>
+                                                                <TextBox x:Name="TbInstanceName" MaxLength="24" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="ชื่อของแอปชุดนี้"/>
+                                                                <TextBlock Text="เปิดแอปหลายชุดเพื่อเล่นหลายไอดี ใส่ชื่อไว้จะรู้ว่าหน้าต่างไหนของไอดีไหน ขึ้นที่หัวหน้าต่าง หน้าต่างเล็ก และแจ้งเตือน" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                                            </StackPanel>
+                                                        </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
                                                                 <TextBlock Text="👀  โหมดดูอย่างเดียว" Style="{StaticResource CardTitle}"/>

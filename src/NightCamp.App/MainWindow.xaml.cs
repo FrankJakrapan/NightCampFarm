@@ -34,8 +34,6 @@ public partial class MainWindow : Window
     const uint EsContinuous = 0x80000000, EsSystemRequired = 0x1, EsDisplayRequired = 0x2;
     static void KeepAwake(bool on) => SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | EsDisplayRequired : EsContinuous);
 
-    const int HotkeyId = 0x4E43;
-    const uint ModAlt = 0x1, ModCtrl = 0x2, VkS = 0x53;
 
     readonly SystemClock _clock = new();
     AppSettings _settings;
@@ -56,10 +54,10 @@ public partial class MainWindow : Window
         {
             // เครื่องใหม่: เลือกพอร์ตเบราว์เซอร์ที่ว่างเอง ตั้งต้นตามที่อยู่โฟลเดอร์ (ติดตั้งหลายที่ในเครื่องเดียวจะได้ไม่ชนกัน)
             _settings.CdpPort = EdgeLauncher.PickFreePort(PortSeed());
+            _settings.InstanceName = InstalledName();
             _settings.Save(SettingsPath);
         }
-        // เลขเวอร์ชันที่หัวหน้าต่าง: ทีมเห็นว่าใช้ตัวไหนอยู่ (ตั้งที่ Directory.Build.props)
-        if (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version is { } ver) Title = $"Night Camp Farm {ver.ToString(3)}";
+        ShowInstanceName();
         SetupValidation();
         _loadingUi = true;
         LoadSettingsToUi();
@@ -274,6 +272,7 @@ public partial class MainWindow : Window
         BtnHelp.Content = on ? "❓" : "❓ คำอธิบาย";
         BtnThemeLight.Content = on ? "☀" : "☀ สว่าง";
         BtnThemeDark.Content = on ? "🌙" : "🌙 มืด";
+        TxtInstance.MaxWidth = on ? 60 : 120;
     }
 
     /// <summary>หน้าต่างแคบ: เมนูหมวดเหลือแต่ไอคอน (ชื่อหมวดอยู่ใน tooltip) ให้เนื้อหากว้างขึ้น</summary>
@@ -410,9 +409,6 @@ public partial class MainWindow : Window
 
     // ---------- hotkey ----------
 
-    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
-    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
     /// <summary>จุดเริ่มไล่หาพอร์ต: 9340–9539 ตามที่อยู่โฟลเดอร์ข้อมูล (คงที่ทุกครั้งที่เปิด)</summary>
     internal static int PortSeed()
     {
@@ -421,34 +417,12 @@ public partial class MainWindow : Window
         return 9340 + (int)(h % 200);
     }
 
-    /// <summary>
-    /// พอร์ตที่ตั้งไว้ถูกโปรแกรมอื่นจองอยู่ (ไม่ใช่เบราว์เซอร์) → ย้ายไปพอร์ตว่างแล้วจำไว้
-    /// ถ้ามีเบราว์เซอร์ตอบอยู่ที่พอร์ตนั้น ถือว่าเป็นของแอปนี้ที่เปิดค้างไว้ ใช้ต่อได้
-    /// </summary>
+    /// <summary>พอร์ตที่ตั้งไว้ถูกโปรแกรมอื่นหรือแอปอีกชุดใช้อยู่ → ย้ายไปพอร์ตว่างแล้วจำไว้ · เบราว์เซอร์ของชุดนี้ที่เปิดค้างไว้ใช้ต่อได้</summary>
     async Task EnsureOwnPortAsync()
     {
-        int port = _settings.CdpPort;
-        if (EdgeLauncher.CanBind(port) || await EdgeLauncher.IsUpAsync(port, CancellationToken.None)) return;
-        _settings.CdpPort = EdgeLauncher.PickFreePort(PortSeed());
+        if (!await EdgeLauncher.EnsureOwnPortAsync(_settings, ProfileDir, PortSeed(), CancellationToken.None)) return;
         _settings.Save(SettingsPath);
         TbPort.Text = _settings.CdpPort.ToString();
-    }
-
-    void RegisterStopHotkey()
-    {
-        var h = new WindowInteropHelper(this).Handle;
-        if (!RegisterHotKey(h, HotkeyId, ModCtrl | ModAlt, VkS))
-            AddLogLine("คีย์ลัด Ctrl+Alt+S มีโปรแกรมอื่นใช้อยู่ ใช้ปุ่ม ■ หยุด แทน");
-        HwndSource.FromHwnd(h)?.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
-        {
-            if (msg == 0x0312 && wParam.ToInt32() == HotkeyId)
-            {
-                handled = true;
-                _ = StopAsync("คีย์ลัดหยุดทันที");
-            }
-            return IntPtr.Zero;
-        });
-        Closed += (_, _) => UnregisterHotKey(h, HotkeyId);
     }
 
     // ---------- settings ----------
@@ -496,6 +470,7 @@ public partial class MainWindow : Window
             rb.ToolTip = have ? null : "ไม่พบเบราว์เซอร์นี้ในเครื่อง";
         }
         TbPort.Text = s.CdpPort.ToString();
+        TbInstanceName.Text = s.InstanceName;
         CbBackup.IsChecked = s.BackupEnabled;
         TbBackupMin.Text = s.BackupMinutes.ToString();
         CbAvoidBoss.IsChecked = s.AvoidBoss;
@@ -800,6 +775,7 @@ public partial class MainWindow : Window
                 browser = EdgeLauncher.FindBrowser(kind) ?? throw new FormatException(kind == "chrome" ? "ไม่พบ Google Chrome ในเครื่องนี้" : "ไม่พบ Microsoft Edge ในเครื่องนี้");
             s.EdgePath = browser;
             s.CdpPort = I(TbPort.Text, 1024, 65535);
+            s.InstanceName = TbInstanceName.Text.Trim();
             s.BackupEnabled = CbBackup.IsChecked == true;
             s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon ? m.Info.Id : null }).ToList();
             s.BackupMinutes = I(TbBackupMin.Text, 5, 240);
@@ -886,6 +862,7 @@ public partial class MainWindow : Window
             ApplyBossSettingsFromUi();
             ApplyExpSettingsFromUi();
             s.Save(SettingsPath);
+            ShowInstanceName();
             SetDirty(false);
             SetSaved("  ✔ บันทึกแล้ว" + (_runner?.Running == true ? " (มีผลรอบถัดไปที่กดเริ่ม)" : ""), "GoodText");
         }

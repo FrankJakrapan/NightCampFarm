@@ -96,6 +96,9 @@ public sealed class CdpConnection : ICdp, IAsyncDisposable
     }
 }
 
+/// <summary>ใครเปิดพอร์ตนี้อยู่: ว่าง · เบราว์เซอร์ของแอปชุดนี้ · ของคนอื่น (แอปอีกชุดหรือโปรแกรมอื่น) · เช็กไม่ได้</summary>
+public enum PortOwner { Free, Ours, Other, Unknown }
+
 /// <summary>Starts (or attaches to) a dedicated Edge profile with remote debugging and finds the game tab.</summary>
 public static class EdgeLauncher
 {
@@ -166,9 +169,56 @@ public static class EdgeLauncher
         catch (Exception) when (!ct.IsCancellationRequested) { return false; }
     }
 
+    /// <summary>โฟลเดอร์โปรไฟล์จากคำสั่งที่เปิดเบราว์เซอร์ (--user-data-dir) · null = ไม่ได้ระบุ</summary>
+    public static string? ProfileOf(string? commandLine)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(commandLine ?? "", "\"--user-data-dir=(?<p>[^\"]*)\"|--user-data-dir=\"(?<p>[^\"]*)\"|--user-data-dir=(?<p>\\S+)");
+        return m.Success && m.Groups["p"].Value is { Length: > 0 } p ? p : null;
+    }
+
+    public static bool SameFolder(string a, string b)
+    {
+        static string Norm(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p));
+        return string.Equals(Norm(a), Norm(b), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// พอร์ตนี้เป็นเบราว์เซอร์ของแอปชุดนี้ไหม (เทียบโฟลเดอร์โปรไฟล์ที่เบราว์เซอร์ใช้อยู่จริง)
+    /// เปิดแอป 2 ชุดคนละไอดีแล้วตั้งพอร์ตตรงกัน (เช่นก๊อปโฟลเดอร์ไปทั้งก้อน) ต้องไม่ไปเกาะเกมของอีกชุดแล้วสั่งผิดตัว
+    /// </summary>
+    public static async Task<PortOwner> OwnerAsync(int port, string profileDir, CancellationToken ct)
+    {
+        if (!await IsUpAsync(port, ct)) return CanBind(port) ? PortOwner.Free : PortOwner.Other;
+        for (int i = 0; i < 3; i++)
+        {
+            if (await SystemInfoAsync(port, ct) is { } info && info.TryGetProperty("commandLine", out var cl))
+                return ProfileOf(cl.GetString()) is { } p && SameFolder(p, profileDir) ? PortOwner.Ours : PortOwner.Other;
+            await Task.Delay(500, ct);
+        }
+        return PortOwner.Unknown;
+    }
+
+    const string UnknownOwner = "เช็กไม่ได้ว่าหน้าต่างเกมที่เปิดอยู่เป็นของแอปชุดนี้ · ปิดหน้าต่างเกมแล้วเริ่มใหม่";
+
+    /// <summary>พอร์ตที่ตั้งไว้เป็นของคนอื่น → ย้ายไปพอร์ตว่าง (คืน true = เปลี่ยนแล้ว ต้องบันทึกการตั้งค่า)</summary>
+    public static async Task<bool> EnsureOwnPortAsync(NightCamp.Core.AppSettings s, string profileDir, int seed, CancellationToken ct)
+    {
+        switch (await OwnerAsync(s.CdpPort, profileDir, ct))
+        {
+            case PortOwner.Unknown: throw new CdpException(UnknownOwner);
+            case PortOwner.Other: s.CdpPort = PickFreePort(seed); return true;
+            default: return false;
+        }
+    }
+
     public static async Task EnsureStartedAsync(string edgePath, int port, string profileDir, string url, string? gpuChoice, CancellationToken ct)
     {
-        if (await IsUpAsync(port, ct)) return;
+        switch (await OwnerAsync(port, profileDir, ct))
+        {
+            case PortOwner.Ours: return;
+            case PortOwner.Unknown: throw new CdpException(UnknownOwner);
+            case PortOwner.Other: throw new CdpException("ช่องเชื่อมเบราว์เซอร์ถูกแอปอีกชุดหรือโปรแกรมอื่นใช้อยู่ · กดหยุดแล้วเริ่มใหม่ แอปจะเลือกช่องใหม่ให้");
+        }
         if (!File.Exists(edgePath)) edgePath = FindBrowser() ?? throw new CdpException($"ไม่พบเบราว์เซอร์ที่ {edgePath} (ติดตั้ง Edge หรือ Chrome หรือแก้ที่อยู่ในหน้าตั้งค่า)");
         Directory.CreateDirectory(profileDir);
         var psi = new ProcessStartInfo(edgePath) { UseShellExecute = false };
@@ -191,7 +241,11 @@ public static class EdgeLauncher
     }
 
     /// <summary>การ์ดจอที่เบราว์เซอร์ที่พอร์ตนี้ใช้วาดจริง (ข้อความจากตัวเบราว์เซอร์) · null = อ่านไม่ได้</summary>
-    public static async Task<string?> ActiveGpuAsync(int port, CancellationToken ct)
+    public static async Task<string?> ActiveGpuAsync(int port, CancellationToken ct) =>
+        await SystemInfoAsync(port, ct) is { } info && info.GetProperty("gpu").TryGetProperty("auxAttributes", out var aux) && aux.TryGetProperty("glRenderer", out var r) ? r.GetString() : null;
+
+    /// <summary>ข้อมูลที่เบราว์เซอร์บอกเกี่ยวกับตัวเอง (การ์ดจอ คำสั่งที่ใช้เปิด) · null = อ่านไม่ได้</summary>
+    static async Task<JsonElement?> SystemInfoAsync(int port, CancellationToken ct)
     {
         try
         {
@@ -199,8 +253,7 @@ public static class EdgeLauncher
             if (ver?["webSocketDebuggerUrl"]?.GetValue<string>() is not { } ws) return null;
             await using var conn = new CdpConnection();
             await conn.ConnectAsync(new Uri(ws), ct);
-            var info = await conn.SendAsync("SystemInfo.getInfo", null, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
-            return info.GetProperty("gpu").TryGetProperty("auxAttributes", out var aux) && aux.TryGetProperty("glRenderer", out var r) ? r.GetString() : null;
+            return await conn.SendAsync("SystemInfo.getInfo", null, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }
     }

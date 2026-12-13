@@ -119,7 +119,8 @@ public partial class MainWindow
     async Task<bool> WithGameAsync(Func<CdpGame, CancellationToken, Task> work, CancellationToken ct)
     {
         if (_cdp is { } live) { await work(NewGame(live), ct); return true; }
-        if (!await EdgeLauncher.IsUpAsync(_settings.CdpPort, ct)) return false;
+        // พอร์ตว่างหรือเป็นเกมของแอปอีกชุด = ชุดนี้ยังไม่ได้เปิดเกม
+        if (await EdgeLauncher.OwnerAsync(_settings.CdpPort, ProfileDir, ct) is PortOwner.Free or PortOwner.Other) return false;
         await using var own = new ReconnectingCdp(_settings, ProfileDir);
         await work(NewGame(own), ct);
         return true;

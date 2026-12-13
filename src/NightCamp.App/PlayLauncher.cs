@@ -21,14 +21,12 @@ static class PlayLauncher
             if (!File.Exists(MainWindow.SettingsPath))
             {
                 s.CdpPort = EdgeLauncher.PickFreePort(MainWindow.PortSeed());
+                s.InstanceName = MainWindow.InstalledName();
                 s.Save(MainWindow.SettingsPath);
                 File.WriteAllText(MainWindow.FirstRunMarker, "");
             }
-            else if (!EdgeLauncher.CanBind(s.CdpPort) && !await EdgeLauncher.IsUpAsync(s.CdpPort, ct))
-            {
-                s.CdpPort = EdgeLauncher.PickFreePort(MainWindow.PortSeed());
+            else if (await EdgeLauncher.EnsureOwnPortAsync(s, MainWindow.ResolveProfileDir(s), MainWindow.PortSeed(), ct))
                 s.Save(MainWindow.SettingsPath);
-            }
             await EdgeLauncher.EnsureStartedAsync(s.EdgePath, s.CdpPort, MainWindow.ResolveProfileDir(s), s.GameUrl, s.BrowserGpu, ct);
             var tab = await EdgeLauncher.FindGameTabAsync(s.CdpPort, s.GameUrl, ct);
             await EdgeLauncher.ActivateAsync(s.CdpPort, tab, ct);

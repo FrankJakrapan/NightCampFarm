@@ -37,11 +37,17 @@ CloseApplications=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+; ชุดที่สองอยู่ใน {app}\ID2 (ตั้งค่าและล็อกอินของตัวเองใน ID2\data) · setup จำที่ติ๊กไว้ รอบหน้าอัปเดตให้ทั้งสองชุด
+Name: "second"; Description: "ติดตั้งชุดที่สองด้วย (ตั้งค่าและล็อกอินแยกกัน มีไอคอนของตัวเอง)"; GroupDescription: "เล่น 2 ไอดีพร้อมกัน:"; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\maps.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\วิธีใช้.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\{#AppExe}"; DestDir: "{app}\ID2"; Flags: ignoreversion; Check: WantSecond
+Source: "{#Payload}\maps.json"; DestDir: "{app}\ID2"; Flags: ignoreversion; Check: WantSecond
+; ชื่อเริ่มต้นของชุด แอปอ่านตอนเปิดครั้งแรก (แก้ชื่อทีหลังได้ในแอป)
+Source: "instance-2.txt"; DestDir: "{app}\ID2"; DestName: "instance.txt"; Flags: ignoreversion; Check: WantSecond
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
@@ -51,6 +57,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 ; เปิดเบราว์เซอร์เกมของแอปให้เล่นเอง (ตั้งค่าเกม/ล็อกอินอยู่ในโปรไฟล์นี้ตลอด) แอปเกาะหน้าต่างนี้ตอนกดเริ่มฟาร์ม
 Name: "{autoprograms}\เล่น Night Camp"; Filename: "{app}\{#AppExe}"; Parameters: "--play"; WorkingDir: "{app}"
 Name: "{autodesktop}\เล่น Night Camp"; Filename: "{app}\{#AppExe}"; Parameters: "--play"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName} (ไอดี 2)"; Filename: "{app}\ID2\{#AppExe}"; WorkingDir: "{app}\ID2"; Check: WantSecond
+Name: "{autodesktop}\{#AppName} (ไอดี 2)"; Filename: "{app}\ID2\{#AppExe}"; WorkingDir: "{app}\ID2"; Tasks: desktopicon; Check: WantSecond
+Name: "{autoprograms}\เล่น Night Camp (ไอดี 2)"; Filename: "{app}\ID2\{#AppExe}"; Parameters: "--play"; WorkingDir: "{app}\ID2"; Check: WantSecond
+Name: "{autodesktop}\เล่น Night Camp (ไอดี 2)"; Filename: "{app}\ID2\{#AppExe}"; Parameters: "--play"; WorkingDir: "{app}\ID2"; Tasks: desktopicon; Check: WantSecond
 
 [InstallDelete]
 ; ลงทับเวอร์ชันที่ยังเป็น .txt
@@ -61,10 +71,16 @@ Filename: "{win}\notepad.exe"; Parameters: """{app}\วิธีใช้.md""";
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// ติ๊กชุดที่สองไว้ หรือเคยติดตั้งไว้แล้ว (ไม่ติ๊กรอบนี้ก็ยังอัปเดตให้ ไม่ปล่อยให้ค้างเวอร์ชันเก่า)
+function WantSecond: Boolean;
+begin
+  Result := WizardIsTaskSelected('second') or FileExists(ExpandConstant('{app}\ID2\{#AppExe}'));
+end;
+
 // การตั้งค่า บันทึก และการล็อกอินเกมอยู่ใน {app}\data: ถามก่อนลบ (ติดตั้งใหม่ทีหลังจะได้ไม่ต้องตั้งค่าใหม่)
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if (CurUninstallStep = usPostUninstall) and DirExists(ExpandConstant('{app}\data')) then
+  if (CurUninstallStep = usPostUninstall) and (DirExists(ExpandConstant('{app}\data')) or DirExists(ExpandConstant('{app}\ID2\data'))) then
     if UninstallSilent or
        (MsgBox('ลบการตั้งค่า บันทึก และการล็อกอินเกมของ Night Camp Farm ด้วยไหม?' + #13#10#13#10 +
                'เลือก No ถ้าจะติดตั้งกลับมาใช้ใหม่โดยไม่ต้องตั้งค่าใหม่', mbConfirmation, MB_YESNO) = IDYES) then
