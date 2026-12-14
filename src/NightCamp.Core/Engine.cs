@@ -690,6 +690,8 @@ public sealed partial class Engine
             return ("มีหน้าต่างเปิดค้าง", new CloseWindowsCmd(),
                 ("close-windows", ExpectKind.ScreenLeaves, "Window", TimeSpan.FromSeconds(5)));
 
+        if (FightBossHold(o, now) is { } hold) return hold;
+
         // รอบที่แล้วซื้อยาได้ (ยาแดงเพิ่มจากตอนไปร้าน) = ไม่ต้องรอเวลาลองใหม่ ยาหมดรอบหน้าไปซื้อได้ทันที
         // (เคยรอ 10 นาทีนับจากรอบก่อนทุกครั้ง ยืนที่ค่ายรอบละ ~4 นาที) · รอเฉพาะรอบที่ซื้อไม่ได้ เช่นเงินไม่พอ
         // กลับจากร้านแล้ว เหตุที่ไปหายแล้ว (ยาครบ / กระเป๋าเบาลง) = ไม่ต้องรอเวลาลองใหม่: ของหนักหรือยาหมดรอบหน้าไปได้ทันที
@@ -807,10 +809,6 @@ public sealed partial class Engine
         if (State.FarmingMap != null) EndFarm($"ออกจาก {State.FarmingMap}");
         State.Baseline = null;
 
-        // AUTO กำลังตีบอสอยู่ (บอสของแมปที่ไม่อยู่ในลิสต์ หรือคนละตัวกับที่จะไป): ตีให้จบก่อน ไม่วาร์ป/เดินออกกลางคัน
-        if (_fightBoss is { } fb && o.AutoOn && !fleeing && !AvoidOn && !IsCamp(o.MapName))
-            return ($"{goalText} · กำลังตีบอส {fb.Name} อยู่ ตีให้จบก่อนค่อยไป {target.Name}", null, null);
-
         if (IsCamp(o.MapName))
         {
             State.OffTargetSinceUtc = null;
@@ -904,7 +902,37 @@ public sealed partial class Engine
 
     bool CampWarpBlocked(DateTimeOffset now) => _campWarpBlockedUntil is { } u && now < u;
 
+    DateTimeOffset? _fightHoldSince;
+    string? _fightHoldId;
+    bool _fightHoldWarned;
+    /// <summary>ตีบอสได้นานสุดเท่านี้ก่อนกลับไปทำตามแผน (กันบอสที่ตีไม่ลง/ไม่มีใครตี ยืนรอไม่จบ)</summary>
+    static readonly TimeSpan FightBossMax = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// AUTO กำลังตีบอสอยู่ (บอสทุกตัว ไม่ใช่แค่ในลิสต์ล่าหรือแมปฟาร์มหลัก/สำรอง): ตีให้จบก่อน ไม่วาร์ป ไม่เดินออก ไม่กลับแคมป์ ไม่ย้าย CH
+    /// ยกเว้น: บอสตัวที่กำลังล่าอยู่บนแมปของมัน (ปล่อยให้ขั้นล่าบอสทำงาน) · กำลังหนีบอสที่ตั้งให้หลบ · ที่แคมป์ · ตีเกิน 15 นาที
+    /// </summary>
+    (string plan, GameCommand? cmd, (string key, ExpectKind kind, string? arg, TimeSpan timeout)? expect)? FightBossHold(Observation o, DateTimeOffset now)
+    {
+        if (_fightBoss is not { } fb || !o.AutoOn || IsCamp(o.MapName)
+            || (_boss is { } hb && hb.BossId == fb.Id && OnTarget(o.MapName, Target))
+            || (_boss == null && State.Avoid is { } fa && o.MapName == fa.From))
+        {
+            _fightHoldSince = null; _fightHoldId = null; _fightHoldWarned = false;
+            return null;
+        }
+        if (_fightHoldId != fb.Id) { _fightHoldId = fb.Id; _fightHoldSince = now; _fightHoldWarned = false; _log.Write("boss_fight", new { boss = fb.Name, map = o.MapName, action = "hold" }); }
+        if (now - _fightHoldSince!.Value >= FightBossMax)
+        {
+            if (!_fightHoldWarned) _fightHoldWarned = true; else return null;
+            _log.Problem("boss-fight-long", $"ตีบอส {fb.Name} มาเกิน {FightBossMax.TotalMinutes:0} นาทียังไม่จบ · กลับไปทำตามแผน");
+            return null;
+        }
+        return ($"กำลังตีบอส {fb.Name} อยู่ที่ {o.MapName} · ตีให้จบก่อน ไม่วาร์ป/ไม่ย้ายแมป", null, null);
+    }
+
     /// <summary>กลับแคมป์: วาร์ปตามปกติ · วาร์ปไม่ได้อยู่ (เงินไม่พอ/กดแล้วไม่ไป) = เดินกลับ</summary>
+
     (string plan, GameCommand? cmd, (string key, ExpectKind kind, string? arg, TimeSpan timeout)? expect) ToCamp(string plan, DateTimeOffset now) =>
         CampWarpBlocked(now)
             ? ($"{plan} · {_campWarpWhy} เดินกลับแทน", new WalkToCampCmd(_s.CampMap), ("walk-camp", ExpectKind.AtCamp, null, TimeSpan.FromMinutes(8)))

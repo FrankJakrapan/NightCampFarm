@@ -723,6 +723,25 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task FightingAnyBoss_NeedsShop_FinishesTheFightBeforeGoingToCamp()
+    {
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        // ตีบอสอยู่ (บอสไหนก็ได้ ไม่อยู่ในลิสต์ล่า) แล้วกระเป๋าหนักจนต้องกลับไปขาย: ไม่วาร์ปกลับแคมป์กลางการตี
+        _w.FightingBoss = ("sb_lumen", "ตาลูเมนทดสอบ");
+        _w.Weight = _w.WeightMax - 10;
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        // ตีจบแล้ว: ค่อยไปขาย
+        _w.FightingBoss = null;
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Contains(Events("action"), ev => ev["step"]?.ToString() == "shop");
+    }
+
+    [Fact]
     public async Task BossOutsideHours_FarmsMain_NeverGoes()
     {
         AddBoss(TimeSpan.FromMinutes(30));
