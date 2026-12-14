@@ -436,8 +436,15 @@ public sealed partial class CdpGame
           if (cfg.boss) { const common = new Set();
             for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
             for (const m of common) bossMat.delete(m); }
-          const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.keys(N.BOSS_GEAR_NEW || {})]);
-          const bossGear = (d) => !!cfg.boss && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id));
+          // อุปกรณ์ของบอส = บอสดรอป และมอนธรรมดาไม่ดรอป (กติกาเดียวกับวัสดุด้านบน)
+          // BOSS_GEAR_NEW = { ของมอนธรรมดา: ของบอสที่คู่กัน } (เช่น คัมภีร์จันทร์เพ็ญของผลึกดาวมีชีวิต) = ของบอสคือฝั่งค่า
+          // ตารางดรอปบอส (LOOT_DATA.bosses/world) ครอบของบอสที่ไม่มีป้าย bossGear ด้วย (เช่น ดาบใหญ่ราชาค้างคาว)
+          const LD = N.LOOT_DATA || {}, normalGear = new Set(), bossDrop = new Set();
+          for (const sp in (LD.species || {})) for (const x of LD.species[sp] || []) normalGear.add(x[0]);
+          for (const t of [LD.bosses, LD.world]) for (const sp in (t || {})) for (const x of [].concat(t[sp] || [])) bossDrop.add(Array.isArray(x) ? x[0] : x);
+          const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.values(N.BOSS_GEAR_NEW || {})]);
+          const bossGear = (d) => !!cfg.boss && !normalGear.has(d.id)
+            && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id) || bossDrop.has(d.id));
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
             const d = I[it.id]; if (!d || bossGear(d)) continue;
