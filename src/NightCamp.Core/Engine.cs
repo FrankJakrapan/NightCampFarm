@@ -426,6 +426,7 @@ public sealed partial class Engine
         }
 
         if (res.PickSale is { } sale) NotePickSale(sale);
+        if (cmd is CloseWindowsCmd && res.Detail != null) _log.Write("close_windows", new { ok = res.Ok, windows = res.Detail });
         if (cmd is CheckStoreCmd)
         {
             // ทำครั้งเดียวต่อการกด: ไม่สำเร็จก็บอกผู้ใช้ แล้วกลับไปฟาร์ม

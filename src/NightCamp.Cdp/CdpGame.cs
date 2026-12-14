@@ -467,16 +467,33 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         return CommandResult.Success("กด Esc แทน");
     }
 
+    /// <summary>การ์ดแจ้งเตือนมุมจอ (คำขอเป็นเพื่อน ฯลฯ): กด Esc ไม่ปิด ต้องกด "ไว้ทีหลัง ×" · ไม่กดรับ/ไม่รับแทนผู้เล่น</summary>
+    const string NotifyLater = "#sq [data-sq=notify] [data-nn=later]";
+    /// <summary>ปุ่ม × ที่แถบหัวหน้าต่าง</summary>
+    const string WindowCloseBtn = "#sq .win [data-sqb=close]";
+
     async Task<CommandResult> CloseWindows(CancellationToken ct)
     {
+        var seen = await OpenWindowNames(ct);
+        // การ์ดแจ้งเตือนก่อน: กด Esc ตอนมีแค่การ์ด เกมจะเปิดหน้าเมนูขึ้นมาแทน (เคยกด Esc วนอยู่ครึ่งชั่วโมง ไม่ไปร้าน ไม่กลับไปฟาร์ม)
+        for (int i = 0; i < 5 && await ClickSelector(NotifyLater, ct); i++) await Pause(ct);
         // กด Esc เฉพาะตอนมีหน้าต่างเปิดอยู่ (ทีละบาน) · ไม่มีอะไรเปิดแล้วกด Esc เกมจะเปิดหน้าเมนูขึ้นมาแทน
         for (int i = 0; i < 3 && await AnyWindowOpen(ct); i++)
         {
             await Key("Escape", ct);
             await Pause(ct);
         }
-        return CommandResult.Success();
+        // Esc ไม่ปิด: กดปุ่ม × ของหน้าต่างนั้นเอง
+        for (int i = 0; i < 3 && await AnyWindowOpen(ct) && await ClickSelector(WindowCloseBtn, ct); i++) await Pause(ct);
+        if (await AnyWindowOpen(ct)) return CommandResult.Fail($"ปิดไม่ได้ทั้ง Esc และปุ่มปิด: {await OpenWindowNames(ct)}");
+        return CommandResult.Success(seen.Length > 0 ? seen : null);
     }
+
+    /// <summary>ชื่อหน้าต่างที่เปิดอยู่ (จดลงบันทึก ไว้ดูว่าอะไรค้าง)</summary>
+    async Task<string> OpenWindowNames(CancellationToken ct) => await EvalAsync<string>("""
+        (() => [...document.querySelectorAll('#sq .win')].filter(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0)
+          .map(w => (w.querySelector('.tb') || w).textContent.replace(/\s+/g, ' ').trim().slice(0, 60) || w.dataset.sq || '?').join(' | '))()
+        """, ct) ?? "";
 
     async Task<CommandResult> SelectAllMonsters(CancellationToken ct)
     {

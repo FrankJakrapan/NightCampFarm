@@ -65,6 +65,21 @@ public sealed class SimulationTests : IDisposable
     }
 
     [Fact]
+    public async Task StuckWindow_IsClosed_AndItsNameIsLogged()
+    {
+        // ไอดี 2: การ์ดคำขอเป็นเพื่อนเด้งขึ้น กด Esc ไม่ปิด ค้างอยู่ครึ่งชั่วโมง · บันทึกไม่ได้บอกว่าหน้าต่างอะไร
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(1));
+        _w.OpenWindow = "คำขอเป็นเพื่อน Rush Bullet ขอเป็นเพื่อนกับคุณ";
+        await Run(e, TimeSpan.FromMinutes(1));
+        log.Dispose();
+        Assert.Null(_w.OpenWindow);
+        var ev = Assert.Single(Events("close_windows"));
+        Assert.Contains("คำขอเป็นเพื่อน", ev["windows"]!.ToString());
+        Assert.Empty(Events("recover_fail"));
+    }
+
+    [Fact]
     public async Task SellTripsAtCamp_AreOnlyWatched()
     {
         for (int h = 1; h < 8; h++) _w.SellTrip(Start.AddHours(h), TimeSpan.FromMinutes(4));
