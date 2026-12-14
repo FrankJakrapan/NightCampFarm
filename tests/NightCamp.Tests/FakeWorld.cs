@@ -33,6 +33,9 @@ public sealed class FakeWorld : IGame
     public int Hp { get; set; } = 981;
     public double Exp { get; set; } = 10;
     public int Level { get; set; } = 70;
+    /// <summary>หน้าต่างที่เปิดค้างบนจอ (เช่นการ์ดคำขอเป็นเพื่อน) · null = ไม่มี · แอปสั่งปิดแล้วหาย</summary>
+    public string? OpenWindow { get; set; }
+    CommandResult CloseWindow() { var w = OpenWindow; OpenWindow = null; return CommandResult.Success(w); }
     public long Gold { get; set; } = 390_000;
     public int Weight { get; set; } = 1500;
     public bool AlwaysFailTravel { get; set; }
@@ -240,6 +243,7 @@ public sealed class FakeWorld : IGame
                 MapId = Map,
                 CharName = Characters[Selected],
                 Level = Level,
+                WindowOpen = Screen == GameScreen.InGame && OpenWindow != null,
                 Hp = Hp,
                 HpMax = 981,
                 ExpPercent = Math.Round(Exp, 2),
@@ -298,7 +302,7 @@ public sealed class FakeWorld : IGame
             }),
             LifeWorkCmd c when Screen == GameScreen.InGame => LifeWork(c),
             LifeStopCmd => Do(() => { if (LifeJob != null) LifeStops++; LifeJob = null; }),
-            CloseWindowsCmd => CommandResult.Success(),
+            CloseWindowsCmd => CloseWindow(),
             // ปิด-เปิดเบราว์เซอร์: ตัวละครยังอยู่ที่เดิม หน้าเกมกลับมาที่หน้าเลือกตัว
             RestartBrowserCmd => Do(() => { BrowserRestarts++; PageHung &= !RestartFixesPage; PageLoadedAt = now; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
             ReturnToCampCmd when Screen == GameScreen.Dead => Do(() => { Screen = GameScreen.InGame; Map = Camp; Hp = RespawnHp; }),
