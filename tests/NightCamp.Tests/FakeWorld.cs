@@ -230,6 +230,10 @@ public sealed class FakeWorld : IGame
             Weight = Math.Max(0, Weight - 5);
     }
 
+    /// <summary>บัฟนอกแถบสกิลที่ยังไม่ได้ติ๊ก "บัฟค้างไว้" ในเกม · BuffsStuck = ติ๊กแล้วไม่ติด</summary>
+    public int? BuffsOff;
+    public bool BuffsStuck;
+
     public Task<Observation> ObserveAsync(CancellationToken ct)
     {
         Simulate();
@@ -263,6 +267,7 @@ public sealed class FakeWorld : IGame
                     BoostUntil.TryGetValue(kv.Key, out var u) && u > _clock.UtcNow ? (int)Math.Ceiling((u - _clock.UtcNow).TotalSeconds) : 0)),
                 Vit = Vit,
                 AutoOn = AutoOn,
+                AutoBuffsOff = BuffsOff,
                 RedPotions = RedPotions,
                 RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
             },
@@ -281,6 +286,7 @@ public sealed class FakeWorld : IGame
         bool online = now >= _offlineUntil;
         CommandResult r = command switch
         {
+            ApplyGameAutoCmd { Config.KeepBuffs: true } when BuffsOff > 0 && !BuffsStuck => Do(() => BuffsOff = 0),
             SelectServerCmd when Screen == GameScreen.ServerSelect => Do(() => Screen = GameScreen.Login),
             SubmitLoginCmd when Screen == GameScreen.Login && online => Do(() => Screen = GameScreen.CharacterSelect),
             NextCharacterCmd when Screen == GameScreen.CharacterSelect => Do(() => Selected = (Selected + 1) % Characters.Length),

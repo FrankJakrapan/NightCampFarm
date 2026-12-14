@@ -1308,7 +1308,7 @@ public sealed partial class Engine
         _s.AutoAllMonsters, _s.AutoSkillMode is "all" or "only" or "basic" ? _s.AutoSkillMode : "all", _s.AutoSkillOff,
         _s.AutoRange == "near" ? "near" : "map", Math.Clamp(_s.AutoRadius / 100 * 100, 200, 2000),
         _s.AutoNoSteal, _s.AutoGroup, _s.AutoFlee, _s.AutoRetaliate, _s.AutoQuest, _s.AutoRise, _s.AutoWarpOut,
-        _s.AutoStand, _s.AutoRest, _s.AutoLoot is "fight" or "near" or "off" ? _s.AutoLoot : "near", _s.AutoBoss);
+        _s.AutoStand, _s.AutoRest, _s.AutoLoot is "fight" or "near" or "off" ? _s.AutoLoot : "near", _s.AutoBoss, KeepBuffs: _s.AutoKeepBuffs);
 
     /// <summary>
     /// ตั้งหน้าต่าง AUTO ของเกมตามหน้า "AUTO ในเกม" ของแอป: เมื่อค่าในแอปเปลี่ยน และทุกครั้งที่ถึงแมปฟาร์มใหม่
@@ -1387,14 +1387,17 @@ public sealed partial class Engine
         // AUTO ของเกมข้ามมอนที่อยู่ในแมปนี้ ("เฉพาะชนิดที่เลือก") = ตัวละครเดินวนไม่ตี: สั่งตีทุกชนิดอีกรอบ
         // (ตอนเพิ่งถึงแมปมอนอาจยังไม่โผล่ สั่งรอบแรกเลยไม่มีผล ต้องคอยเช็กตลอดการฟาร์ม)
         bool skipping = want.AllMonsters && !want.BossOnly && !IsCamp(map) && o.AutoSkipsHere is > 0;
-        if (State.AppliedGameAuto == sig && !newMap && !skipping) return null;
+        // มีบัฟนอกแถบสกิลที่ยังไม่ได้ติ๊ก "บัฟค้างไว้" (เพิ่งเรียน ย้ายออกจากแถบ หรือเอาติ๊กออกในเกม) = ติ๊กให้ · ไม่ด่วน ติ๊กไม่ติดก็เว้น 5 นาที
+        bool buffsOff = want.KeepBuffs && want.Skills != "basic" && o.AutoBuffsOff is > 0;
+        if (State.AppliedGameAuto == sig && !newMap && !skipping && !buffsOff) return null;
         // เริ่ม/จบล่าบอส · ถึงแมปใหม่ · มอนในแมปนี้ถูกตั้งไม่ตี (AUTO เปิดแต่ยืนเฉยให้มอนรุม) = ตั้งทันที ไม่รอเลือด
         // (หน้าต่าง AUTO ไม่หยุดการสู้: AUTO ยังตีและกินยาระหว่างเปิด) เว้นแค่ไม่กดรัว: เริ่ม/จบล่าบอสไม่รอ · แมปใหม่ 10 วิ · มอนถูกข้าม 30 วิ
         // เคยรอ 1 นาทีนับจากตั้งครั้งก่อน: จบล่าบอสแล้ววาร์ปมาแมปฟาร์ม มอนยังถูกปิดอยู่ ตัวละครยืนโดนรุมเกือบตาย
         // ค่าในแอปเปลี่ยนเฉย ๆ = เว้น 1 นาที และนอกค่ายรอเลือดเกิน 60% ก่อน
         bool modeFlip = State.AppliedGameAuto is { } prev && prev.Contains("\"BossOnly\":true") != want.BossOnly;
         bool urgent = modeFlip || newMap || skipping;
-        var gap = modeFlip ? TimeSpan.Zero : newMap ? TimeSpan.FromSeconds(10) : skipping ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(1);
+        var gap = modeFlip ? TimeSpan.Zero : newMap ? TimeSpan.FromSeconds(10) : skipping ? TimeSpan.FromSeconds(30)
+            : State.AppliedGameAuto == sig ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(1);
         if (State.LastGameAutoTryUtc is { } t && now - t < gap) return null;
         if (!urgent && !IsCamp(map) && o.HpPercent is not > 60) return null;
         State.LastGameAutoTryUtc = now;

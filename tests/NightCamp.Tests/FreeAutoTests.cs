@@ -868,6 +868,57 @@ public sealed class FreeAutoTests : IDisposable
         Assert.False(back!.Boss);
     }
 
+    List<GameAutoConfig> AppliedAuto() => _w.Commands.Select(c => c.cmd).OfType<ApplyGameAutoCmd>().Select(a => a.Config).ToList();
+
+    [Fact]
+    public async Task KeepBuffs_UntickedWhileFarming_AreTickedAgain()
+    {
+        _s.ManageGameAuto = true;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(10));
+        int before = AppliedAuto().Count;
+        Assert.True(before > 0 && AppliedAuto().All(a => a.KeepBuffs));
+        await Run(e, TimeSpan.FromMinutes(10));
+        Assert.Equal(before, AppliedAuto().Count); // ติ๊กครบอยู่แล้ว ไม่เปิดหน้าต่าง AUTO ซ้ำ
+        _w.BuffsOff = 2; // เรียนบัฟใหม่ หรือมีคนเอาติ๊กออก
+        await Run(e, TimeSpan.FromMinutes(6));
+        log.Dispose();
+        Assert.Equal(0, _w.BuffsOff);
+        Assert.Equal(before + 1, AppliedAuto().Count);
+    }
+
+    [Fact]
+    public async Task KeepBuffs_TickDoesNotStick_IsNotRetriedNonStop()
+    {
+        _s.ManageGameAuto = true;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(10));
+        int before = AppliedAuto().Count;
+        _w.BuffsOff = 1; _w.BuffsStuck = true;
+        await Run(e, TimeSpan.FromMinutes(30));
+        log.Dispose();
+        Assert.InRange(AppliedAuto().Count - before, 1, 7);
+    }
+
+    [Theory]
+    [InlineData(false, true, "all")]   // ปิดสวิตช์บัฟ
+    [InlineData(true, true, "basic")]  // ตีธรรมดาอย่างเดียว: เกมไม่ร่ายบัฟอยู่แล้ว
+    [InlineData(true, false, "all")]   // ไม่ให้แอปตั้ง AUTO
+    public async Task KeepBuffs_LeftAlone_WhenTurnedOff(bool keep, bool manage, string skills)
+    {
+        _s.ManageGameAuto = manage; _s.AutoKeepBuffs = keep; _s.AutoSkillMode = skills;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(10));
+        int before = AppliedAuto().Count;
+        _w.BuffsOff = 2; _w.BuffsStuck = true;
+        await Run(e, TimeSpan.FromMinutes(15));
+        log.Dispose();
+        Assert.Equal(before, AppliedAuto().Count);
+    }
+
     [Fact]
     public async Task BossHuntEnds_FarmMapGetsGameAutoRightAway()
     {

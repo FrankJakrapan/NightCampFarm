@@ -1464,7 +1464,13 @@
                                                                         <RadioButton GroupName="ChipSkillMode" Tag="basic" Content="ตีธรรมดาอย่างเดียว" Style="{StaticResource ChipBtn}"/>
                                                                     </WrapPanel>
                                                                 </Border>
-                                                                <CheckBox x:Name="CbSkillOnly" Style="{StaticResource Switch}" Content="ไม่ตีธรรมดา · รอสกิลอย่างเดียว" Margin="0"/>
+                                                                <CheckBox x:Name="CbSkillOnly" Style="{StaticResource Switch}" Content="ไม่ตีธรรมดา · รอสกิลอย่างเดียว"/>
+                                                                <CheckBox x:Name="CbKeepBuffs" Style="{StaticResource Switch}" AutomationProperties.Name="เปิดบัฟค้างไว้ทุกตัว" Margin="0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="เปิดบัฟค้างไว้ทุกตัว" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ติ๊กช่อง &quot;บัฟค้างไว้&quot; ในเกมให้ตลอด บัฟนอกแถบสกิลจะถูกร่ายซ้ำก่อนหมด" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
