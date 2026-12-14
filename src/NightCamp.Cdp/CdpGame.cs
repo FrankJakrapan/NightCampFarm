@@ -106,6 +106,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
       try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
         if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
+      // "บัฟค้างไว้" ในหน้าต่าง AUTO: บัฟที่เรียนแล้ว นอกแถบสกิล ที่ยังไม่ได้ติ๊ก (เรียนบัฟใหม่/ย้ายออกจากแถบ = เพิ่มขึ้นมา) → แอปติ๊กให้
+      try { const A = window.NC && NC.Auto, p = window.__nc?.game?.player, k = A && A.set && A.set.keepBuffs;
+        if (Array.isArray(k) && p && A.buffChoices && A.onBar) o.buffsOff = String(A.buffChoices(p).filter(id => !A.onBar(p, id) && !k.includes(id)).length); } catch (e) {}
       // ตัวละครหันซ้ายขวาอยู่กับที่ (AUTO ของเกม + สัตว์เลี้ยง): ของดรอปอายุไม่ถึง 20 วิ ที่อยู่ในระยะสัตว์เลี้ยง (600×0.9 = 540 วัดจากตำแหน่งของบนเซิร์ฟเวอร์)
       // AUTO ปล่อยให้สัตว์เลี้ยงเก็บ · เดินเข้าไปถึงขอบระยะ ของนั้นหลุดจากรายการ AUTO หันไปหาอย่างอื่น (มอนอีกฝั่ง หรือของอีกชิ้นที่ขอบระยะอีกด้าน)
       // พอเดินออกนอกระยะ ของชิ้นแรกกลับมาให้เก็บอีก = เดินกลับไปกลับมาอยู่กับที่ (ตัวยิงไกลฆ่ามอนห่าง ~500 ของเลยตกแถวขอบระยะพอดี)
@@ -208,6 +211,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             ExpPercent = Exp(Str("xp")),
             AutoOn = B("auto"),
             AutoSkipsHere = Int(Str("skipMons")),
+            AutoBuffsOff = Int(Str("buffsOff")),
             RedPotions = Int(Str("red")),
             RedBySize = o.TryGetProperty("reds", out var reds) && reds.ValueKind == JsonValueKind.Object
                 ? reds.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32()) : null,

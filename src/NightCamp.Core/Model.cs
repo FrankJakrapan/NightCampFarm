@@ -50,6 +50,8 @@ public sealed record Observation
     public bool AutoOn { get; init; }
     /// <summary>ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (null = อ่านไม่ได้)</summary>
     public int? AutoSkipsHere { get; init; }
+    /// <summary>บัฟที่เรียนแล้ว ไม่ได้อยู่ในแถบสกิล และยังไม่ได้ติ๊ก "บัฟค้างไว้" ในหน้าต่าง AUTO มีกี่ตัว (null = อ่านไม่ได้)</summary>
+    public int? AutoBuffsOff { get; init; }
     /// <summary>จำนวนยาแดงรวมในช่องยา 1 (null = อ่านไม่ได้)</summary>
     public int? RedPotions { get; init; }
     /// <summary>ยาแดงแยกขนาด: red / red_m / red_l</summary>
@@ -245,7 +247,7 @@ public sealed record SelectAllMonstersCmd() : GameCommand("ตั้ง AUTO ใ
 public sealed record GameAutoConfig(
     bool AllMonsters, string Skills, IReadOnlyList<string> SkillOff, string Range, int Radius,
     bool Share, bool Group, bool Flee, bool Retaliate, bool Quest, bool Rise, bool WarpOut, bool Stand, bool Rest, string Loot, bool Boss = false,
-    bool BossOnly = false);
+    bool BossOnly = false, bool KeepBuffs = true);
 
 /// <summary>ตั้งหน้าต่าง AUTO ของเกม ผ่านฟังก์ชันเดียวกับปุ่มในเกม (ไม่เปิดหน้าต่าง ไม่ปิด AUTO)</summary>
 public sealed record ApplyGameAutoCmd(GameAutoConfig Config) : GameCommand("ตั้งค่า AUTO ในเกมตามแอป");

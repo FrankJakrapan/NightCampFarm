@@ -507,6 +507,7 @@ public partial class MainWindow : Window
         CbAutoBoss.IsChecked = s.AutoBoss;
         PickChip(ChipSkillMode, s.AutoSkillMode == "basic" ? "basic" : "all");
         CbSkillOnly.IsChecked = s.AutoSkillMode == "only";
+        CbKeepBuffs.IsChecked = s.AutoKeepBuffs;
         foreach (var cb in SkillSlotBoxes()) cb.IsChecked = !s.AutoSkillOff.Contains((string)cb.Tag);
         PickChip(ChipRange, s.AutoRange == "near" ? "near" : "map");
         SlRadius.Value = Math.Clamp(s.AutoRadius, 200, 2000);
@@ -575,7 +576,7 @@ public partial class MainWindow : Window
         bool on = CbManageAuto.IsChecked == true;
         foreach (var p in new FrameworkElement[] { PnlAutoHunt, PnlAutoSkill, PnlAutoHow }) p.IsEnabled = on;
         PnlRadius.Visibility = ChipTag(ChipRange) == "near" ? Visibility.Visible : Visibility.Collapsed;
-        CbSkillOnly.IsEnabled = ChipTag(ChipSkillMode) != "basic";
+        CbSkillOnly.IsEnabled = CbKeepBuffs.IsEnabled = ChipTag(ChipSkillMode) != "basic";
     }
 
     /// <summary>ปุ่มตัวเลือกแบบในเกม (แถว RadioButton ใน WrapPanel)</summary>
@@ -810,6 +811,7 @@ public partial class MainWindow : Window
             s.AutoAllMonsters = ChipTag(ChipMonsters) == "all";
             s.AutoBoss = CbAutoBoss.IsChecked == true;
             s.AutoSkillMode = ChipTag(ChipSkillMode) == "basic" ? "basic" : CbSkillOnly.IsChecked == true ? "only" : "all";
+            s.AutoKeepBuffs = CbKeepBuffs.IsChecked == true;
             s.AutoSkillOff = SkillSlotBoxes().Where(cb => cb.IsChecked != true).Select(cb => (string)cb.Tag).ToList();
             s.AutoRange = ChipTag(ChipRange);
             s.AutoRadius = (int)SlRadius.Value;

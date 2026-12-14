@@ -58,7 +58,7 @@ public sealed partial class CdpGame
     sealed record AutoSlot(string Key, bool Has, bool On);
     sealed record AutoMon(string Type, bool On);
     sealed record AutoWinState(Dictionary<string, bool> Sw, string? Loot, string? Range, string? Hp, string? Sp, bool Basic, bool? Only,
-        List<AutoSlot> Slots, List<AutoMon> Mons, bool? Boss, int? Radius);
+        List<AutoSlot> Slots, List<AutoMon> Mons, bool? Boss, int? Radius, List<string> BuffsOff);
 
     /// <summary>อ่านว่าปุ่มไหนในหน้าต่าง AUTO ติดอยู่ (อ่านจากหน้าจอ ไม่กดอะไร)</summary>
     async Task<AutoWinState?> ReadAutoWindow(CancellationToken ct)
@@ -73,6 +73,7 @@ public sealed partial class CdpGame
               return JSON.stringify({ sw, loot: pick('lootw'), range: pick('range'), hp: pick('hp'), sp: pick('sp'),
                 basic: q('[data-p3=basic]').some(on), only: so ? on(so) : null,
                 slots: q('.aw-slot[data-p3slot]').map(e => ({ k: e.dataset.p3slot, has: !!e.querySelector('.slot img'), on: ck(e) })),
+                buffs: q('.aw-slot[data-af][data-keep]').filter(e => !ck(e)).map(e => e.dataset.keep),
                 mons: q('label.mo[data-mon]').map(e => ({ t: e.dataset.mon, on: ck(e) })),
                 boss: boss.length ? boss.some(ck) : null, radius: rad ? Math.round(+rad.value) : null }); })()
             """, ct);
@@ -87,7 +88,8 @@ public sealed partial class CdpGame
             [.. r.GetProperty("slots").EnumerateArray().Select(e => new AutoSlot(e.GetProperty("k").GetString() ?? "", e.GetProperty("has").GetBoolean(), e.GetProperty("on").GetBoolean()))],
             [.. r.GetProperty("mons").EnumerateArray().Select(e => new AutoMon(e.GetProperty("t").GetString() ?? "", e.GetProperty("on").GetBoolean()))],
             B(r.GetProperty("boss")),
-            r.GetProperty("radius").ValueKind == JsonValueKind.Number ? r.GetProperty("radius").GetInt32() : null);
+            r.GetProperty("radius").ValueKind == JsonValueKind.Number ? r.GetProperty("radius").GetInt32() : null,
+            [.. r.GetProperty("buffs").EnumerateArray().Select(e => e.GetString() ?? "")]);
     }
 
     // ---------- AUTO potion threshold ----------
@@ -198,6 +200,13 @@ public sealed partial class CdpGame
                 }
                 bool only = c.Skills == "only";
                 if (s.Only is { } o && o != only && await ClickAuto("span.sw[data-p3=skillonly]", ct)) ch.Add("ไม่ตีธรรมดา" + (only ? " เปิด" : " ปิด"));
+                // บัฟค้างไว้: บัฟนอกแถบสกิล ติ๊กไว้ทุกตัว (ตัวที่อยู่ในแถบแล้วเกมใช้จากแถบ ไม่มีให้ติ๊ก) · ตีธรรมดาอย่างเดียว = เกมไม่ร่ายสกิลเลย ไม่ต้องติ๊ก
+                if (c.KeepBuffs)
+                {
+                    int n = 0;
+                    foreach (var id in s.BuffsOff) if (await ClickAuto($".aw-slot[data-af][data-keep={JsonSerializer.Serialize(id)}]", ct)) n++;
+                    if (n > 0) ch.Add($"ติ๊กบัฟค้างไว้ {n} ตัว");
+                }
             }
 
             if (s.Range != null && s.Range != c.Range && await ClickAuto($"[data-af][data-range=\"{c.Range}\"]", ct)) { ch.Add("ระยะล่า"); s = await ReadAutoWindow(ct) ?? s; }
@@ -210,6 +219,7 @@ public sealed partial class CdpGame
                 foreach (var (key, want, name) in switches) if (f.Sw.TryGetValue(key, out var on) && on != want) miss.Add(name);
                 if (f.Loot != null && f.Loot != c.Loot) miss.Add("เก็บของ");
                 if ((c.Skills == "basic") != f.Basic) miss.Add("โหมดสกิล");
+                if (c.KeepBuffs && c.Skills != "basic" && f.BuffsOff.Count > 0) miss.Add("บัฟค้างไว้");
                 if (f.Range != null && f.Range != c.Range) miss.Add("ระยะล่า");
                 if (c.BossOnly ? f.Mons.Any(m => m.On) : c.AllMonsters && f.Mons.Any(m => !m.On)) miss.Add("มอน");
             }

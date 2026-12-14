@@ -265,6 +265,8 @@ public sealed class AppSettings
     public string AutoSkillMode { get; set; } = "all";
     /// <summary>ช่องสกิลที่ไม่ให้ AUTO กด เช่น "f", "2:q"</summary>
     public List<string> AutoSkillOff { get; set; } = [];
+    /// <summary>"บัฟค้างไว้" ในหน้าต่าง AUTO: ติ๊กทุกบัฟที่ไม่ได้อยู่ในแถบสกิลไว้ตลอด · false = ตามที่ติ๊กไว้ในเกม</summary>
+    public bool AutoKeepBuffs { get; set; } = true;
     /// <summary>ระยะล่า: map = ทั้งแมพ · near = รัศมีรอบตัว</summary>
     public string AutoRange { get; set; } = "map";
     /// <summary>รัศมีล่า (หน่วยของเกม 200–2000)</summary>
