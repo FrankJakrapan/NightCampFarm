@@ -99,10 +99,17 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (ids && g) o.bossNear = [...new Set((g.enemies || []).filter(e => e && !e.dead && !(e.hp <= 0)).map(e => ids.includes(e.type) ? e.type : ids.includes(e.stype) ? e.stype : null).filter(Boolean))];
         o.bossNews = Object.entries(window.__ncRootBoss || {}).filter(([, n]) => n && n.out && n.map && Date.now() - n.t < 30 * 60000 && String(n.ch) === String(ch))
           .map(([id, n]) => [id, String(n.map), (NC.MAPS && NC.MAPS[n.map] && NC.MAPS[n.map].name) || String(n.map)]); } catch (e) {}
-      // บอสที่กำลังตีอยู่: เป้าที่ล็อกไว้ (ล็อกภายใน 8 วิล่าสุด) ยังไม่ตาย และเป็นบอส (บอสของแมป/บอสโลก ไม่ใช่แค่มอนตัวใหญ่)
-      try { const g = window.__nc?.game, t = g && g.target;
-        if (t && (g.enemies || []).includes(t) && !t.dead && t.hp > 0 && (t.boss || t.s2Kind === 'boss') && g.time - (g.targetT || 0) < 8)
-          { o.fightBoss = String(t.stype || t.type || 'boss'); o.fightBossName = String(t.name || o.fightBoss); } } catch (e) {}
+      // บอสที่กำลังตีอยู่ (บอสทุกตัว ไม่ใช่แค่ในลิสต์ล่า/แมปฟาร์ม): เป้าที่ล็อกไว้ภายใน 8 วิ หรือบอสที่ยังไม่ตายอยู่ใกล้ตัว
+      // (AUTO ของเกมตีบอสโดยไม่ได้ล็อกเป้าให้เสมอ: เดิมดูแค่เป้าที่ล็อก = ตีตาลูเมนอยู่แล้วแอปวาร์ปออก)
+      // บอส = ป้ายบอสของเกม หรือรหัสอยู่ในตารางบอส (บอสแมป บอสดันเจี้ยน บอสเนื้อเรื่อง บอสย่าน ตารางบอสที่อ่านล่าสุด)
+      try { const g = window.__nc?.game, p = g && g.player, N = window.NC, ids = window.__ncBossIds || [], es = (g && g.enemies) || [];
+        const tabs = N ? [N.BOSSES, N.DUNGEON_BOSSES, N.STORY_BOSSES, N.RootBoss && N.RootBoss.B].filter(Boolean) : [];
+        const isBoss = (e) => !e.dummy && !!(e.boss || e.s2Kind === 'boss' || ids.includes(e.type) || ids.includes(e.stype) || tabs.some(t => t[e.type] || t[e.stype]));
+        const alive = (e) => e && es.includes(e) && !e.dead && e.hp > 0;
+        const far = (e) => p ? Math.hypot(e.x - p.x, e.y - p.y) : 1e9;
+        let t = g && g.target;
+        if (!(alive(t) && isBoss(t) && g.time - (g.targetT || 0) < 8)) t = es.filter(e => alive(e) && isBoss(e) && far(e) < 900).sort((a, b) => far(a) - far(b))[0];
+        if (t) { o.fightBoss = String(t.stype || t.type || 'boss'); o.fightBossName = String(t.name || (N && N.MONSTERS[t.type] || {}).name || o.fightBoss); } } catch (e) {}
       // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
       try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
         if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
