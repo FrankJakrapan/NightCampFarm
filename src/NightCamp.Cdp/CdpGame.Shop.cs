@@ -436,7 +436,8 @@ public sealed partial class CdpGame
           if (cfg.boss) { const common = new Set();
             for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
             for (const m of common) bossMat.delete(m); }
-          const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.keys(N.BOSS_GEAR_NEW || {})]);
+          // BOSS_GEAR_NEW = { ของมอนธรรมดา: ของบอสที่คู่กัน } (เช่น คัมภีร์จันทร์เพ็ญของผลึกดาวมีชีวิต → ของบอส) = ของบอสคือฝั่งค่า ไม่ใช่ฝั่งชื่อ
+          const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.values(N.BOSS_GEAR_NEW || {})]);
           const bossGear = (d) => !!cfg.boss && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id));
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
