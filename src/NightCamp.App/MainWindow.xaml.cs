@@ -361,7 +361,7 @@ public partial class MainWindow : Window
             if (en.PotionPlan is { } pp) TxtPotion.Text = "❤ " + pp.Explain + (en.SpPlan is { } sp ? "\n\n💧 " + sp.Explain : "");
             if (s.MapBook is { Count: > 0 } book)
             {
-                if (!ReferenceEquals(book, _bookShown)) { _bookShown = book; _catalog = [.. book]; RefreshMapCombos(); }
+                if (!ReferenceEquals(book, _bookShown)) { _bookShown = book; _catalog = [.. book]; WriteCatalogFile(); RefreshMapCombos(); }
             }
             else if (en.LatestCatalog is { } cat) SaveCatalog(cat);
             TxtEconomy.Text = en.Economy.Describe();
@@ -1060,7 +1060,16 @@ public partial class MainWindow : Window
     {
         if (cat.Count == 0 || cat.SequenceEqual(_catalog)) return;
         _catalog = [.. cat];
-        try { File.WriteAllText(CatalogPath, System.Text.Json.JsonSerializer.Serialize(_catalog)); } catch (IOException) { }
+        WriteCatalogFile();
+    }
+
+    /// <summary>
+    /// เก็บรายชื่อแมปล่าสุดลง maps.json ด้วย: กด "เริ่มคืนใหม่" แล้ว state.json ถูกล้าง แอปใช้ไฟล์นี้แทนจนกว่าจะอ่านจากเกมรอบใหม่
+    /// (เดิมไฟล์นี้ค้างเป็นรายชื่อเก่า แมปในหน้าตั้งค่า/ทดสอบ EXP เลยหายไปบางส่วน)
+    /// </summary>
+    void WriteCatalogFile()
+    {
+        try { File.WriteAllText(CatalogPath, System.Text.Json.JsonSerializer.Serialize(_catalog)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     IEnumerable<MapItem> MapsIn(string? region) =>
@@ -1210,6 +1219,7 @@ public partial class MainWindow : Window
                 if (store.Load() is { } st) { st.MapBook = [.. book]; st.MapBookUtc = DateTimeOffset.UtcNow; st.MapBookLv = lv ?? st.MapBookLv; st.MapBookVer = Engine.MapBookVersion; store.SaveIfChanged(st); }
             }
             _catalog = [.. book];
+            WriteCatalogFile();
             RefreshMapCombos();
         }
         catch (Exception ex) { ShowRecommended(); TxtRecNote.Text = "อ่านแผนที่ไม่สำเร็จ: " + ex.Message; }

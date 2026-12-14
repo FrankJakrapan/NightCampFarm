@@ -939,7 +939,14 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     if (M.dailyDun || daily.has(id)) continue;
                     if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
                     let info = null; try { info = NC.mapInfo(id); } catch (e) {}
-                    const lv = info && info.lv; if (!lv || !(lv[1] > 0)) continue; // ไม่มีมอน = ฟาร์มไม่ได้
+                    let lv = info && info.lv;
+                    // ชั้นดันเจี้ยนที่เกมไม่ได้ลงรายชื่อมอนไว้ (เช่น หลุมดาว ชั้น 2) mapInfo ไม่บอกเลเวล: ใช้เลเวลมอนที่เกิดในแมปแทน (เลขเดียวกับการ์ดแมปในเกม)
+                    // (เหมืองหินขุดแร่มีตัวเลขเลเวลแต่การ์ดเกมเขียนว่า "ไม่มีมอน" = ไม่เอา)
+                    if (!(lv && lv[1] > 0) && M.lv && !/ไม่มีมอน/.test(M.lvText || '')) {
+                      const ls = (M.spawns || []).map(s => M.lv[s[0]]).filter(x => x && x[1] > 0);
+                      if (ls.length) lv = [Math.min(...ls.map(x => x[0])), Math.max(...ls.map(x => x[1]))];
+                    }
+                    if (!lv || !(lv[1] > 0)) continue; // ไม่มีมอน = ฟาร์มไม่ได้
                     let reg = null; try { reg = W && W.regOf ? W.regOf(id) : null; } catch (e) {}
                     let ex = null; try { ex = web ? NC.JobFit.mapExp(web, id, p.lv) : null; } catch (e) {}
                     let path = null; try { path = id === g.mapId ? [id] : NC.MapRoute.pathTo(g.mapId, id); } catch (e) {}

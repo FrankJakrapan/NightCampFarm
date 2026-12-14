@@ -2348,9 +2348,12 @@
                                         <StackPanel>
                                             <TextBlock Text="📌  เลือกแมปที่อยากลองแน่ ๆ" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
                                             <TextBlock x:Name="TxtExpTickHead" Style="{StaticResource Label}" Margin="0,0,0,12"/>
+                                            <Border Style="{StaticResource ChipBox}" Margin="0,0,0,8"><WrapPanel x:Name="ChipExpBand"/></Border>
+                                            <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10"><WrapPanel x:Name="ChipExpRegion"/></Border>
                                             <TextBlock Text="ค้นหาชื่อแมปหรือโซน" Style="{StaticResource FLabel}"/>
                                             <TextBox x:Name="TbExpFind" TextChanged="ExpFind_Changed" AutomationProperties.Name="ค้นหาชื่อแมปหรือโซน"/>
-                                            <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                                            <TextBlock x:Name="TxtExpShown" Style="{StaticResource Label}" Margin="0,8,0,0"/>
+                                            <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
                                                 <StackPanel x:Name="ExpMapList" Margin="0,0,8,0"/>
                                             </ScrollViewer>
                                         </StackPanel>
