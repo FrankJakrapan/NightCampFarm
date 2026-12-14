@@ -1935,7 +1935,7 @@ public sealed partial class Engine
     /// อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม
     /// </summary>
     /// <summary>2 = ไม่มีดันเจี้ยนรายวันในรายชื่อแมป · 3 = มีอันดับ "แมพที่เหมาะกับเรา" ของเกม</summary>
-    public const int MapBookVersion = 3;
+    public const int MapBookVersion = 4;
 
     async Task MaybeReadMapBookAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {

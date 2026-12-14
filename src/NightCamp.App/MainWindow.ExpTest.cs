@@ -18,6 +18,9 @@ public partial class MainWindow
     DateTimeOffset? _mapsAppliedSeen;
     ExpTestReport? _expFileReport;
     bool _expFileLoaded;
+    // ตัวกรองรายการ "เลือกแมปที่อยากลองแน่ ๆ": near = ช่วงเลเวลเดียวกับที่แอปเลือกให้ · all = ทุกแมป · โซน "" = ทุกโซน
+    string _expBand = "near", _expRegion = "";
+    bool _expChipUi;
 
     static string ExpTestPath => ExpTestStore.PathNextTo(StatePath!);
 
@@ -237,7 +240,7 @@ public partial class MainWindow
         // กำลังทดสอบ: โชว์คิวจริงของรอบนี้ (รวมที่เพิ่งติ๊กเพิ่ม) ไม่ใช่รายการของรอบหน้า
         var running = _engine is { ExpTestRunning: true } ? _engine.ExpTestQueue : null;
         int at = _engine?.State.TestIndex ?? -1;
-        var sig = $"{(running == null ? "" : at + ":" + string.Join(",", running.Select(m => m.Name)) + _engine!.ExpTestReplanPending)}|{string.Join(",", s.ExpTestList)}|{lv}|{_catalog.Count}|{s.ExpTestMaps}|{s.ExpTestLvOn}|{s.ExpTestLvMin}|{s.ExpTestLvMax}|{find}";
+        var sig = $"{(running == null ? "" : at + ":" + string.Join(",", running.Select(m => m.Name)) + _engine!.ExpTestReplanPending)}|{string.Join(",", s.ExpTestList)}|{lv}|{_catalog.Count}|{s.ExpTestMaps}|{s.ExpTestLvOn}|{s.ExpTestLvMin}|{s.ExpTestLvMax}|{find}|{_expBand}|{_expRegion}";
         if (sig == _expListSig) return;
         _expListSig = sig;
         ExpMapList.Children.Clear();
@@ -272,9 +275,25 @@ public partial class MainWindow
         }
         else TxtExpListSub.Text = "รู้เลเวลตัวละครแล้วจะโชว์แมปที่แอปเลือกให้ดู";
 
-        var maps = _catalog.Where(m => find.Length == 0 || m.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || m.Region.Contains(find, StringComparison.OrdinalIgnoreCase))
+        // ตัวกรอง: ช่วงเลเวลเดียวกับที่แอปเลือกให้ (ซ่อนแมปที่เข้าไม่ได้) หรือทุกแมป · แล้วเลือกโซน · แมปที่ติ๊กไว้โชว์เสมอ
+        var win = lv is { } wlv ? ExpTestPlan.LvWindow(s, wlv) : ((int, int)?)null;
+        var bandNow = win == null ? "all" : _expBand;
+        bool Near(MapInfo m) => win is { } w && m.Blocked == null && m.LvMax >= w.Item1 && m.LvMax <= w.Item2;
+        bool InBand(MapInfo m) => bandNow == "all" || Near(m);
+        bool Found(MapInfo m) => find.Length == 0 || m.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || m.Region.Contains(find, StringComparison.OrdinalIgnoreCase);
+        var band = _catalog.Where(m => InBand(m) && Found(m)).ToList();
+        var regions = band.Where(m => m.Region.Length > 0).GroupBy(m => m.Region).OrderBy(g => g.Min(m => m.LvMin)).ToList();
+        if (_expRegion != "" && regions.All(g => g.Key != _expRegion)) _expRegion = "";
+        ExpChips(ChipExpBand, "ExpBand", bandNow,
+            win is { } bw ? [("near", $"เลเวลเหมาะกับตัว (มอน Lv {bw.Item1}–{bw.Item2}) {_catalog.Count(Near)}"), ("all", $"ทุกแมป {_catalog.Count}")] : [("all", $"ทุกแมป {_catalog.Count}")],
+            t => _expBand = t);
+        ExpChips(ChipExpRegion, "ExpRegion", _expRegion, [("", $"ทุกโซน {band.Count}"), .. regions.Select(g => (g.Key, $"{g.Key} {g.Count()}"))], t => _expRegion = t);
+        var maps = _catalog.Where(m => s.ExpTestList.Contains(m.Name) || band.Contains(m) && (_expRegion == "" || m.Region == _expRegion))
             .OrderByDescending(m => s.ExpTestList.Contains(m.Name)).ThenBy(m => s.ExpTestList.IndexOf(m.Name))
-            .ThenBy(m => m.Blocked != null).ThenBy(m => m.Region).ThenBy(m => m.LvMax).ToList();
+            .ThenBy(m => m.Blocked != null).ThenByDescending(m => m.LvMax).ThenByDescending(m => m.LvMin).ThenBy(m => m.Name).ToList();
+        int shown = maps.Count(m => !s.ExpTestList.Contains(m.Name));
+        TxtExpShown.Text = shown == 0 ? "ไม่มีแมปตามตัวกรองนี้ · ลองกด \"ทุกแมป\" หรือ \"ทุกโซน\""
+            : $"{shown} แมป · เรียงจากมอนเลเวลสูงไปต่ำ" + (s.ExpTestList.Count > 0 ? " · แมปที่ติ๊กไว้อยู่บนสุดเสมอ" : "");
         foreach (var m in maps)
         {
             int idx = s.ExpTestList.IndexOf(m.Name);
@@ -290,6 +309,20 @@ public partial class MainWindow
             cb.Click += ExpMapTick_Click;
             ExpMapList.Children.Add(cb);
         }
+    }
+
+    /// <summary>แถบตัวกรองรายการแมป (ช่วงเลเวล / โซน) · กดแล้วกรองใหม่ทันที (ไม่ใช่ตั้งค่า ไม่ต้องบันทึก)</summary>
+    void ExpChips(WrapPanel panel, string group, string current, IEnumerable<(string Tag, string Text)> items, Action<string> pick)
+    {
+        _expChipUi = true;
+        panel.Children.Clear();
+        foreach (var (tag, text) in items)
+        {
+            var chip = new RadioButton { GroupName = group, Tag = tag, Content = text, Style = (Style)FindResource("ChipBtn"), IsChecked = tag == current };
+            chip.Checked += (_, _) => { if (_expChipUi) return; pick(tag); _expListSig = null; Dispatcher.BeginInvoke(RenderExpMapList); };
+            panel.Children.Add(chip);
+        }
+        _expChipUi = false;
     }
 
     void ExpMapTick_Click(object sender, RoutedEventArgs e)
