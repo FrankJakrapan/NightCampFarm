@@ -1,0 +1,20 @@
+# CI: ทุกครั้งที่ push ขึ้น branch ไหนก็ได้ (หรือเปิด PR) เครื่องของ GitHub จะ build + รันเทสให้
+# ผลดูได้ที่แท็บ Actions ของ repo · เครื่องหมายถูก/กากบาทขึ้นข้าง commit
+name: ci
+
+on:
+  push:
+    branches: ['**']   # ทุก branch (ไม่รวมแท็ก: แท็กเป็นงานของ release.yml)
+  pull_request:
+  workflow_dispatch:   # กดรันเองได้จากหน้า Actions
+
+jobs:
+  test:
+    runs-on: windows-latest   # แอปเป็น WPF ต้องใช้ Windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: build + เทส
+        run: dotnet test NightCampMonitor.slnx -c Release

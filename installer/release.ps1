@@ -7,10 +7,11 @@
 #                                              (แก้แล้ว build ใหม่ด้วยเลขเดิมได้ ตราบที่ยังไม่ -Publish: commit ของเวอร์ชันนี้ถูกแก้ทับ โฟลเดอร์ทำใหม่)
 #   4) เจ้าของบอกว่าผ่าน → pwsh installer\release.ps1 -Publish
 #                                            = push branch → merge เข้า master ในเครื่องตรง ๆ (ไม่เปิด PR · เจ้าของขอ 13 ธ.ค. 2026) → push master
-#                                              → ติดแท็ก v<เลข> ที่ master แล้วทำหน้า Release แนบตัวติดตั้งตัวที่ทดสอบ
+#                                              → ติดแท็ก v<เลข> ที่ master แล้ว push แท็ก
+#                                              → GitHub Actions (.github/workflows/release.yml) build ตัวติดตั้งจากแท็กนั้นแล้วทำหน้า Release เอง
 #                                              (GitHub มีงานใหม่บน master หลังทดสอบ / มีโค้ดที่ยังไม่ commit = ไม่ push ต้อง build ทดสอบใหม่)
 #   เริ่มงานใหม่ทุกครั้ง: git switch master → git pull → git switch -c <ชนิด>/<เรื่อง> (อยู่ master ตอนรันสคริปต์ = ดึง master แล้วแตก release/v<เลข> ให้)
-#   -SkipTests = ไม่รันเทส · -NoGit = ไม่แตะ git เลย
+#   -SkipTests = ไม่รันเทส · -NoGit = ไม่แตะ git เลย (GitHub Actions ใช้ตัวนี้ build ตัวติดตั้ง)
 param([string]$Out = 'D:\NightCampFarm-ตัวแจก', [switch]$SkipTests, [switch]$NoGit, [switch]$Publish)
 $ErrorActionPreference = 'Stop'
 # (ข้อความจาก git เป็น UTF-8: ไม่ตั้ง = ภาษาไทยเพี้ยน เทียบชื่อ commit ไม่ตรง แล้วได้ commit ซ้ำ)
@@ -36,7 +37,7 @@ if ($git) {
   if (-not $LASTEXITCODE) { throw "มีแท็ก v$ver ใน git แล้ว (ขึ้น GitHub ไปแล้ว) · เพิ่มเลขเวอร์ชันก่อน (ไม่ทับของเก่า)" }
 }
 
-# ---------- -Publish: เจ้าของทดสอบแล้วบอกว่าผ่าน → push branch, merge เข้า master ตรง (ไม่มี PR), แท็ก, หน้า Release ด้วยตัวติดตั้งตัวที่ทดสอบ ----------
+# ---------- -Publish: เจ้าของทดสอบแล้วบอกว่าผ่าน → push branch, merge เข้า master ตรง (ไม่มี PR), push แท็ก (หน้า Release = GitHub Actions ทำ) ----------
 if ($Publish) {
   if (-not $git) { throw '-Publish ต้องใช้ git' }
   $exe = Join-Path $dest "NightCampFarm-Setup-v$ver.exe"
@@ -52,8 +53,6 @@ if ($Publish) {
     git merge-base --is-ancestor "origin/$main" HEAD
     if ($LASTEXITCODE) { throw "GitHub มีงานใหม่บน $main หลังทดสอบ · รัน release.ps1 ใหม่ (rebase รวมงานนั้น) แล้วทดสอบอีกรอบ" }
     git push -q --force-with-lease -u origin $branch; if ($LASTEXITCODE) { throw "push branch $branch ไม่ผ่าน" }
-    $body = [IO.Path]::GetTempFileName()
-    [IO.File]::WriteAllText($body, (($note | Select-Object -Skip 1) -join "`n").Trim() + "`n", [Text.UTF8Encoding]::new($false))
     # merge เข้า master ในเครื่องแล้ว push เลย ไม่เปิด PR (เจ้าของขอ 13 ธ.ค. 2026) · ทีม push ขึ้น master ตรงได้เหมือนกัน
     git switch -q $main; if ($LASTEXITCODE) { throw "สลับไป $main ไม่ผ่าน" }
     git merge -q --ff-only "origin/$main"; if ($LASTEXITCODE) { throw "$main ในเครื่องมี commit ที่ไม่อยู่บน GitHub · ดูก่อน" }
@@ -62,11 +61,11 @@ if ($Publish) {
     git push -q origin $main; if ($LASTEXITCODE) { throw "push $main ไม่ผ่าน (GitHub อาจมีงานใหม่ของทีม: รัน release.ps1 ใหม่แล้วทดสอบอีกรอบ)" }
     # branch งานเก็บไว้ทั้งในเครื่องและบน GitHub (เจ้าของขอ 13 ธ.ค. 2026: ไม่ลบ branch หลัง merge)
     git tag -a "v$ver" -m $name; if ($LASTEXITCODE) { throw "ติดแท็ก v$ver ไม่ผ่าน" }
+    # push แท็ก = สั่ง GitHub Actions (release.yml) เทส + build ตัวติดตั้งจากแท็กนี้ แล้วทำหน้า Release ($name) ให้เอง
     git push -q origin "v$ver"; if ($LASTEXITCODE) { throw 'push แท็กไม่ผ่าน' }
-    gh release create "v$ver" $exe --title $name --notes-file $body --latest
-    if ($LASTEXITCODE) { throw 'ทำหน้า Release บน GitHub ไม่ผ่าน' }
-    Remove-Item $body -Force
-    "ขึ้น GitHub แล้ว: merge $branch เข้า $main (ไม่มี PR) · แท็ก v$ver + หน้า Release ($name)"
+    $repo = (git remote get-url origin) -replace '\.git$', ''
+    "ขึ้น GitHub แล้ว: merge $branch เข้า $main (ไม่มี PR) · แท็ก v$ver"
+    "  หน้า Release: GitHub Actions กำลังทำให้ (~5 นาที) ดูได้ที่ $repo/actions"
   } finally { Pop-Location }
   return
 }
@@ -107,7 +106,11 @@ try {
   dotnet publish src/NightCamp.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $payload
   if ($LASTEXITCODE) { throw 'publish ตัวติดตั้งไม่ผ่าน' }
   Copy-Item (Join-Path $PSScriptRoot 'วิธีใช้.md') $payload -Force
-  & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" (Join-Path $PSScriptRoot 'NightCampFarm.iss')
+  # Inno Setup: ลงแบบผู้ใช้คนเดียว (เครื่องทีม) หรือลงทั้งเครื่อง (GitHub Actions ลงด้วย choco)
+  $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6", "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6") |
+    ForEach-Object { Join-Path $_ 'ISCC.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if (-not $iscc) { throw 'ไม่เจอ Inno Setup 6 (ISCC.exe) · ติดตั้งก่อน' }
+  & $iscc "/DAppVersion=$ver" (Join-Path $PSScriptRoot 'NightCampFarm.iss')
   if ($LASTEXITCODE) { throw 'ทำตัวติดตั้งไม่ผ่าน' }
 } finally { Pop-Location }
 
