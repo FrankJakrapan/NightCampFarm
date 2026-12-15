@@ -83,25 +83,29 @@ public sealed class StopCancelsPendingClickTests
     public async Task CancelDuringStepDelay_SecondClickIsNeverSent()
     {
         var cdp = new StubCdp();
-        var game = new CdpGame(cdp, new AppSettings()) { StepDelay = TimeSpan.FromMilliseconds(400) };
+        // รอให้กดครั้งแรกจริงก่อนค่อยยกเลิก ไม่เดาเวลา (เครื่อง CI ช้า) · รอระหว่างกดนาน 10 วิ ครั้งที่สองจึงไม่มีทางทันก่อนยกเลิก
+        var game = new CdpGame(cdp, new AppSettings()) { StepDelay = TimeSpan.FromSeconds(10) };
         using var cts = new CancellationTokenSource();
         var task = game.ExecuteAsync(new SelectServerCmd("Stardust"), cts.Token); // click card, wait, click "enter"
-        await Task.Delay(100);
+        for (int i = 0; i < 400 && cdp.MousePresses == 0 && !task.IsCompleted; i++) await Task.Delay(25);
+        Assert.Equal(1, cdp.MousePresses);
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-        await Task.Delay(600);
         Assert.Equal(1, cdp.MousePresses);
     }
 
     sealed class SlowGame : IGame
     {
         public int Clicks;
+        /// <summary>คำสั่งแรกเริ่มรอกดแล้ว: เทสกดหยุดหลังจุดนี้ ไม่เดาเวลาเอง (เดิมรอ 300 มิลลิวิ เครื่อง CI ช้าเลยพังบางครั้ง)</summary>
+        public readonly TaskCompletionSource Waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<Observation> ObserveAsync(CancellationToken ct) =>
             Task.FromResult(new Observation { Screen = GameScreen.InGame, MapName = "ลานกองไฟ", AutoOn = false, Hp = 1, Level = 70 });
 
         public async Task<CommandResult> ExecuteAsync(GameCommand command, CancellationToken ct)
         {
-            await Task.Delay(1000, ct); // the click is "waiting"
+            Waiting.TrySetResult();
+            await Task.Delay(TimeSpan.FromSeconds(30), ct); // the click is "waiting" · ไม่ถูกยกเลิก = เทสช้า 30 วิ แล้วพัง
             Clicks++;
             return CommandResult.Success();
         }
@@ -120,9 +124,8 @@ public sealed class StopCancelsPendingClickTests
         var engine = new Engine(game, clock, s, new StateStore(Path.Combine(dir, "state.json")), log);
         var runner = new Runner(engine, clock, s);
         runner.Start();
-        await Task.Delay(300);
-        await runner.StopAsync();
-        await Task.Delay(1200);
+        await game.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await runner.StopAsync(); // รอรอบที่ทำอยู่จบแล้ว: ถ้ายังกดได้ Clicks จะขึ้นก่อนบรรทัดถัดไป
         Assert.Equal(0, game.Clicks);
         Assert.Contains(EventLog.ReadAll(dir), e => e["type"]!.ToString() == "action_cancelled");
         Directory.Delete(dir, true);
