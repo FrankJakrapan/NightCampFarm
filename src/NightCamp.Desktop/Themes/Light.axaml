@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- กลางวัน: กระดาษแผนที่นักผจญภัย แถบหัวน้ำเงินแบบในเกม ปุ่มทอง -->
+    <SolidColorBrush x:Key="WindowBg" Color="#E6D7B8"/>
+    <SolidColorBrush x:Key="HeaderBg" Color="#1C2B66"/>
+    <SolidColorBrush x:Key="HeaderBorder" Color="#0F1A45"/>
+    <SolidColorBrush x:Key="CardBg" Color="#FBF4E4"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#C4A672"/>
+    <SolidColorBrush x:Key="PaneBg" Color="#F6ECD6"/>
+    <SolidColorBrush x:Key="InputBg" Color="#FFFCF4"/>
+    <SolidColorBrush x:Key="InputBorder" Color="#B3955F"/>
+    <SolidColorBrush x:Key="Ink" Color="#2A2212"/>
+    <SolidColorBrush x:Key="Muted" Color="#6A5B40"/>
+    <SolidColorBrush x:Key="NavHover" Color="#F0E1C2"/>
+    <SolidColorBrush x:Key="NavSelectedBg" Color="#1C2B66"/>
+    <SolidColorBrush x:Key="NavSelectedFg" Color="#FFE7A0"/>
+    <SolidColorBrush x:Key="SecondaryBtnBg" Color="#E8D5AC"/>
+    <SolidColorBrush x:Key="SecondaryBtnFg" Color="#2A2212"/>
+    <SolidColorBrush x:Key="SegBg" Color="#0F1A45"/>
+    <SolidColorBrush x:Key="SwitchOff" Color="#C4A672"/>
+    <SolidColorBrush x:Key="InfoText" Color="#1C4E9E"/>
+    <SolidColorBrush x:Key="GoodText" Color="#22703D"/>
+    <SolidColorBrush x:Key="BadText" Color="#B3262F"/>
+    <SolidColorBrush x:Key="WarnBoxBg" Color="#F7E1AE"/>
+    <SolidColorBrush x:Key="WarnBoxText" Color="#6B4708"/>
+    <SolidColorBrush x:Key="DirtyText" Color="#8A5A00"/>
+    <SolidColorBrush x:Key="Accent" Color="#F5BE2E"/>
+    <SolidColorBrush x:Key="AccentFg" Color="#2B1B00"/>
+    <SolidColorBrush x:Key="Warn" Color="#C9741A"/>
+    <SolidColorBrush x:Key="Danger" Color="#C93A36"/>
+    <SolidColorBrush x:Key="Neutral" Color="#4A5A93"/>
+    <SolidColorBrush x:Key="Fire" Color="#D9661E"/>
+    <SolidColorBrush x:Key="Ember" Color="#D8731A"/>
+    <SolidColorBrush x:Key="EmberDeep" Color="#B5491A"/>
+    <SolidColorBrush x:Key="Coal" Color="#B39D74"/>
+    <SolidColorBrush x:Key="Track" Color="#E8D5AC"/>
+    <SolidColorBrush x:Key="NightBg" Color="#FFF9EC"/>
+    <SolidColorBrush x:Key="TitleInk" Color="#FFD45E"/>
+    <SolidColorBrush x:Key="HeaderInk" Color="#F6F2E6"/>
+    <SolidColorBrush x:Key="HeaderMuted" Color="#AAB6DA"/>
+</ResourceDictionary>

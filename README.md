@@ -40,19 +40,32 @@
 | `sell-list.json` | ลิสต์ของที่เลือกไว้ขาย |
 | `logs\` | บันทึกเหตุการณ์ |
 
+## รันบน Linux
+ต้องมี .NET 10 SDK และเบราว์เซอร์ Chrome/Chromium (หรือ Microsoft Edge) ติดตั้งอยู่ เช่น `chromium-browser`, `chromium`, `google-chrome` · แอปจะหาเบราว์เซอร์ใน `PATH` หรือตำแหน่งติดตั้งปกติให้เอง
+
+```bash
+dotnet run --project src/NightCamp.Desktop           # เปิดหน้าจอหลัก
+dotnet run --project src/NightCamp.Desktop -- --play  # เปิดหน้าต่างเกมของแอปอย่างเดียว
+dotnet run --project src/NightCamp.Desktop -- --start # เริ่มฟาร์มทันทีหลังตั้งค่าแล้ว
+```
+
+หน้าจอหลักใช้ Avalonia จึงใช้ได้ทั้ง Linux และ Windows และใช้โฟลเดอร์ `data` ชุดเดียวกับเวอร์ชัน Windows (ย้าย `settings.json` / `bag.json` / โปรไฟล์เบราว์เซอร์มาด้วยกันได้) · คีย์ลัดหยุดฉุกเฉิน `Ctrl+Alt+S` ใช้ได้เฉพาะ Windows บน Linux ใช้ปุ่ม **■ หยุด**
+
 ## สำหรับคนพัฒนา
 ต้องมี .NET 10 SDK
 
 | โฟลเดอร์ | หน้าที่ |
 |---|---|
 | `src/NightCamp.Core` | ตัวตัดสินใจ (Engine) การตั้งค่า และกฎต่าง ๆ ไม่แตะเบราว์เซอร์ |
-| `src/NightCamp.Cdp` | อ่านและกดเกมผ่าน Chrome DevTools |
-| `src/NightCamp.App` | หน้าจอ WPF |
+| `src/NightCamp.Cdp` | อ่านและกดเกมผ่าน Chrome DevTools (รองรับ Chrome/Chromium บน Windows, Linux, macOS) |
+| `src/NightCamp.App` | หน้าจอ WPF สำหรับ Windows |
+| `src/NightCamp.Desktop` | หน้าจอ Avalonia ใช้ได้ทั้ง Linux และ Windows |
 | `tests/NightCamp.Tests` | เทส รวมการจำลองเกมทั้งคืน (`FakeWorld`) |
 
 ```powershell
-dotnet build src/NightCamp.App
-dotnet test NightCampMonitor.slnx
+dotnet build src/NightCamp.App        # Windows
+dotnet build src/NightCamp.Desktop    # Linux / Windows
+dotnet test tests/NightCamp.Tests     # บน Linux ใช้เทสนี้ (ทั้ง solution มีโปรเจกต์ WPF)
 ```
 
 ออกเวอร์ชัน: ดูขั้นตอนหัวไฟล์ [installer/release.ps1](installer/release.ps1)
