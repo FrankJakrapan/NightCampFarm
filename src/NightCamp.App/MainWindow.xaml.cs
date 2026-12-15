@@ -330,7 +330,7 @@ public partial class MainWindow : Window
         DashBagBar.SetResourceReference(Border.BackgroundProperty, heavy ? "Warn" : "Coal");
 
         DashLvLabel.Text = o.Level is { } lv ? $"เลเวล {lv}" : "เลเวล";
-        DashExp.Text = o.ExpPercent is { } xp ? $"{xp:0.00}%" : "–";
+        DashExp.Text = o.ExpMax ? "MAX" : o.ExpPercent is { } xp ? $"{xp:0.00}%" : "–";
         DashGold.Text = o.Gold is { } g ? g.ToString("#,0") : "–";
         DashRed.Text = o.RedPotions?.ToString("#,0") ?? "–";
         DashRed.SetResourceReference(TextBlock.ForegroundProperty, o.RedPotions is { } rp && rp < _settings.MinRedPotions ? "BadText" : "Ink");
@@ -481,6 +481,9 @@ public partial class MainWindow : Window
         CbChannelHop.IsChecked = s.ChannelHop;
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
         TbHopWait.Text = s.HopWaitAtCampSeconds.ToString();
+        TbHopCooldown.Text = Math.Max(5, s.HopCooldownMinutes).ToString();
+        TbMaxDeaths.Text = s.MaxDeaths.ToString();
+        TbDeathWindow.Text = s.DeathWindowMinutes.ToString();
         CbLvRange.IsChecked = s.LevelRangeOn;
         TbLvBelow.Text = s.LevelBelow.ToString();
         TbLvAbove.Text = s.LevelAbove.ToString();
@@ -789,6 +792,9 @@ public partial class MainWindow : Window
             s.ChannelHop = CbChannelHop.IsChecked == true;
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
+            s.HopCooldownMinutes = I(TbHopCooldown.Text, 5, 60);
+            s.MaxDeaths = I(TbMaxDeaths.Text, 1, 20);
+            s.DeathWindowMinutes = I(TbDeathWindow.Text, 5, 480);
             s.LevelRangeOn = CbLvRange.IsChecked == true;
             s.LevelBelow = I(TbLvBelow.Text, 0, 50);
             s.LevelAbove = I(TbLvAbove.Text, 0, 50);
@@ -1572,7 +1578,8 @@ public partial class MainWindow : Window
             !int.TryParse(t.Trim(), out var v) ? "ใส่เป็นตัวเลขจำนวนเต็ม"
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
-        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
+        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300); R(TbHopCooldown, 5, 60);
+        R(TbMaxDeaths, 1, 20); R(TbDeathWindow, 5, 480);
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999);
         R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
@@ -1746,6 +1753,7 @@ public partial class MainWindow : Window
             var gained = (l.lv - f.lv) * 100 + (l.exp - f.exp);
             SumExp.Text = (gained >= 0 ? "+" : "") + gained.ToString("0.0") + "%";
             SumExpFrom.Text = $"Lv {f.lv} · {f.exp:0.00}%  →  Lv {l.lv} · {l.exp:0.00}%" + (l.lv > f.lv ? $"  (+{l.lv - f.lv} เลเวล)" : "");
+            if (gained == 0 && l.exp >= 100) { SumExp.Text = "MAX"; SumExpFrom.Text = $"Lv {l.lv} · เลเวลสูงสุดแล้ว"; }
         }
         else { SumExp.Text = "–"; SumExpFrom.Text = "ยังอ่านเลเวลจากเกมไม่ได้"; }
         if (n.GoldGained is { } gg)

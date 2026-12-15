@@ -909,6 +909,32 @@
                                                                 </StackPanel>
                                                             </StackPanel>
                                                         </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
+                                                                <TextBlock Text="💀  ตายซ้ำ" Style="{StaticResource CardTitle}"/>
+                                                                <TextBlock Text="ตายครบ → ไปแมปสำรอง → แมปสำรองตัวถัดไป · ตายครบทุกแมป = พักที่แคมป์ 15 / 30 / 60 นาที แล้วเริ่มแมปหลักใหม่" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                                                <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2" Margin="0,0,0,-14">
+                                                                    <StackPanel Margin="0,0,0,14">
+                                                                        <TextBlock Text="ตายกี่ครั้ง" Style="{StaticResource FLabel}"/>
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <Button Content="−" Tag="TbMaxDeaths|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายกี่ครั้ง"/>
+                                                                            <TextBox x:Name="TbMaxDeaths" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายกี่ครั้ง"/>
+                                                                            <Button Content="+" Tag="TbMaxDeaths|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายกี่ครั้ง"/>
+                                                                            <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                        </StackPanel>
+                                                                    </StackPanel>
+                                                                    <StackPanel Margin="0,0,0,14">
+                                                                        <TextBlock Text="ภายใน" Style="{StaticResource FLabel}"/>
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <Button Content="−" Tag="TbDeathWindow|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายภายในกี่นาที"/>
+                                                                            <TextBox x:Name="TbDeathWindow" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายภายในกี่นาที"/>
+                                                                            <Button Content="+" Tag="TbDeathWindow|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายภายในกี่นาที"/>
+                                                                            <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                        </StackPanel>
+                                                                    </StackPanel>
+                                                                </local:ResponsiveColumns>
+                                                            </StackPanel>
+                                                        </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
                                                             <StackPanel>
                                                                 <TextBlock Text="⏱  อยู่แมปสำรองนานแค่ไหน" Style="{StaticResource CardTitle}"/>
@@ -988,6 +1014,15 @@
                                                                         <TextBox x:Name="TbHopWait" Style="{StaticResource StepBox}" AutomationProperties.Name="รอที่ฐานก่อนย้าย"/>
                                                                         <Button Content="+" Tag="TbHopWait|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม รอที่ฐานก่อนย้าย"/>
                                                                         <TextBlock Text="วินาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="0,0,0,14">
+                                                                    <TextBlock Text="ย้ายแล้ว ย้ายอีกได้หลัง (เกมให้ต่ำสุด 5)" Style="{StaticResource FLabel}"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbHopCooldown|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ย้ายแล้ว ย้ายอีกได้หลัง"/>
+                                                                        <TextBox x:Name="TbHopCooldown" Style="{StaticResource StepBox}" AutomationProperties.Name="ย้ายแล้ว ย้ายอีกได้หลัง"/>
+                                                                        <Button Content="+" Tag="TbHopCooldown|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ย้ายแล้ว ย้ายอีกได้หลัง"/>
+                                                                        <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                                                     </StackPanel>
                                                                 </StackPanel>
                                                             </local:ResponsiveColumns>

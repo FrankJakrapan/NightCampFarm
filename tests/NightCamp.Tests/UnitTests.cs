@@ -68,6 +68,18 @@ public sealed class StopCancelsPendingClickTests
     }
 
     [Fact]
+    public void ExpText_MaxLevel_IsReadAsMax()
+    {
+        // เลเวล 99: ช่อง EXP ในเกมขึ้น "EXP MAX" (เจ้าของ 15 ธ.ค. 2026: หน้าสรุปอ่านเงินไม่ได้ทั้งวัน)
+        Assert.True(CdpGame.ExpMax("EXP MAX"));
+        Assert.False(CdpGame.ExpMax("EXP 45.67%"));
+        Assert.False(CdpGame.ExpMax(null));
+        Assert.Equal(45.67, CdpGame.Exp("EXP 45.67%"));
+        Assert.Null(CdpGame.Exp("EXP MAX"));
+        Assert.Contains("EXP MAX", new Observation { Screen = GameScreen.InGame, ExpPercent = 100, ExpMax = true }.Describe());
+    }
+
+    [Fact]
     public async Task CancelDuringStepDelay_SecondClickIsNeverSent()
     {
         var cdp = new StubCdp();

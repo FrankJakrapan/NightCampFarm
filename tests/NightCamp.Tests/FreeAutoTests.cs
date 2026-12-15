@@ -324,11 +324,44 @@ public sealed class FreeAutoTests : IDisposable
         await Run(e, TimeSpan.FromMinutes(3));
         Assert.Equal(1, _w.ChannelHops);
         _w.OthersOnMap = 1; // CH ใหม่ก็มีคนเข้ามา
-        await Run(e, TimeSpan.FromMinutes(5));
+        await Run(e, TimeSpan.FromMinutes(2));
         Assert.Equal(1, _w.ChannelHops);
-        await Run(e, TimeSpan.FromMinutes(5));
+        // ระหว่างพัก (5 นาทีนับจากย้ายเสร็จ) ฟาร์มต่อ แต่บอกบนจอว่ารออยู่ (เจ้าของ 15 ธ.ค. 2026: ดูเหมือนแอปไม่ย้าย)
+        var r = await e.TickAsync(CancellationToken.None);
+        Assert.Contains("ย้าย CH ได้หลัง", r.Plan);
+        await Run(e, TimeSpan.FromMinutes(3));
         log.Dispose();
         Assert.Equal(2, _w.ChannelHops);
+    }
+
+    [Fact]
+    public async Task HopCooldown_CountsFromHopDone_NotFromLeaving()
+    {
+        // เกมนับ 5 นาทีจากตอนย้ายเสร็จ: ถ้านับจากตอนเริ่มกลับฐาน (ก่อนย้ายจริง ~1 นาที) จะไปถึงฐานแล้วโดนเกมปฏิเสธ
+        _s.AutoPickMap = false;
+        _s.HopCooldownMinutes = 5;
+        _w.OthersOnMap = 1;
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        Assert.Equal(1, _w.ChannelHops);
+        Assert.Equal(_w.LastHopAt, e.State.LastHopUtc);
+    }
+
+    [Fact]
+    public async Task MaxLevel_ExpMax_StillLogsProgressAndGold()
+    {
+        // เลเวล 99: เกมขึ้น "EXP MAX" แทน % · เดิมอ่านไม่ออก = ไม่จด progress เลย หน้าสรุปไม่มีเงิน
+        _s.AutoPickMap = false;
+        _w.ExpMax = true;
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(40));
+        log.Dispose();
+        var p = Events("progress");
+        Assert.True(p.Count >= 2);
+        Assert.All(p, x => Assert.NotNull(x["gold"]));
+        var sum = NightSummary.FromDirectory(Path.Combine(_dir, "logs"))!;
+        Assert.NotNull(sum.GoldGained);
     }
 
     [Fact]
@@ -1178,6 +1211,31 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Contains(Events("death_guard"), x => x["action"]!.ToString() == "map_rejected" && x["map"]!.ToString() == Canyon);
         Assert.Equal(Oasis, e.State.AutoMain!.Name);
         Assert.Equal(Oasis, _w.Map);
+    }
+
+    [Fact]
+    public async Task MainMapChanged_WarpsStraightFromOldMap_NoWaitNoCamp()
+    {
+        // เจ้าของ 15 ธ.ค. 2026: เปลี่ยนแมปหลักจากเหมืองมด B3 เป็นหลุมดาว 2 แล้วแอปยืนรอ 90 วิ (นับแมปเก่าเป็นแมปไม่รู้จัก) ก่อนวาร์ปกลับแคมป์
+        _s.AutoPickMap = false;
+        _s.BackupMaps = [];
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(FakeWorld.Main, e.State.FarmingMap);
+        var before = _w.Commands.Count;
+
+        _s.MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Backup2 };
+        var changed = _clock.UtcNow;
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+
+        var after = _w.Commands.Skip(before).ToList();
+        Assert.DoesNotContain(after, c => c.cmd is WarpToCampCmd);
+        var travel = Assert.Single(after, c => c.cmd is TravelCmd);
+        Assert.True(((TravelCmd)travel.cmd).FromField);
+        Assert.True(travel.at - changed < TimeSpan.FromSeconds(15), $"ออกเดินทางหลังเปลี่ยนแมป {travel.at - changed}");
+        Assert.Equal(FakeWorld.Backup2, _w.Map);
+        Assert.True(_w.AutoOn);
     }
 }
 

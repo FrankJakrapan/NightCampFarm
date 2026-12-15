@@ -104,7 +104,6 @@ public sealed class AppSettings
     public int OffTargetGraceSeconds { get; set; } = 90;
     /// <summary>Do not leave for a farm map below this HP%; rest first (arriving weak got the character killed in testing).</summary>
     public int MinTravelHpPercent { get; set; } = 70;
-    /// <summary>ตายครบกี่ครั้งภายใน DeathWindowMinutes ถึงจะเลิกไปแมปนั้น</summary>
     /// <summary>ระหว่างเดินทาง ถ้า HP ต่ำกว่านี้และ AUTO ปิด จะเปิด AUTO ให้สู้กลับ</summary>
     public int FightBackHpPercent { get; set; } = 80;
     /// <summary>
@@ -118,6 +117,7 @@ public sealed class AppSettings
     /// <summary>ยาแดงรวมต่ำกว่านี้ = กลับไปซื้อยา · 0 = ปิด</summary>
     public int MinRedPotions { get; set; } = 40;
     public int ShopRetryMinutes { get; set; } = 10;
+    /// <summary>ตายครบกี่ครั้งภายใน DeathWindowMinutes ถึงจะเลิกไปแมปนั้น (ตั้งได้ในแท็บตั้งค่า การ์ด "ตายซ้ำ")</summary>
     public int MaxDeaths { get; set; } = 3;
     public int DeathWindowMinutes { get; set; } = 60;
     /// <summary>หลังเลิกแมปหลักเพราะตายซ้ำ จะอยู่แมปสำรองนานเท่านี้</summary>
@@ -155,7 +155,7 @@ public sealed class AppSettings
     /// <summary>กลับฐานแล้วรอกี่วินาทีก่อนย้าย (ให้พ้นการต่อสู้)</summary>
     public int HopWaitAtCampSeconds { get; set; } = 60;
     /// <summary>ย้ายแล้ว/ไปดูแล้วไม่มี CH ว่าง รออย่างน้อยกี่นาทีก่อนย้ายอีก (เกมให้ย้ายห่างกัน 5 นาที)</summary>
-    public int HopCooldownMinutes { get; set; } = 10;
+    public int HopCooldownMinutes { get; set; } = 5;
     /// <summary>ยาแดงให้ครบกี่ขวด (ขนาดที่เลือก)</summary>
     public int BuyRedTo { get; set; } = 100;
     /// <summary>เก็บยาแดงใหญ่สำรองไว้ด้วย (นอกจากยาขนาดหลัก): เกมกินยาขนาดหลักตามปกติ เลือดต่ำกว่า 30% เกมหยิบยาใหญ่เอง</summary>

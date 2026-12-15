@@ -73,7 +73,7 @@ public sealed partial class Engine
         _lastPlan = _lastMap = null; _lastScreen = null; _lastAuto = null;
         _boss = null; _bossMap = null; _bossLook = null; _fightBoss = null;
         _fightHoldSince = null; _fightHoldId = null; _fightHoldWarned = false;
-        _mainLevelHoldUntil = null;
+        _mainLevelHoldUntil = null; _hopWaitNote = null; _fieldWarpNoGoldUntil = null;
         _sellRetryAt = default; _sellFails = 0;
         _mapNow = null; _mapSince = default;
         _campWarpBlockedUntil = null; _campWarpFails = 0; _campWarpWhy = "";
