@@ -775,6 +775,27 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task FightingHuntedBoss_BagHeavy_FinishesTheFightBeforeGoingToCamp()
+    {
+        // เจ้าของ 16 ธ.ค. 2026: ตีบอสในลิสต์ล่าเหลือเลือด 71% แอปวาร์ปกลับแคมป์ไปขายของ
+        StartAtCamp();
+        AddBoss(TimeSpan.FromMinutes(30));
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(BossMapName, _w.Map);
+        _w.FightingBoss = ("king", "ราชาทดสอบ");
+        _w.Weight = _w.WeightMax * 85 / 100;
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.DoesNotContain(Events("action"), ev => ev["step"]?.ToString() == "shop");
+        // ยาแดงใกล้หมดจริงระหว่างตี: กลับไปซื้อ
+        _w.RedPotions = 3;
+        await Run(e, TimeSpan.FromMinutes(1));
+        log.Dispose();
+        Assert.Contains(Events("action"), ev => ev["step"]?.ToString() == "shop");
+    }
+
+    [Fact]
     public async Task BossOutsideHours_FarmsMain_NeverGoes()
     {
         AddBoss(TimeSpan.FromMinutes(30));

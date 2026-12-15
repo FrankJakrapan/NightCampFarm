@@ -714,7 +714,9 @@ public sealed partial class Engine
             else { State.LastShopUtc = null; State.RedAtShop = null; }
         }
 
-        if (ShopReason(o) is { } why
+        // ตีบอสในลิสต์ล่าอยู่: ของหนัก/ยาฟ้า/ซ่อม/ขายของ รอตีจบก่อน (เจ้าของ 16 ธ.ค. 2026: บอสเหลือเลือด 71% แอปวาร์ปกลับไปขายของ)
+        bool huntFight = HuntFightDefersShop(o);
+        if (!huntFight && ShopReason(o) is { } why
             && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes)))
         {
             if (!_s.UsePremiumShop && !IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp($"{why} · กลับแคมป์ไปหาลุงโกโก้", now);
@@ -725,10 +727,10 @@ public sealed partial class Engine
                 ("shop", ExpectKind.RedAtLeast, Math.Max(1, _s.MinRedPotions).ToString(), TimeSpan.FromSeconds(20)));
         }
 
-        if (SellPicksStep(o, now) is { } sell) return sell;
-        if (StoreCheckStep(o, now) is { } check) return check;
+        if (!huntFight && SellPicksStep(o, now) is { } sell) return sell;
+        if (!huntFight && StoreCheckStep(o, now) is { } check) return check;
 
-        if (LowRed(o))
+        if (LowRed(o) && !huntFight)
         {
             if (!IsCamp(o.MapName))
                 return ToCamp($"ยาแดงเหลือ {RedLeft(o)} (ต่ำกว่า {_s.MinRedPotions}) · วาร์ปกลับแคมป์ (AUTO ยังสู้อยู่)", now);
@@ -940,6 +942,14 @@ public sealed partial class Engine
         }
         return ($"กำลังตีบอส {fb.Name} อยู่ที่ {o.MapName} · ตีให้จบก่อน ไม่วาร์ป/ไม่ย้ายแมป", null, null);
     }
+
+    /// <summary>
+    /// AUTO กำลังตีบอสตัวที่ล่าอยู่บนแมปของมัน (FightBossHold ปล่อยให้ขั้นล่าบอสทำงาน): ไม่ออกไปร้าน/ขายของจนตีจบ
+    /// ยกเว้นยาแดงใกล้หมดจริง (ต่ำกว่า 1/4 ของที่ตั้ง อย่างน้อย 5 ขวด) · AUTO หยุดเพราะของหนัก 90% = AutoOn ปิด ไปขายตามปกติ
+    /// </summary>
+    bool HuntFightDefersShop(Observation o) =>
+        _fightBoss is { } fb && o.AutoOn && !IsCamp(o.MapName) && _boss is { } hb && hb.BossId == fb.Id && OnTarget(o.MapName, Target)
+        && !(_s.BuyPotions && RedLeft(o) is { } red && red < Math.Max(5, _s.MinRedPotions / 4));
 
     /// <summary>กลับแคมป์: วาร์ปตามปกติ · วาร์ปไม่ได้อยู่ (เงินไม่พอ/กดแล้วไม่ไป) = เดินกลับ</summary>
 

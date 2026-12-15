@@ -49,6 +49,8 @@ public sealed record Observation
     public double? ExpPercent { get; init; }
     /// <summary>เลเวลสูงสุดแล้ว: เกมขึ้น "EXP MAX" แทน % (ExpPercent = 100 ไว้ให้ตัวนับเงิน/ความคืบหน้าทำงานต่อ)</summary>
     public bool ExpMax { get; init; }
+    /// <summary>หน้าต่างเกมถูกย่อ: เกมยังเล่นต่อ อ่านจอได้ · ต้องกดเมื่อไหร่ แอปเปิดหน้าต่างกลับขึ้นมาเองก่อนกด</summary>
+    public bool Minimized { get; init; }
     public bool AutoOn { get; init; }
     /// <summary>ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (null = อ่านไม่ได้)</summary>
     public int? AutoSkipsHere { get; init; }
@@ -89,7 +91,7 @@ public sealed record Observation
     {
         GameScreen.InGame =>
             $"ในเกม · {CharName ?? "?"} Lv {Level?.ToString() ?? "?"} · แมป {MapName ?? "?"} · AUTO {(AutoOn ? "ON" : "OFF")} · HP {Hp}/{HpMax} · EXP {(ExpMax ? "MAX" : (ExpPercent?.ToString("0.00") ?? "?") + "%")} · น้ำหนัก {Weight}/{WeightMax}" +
-            (WindowOpen ? " · มีหน้าต่างเปิดอยู่" : ""),
+            (WindowOpen ? " · มีหน้าต่างเปิดอยู่" : "") + (Minimized ? " · หน้าต่างเกมย่ออยู่" : ""),
         GameScreen.CharacterSelect => $"หน้าเลือกตัวละคร · แผงขวา: {SelectedCharacter ?? "?"}",
         GameScreen.Summary => "หน้าสรุปคืนที่ผ่านมา",
         GameScreen.Dead => $"หมดแรง (ตาย) ที่ {MapName ?? "?"}",

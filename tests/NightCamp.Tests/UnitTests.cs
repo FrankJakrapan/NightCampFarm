@@ -11,12 +11,16 @@ public sealed class StopCancelsPendingClickTests
     sealed class StubCdp : ICdp
     {
         public int MousePresses;
+        /// <summary>หน้าต่างเกมถูกย่อ · RestoreWorks = สั่งเปิดกลับแล้วเปิดได้จริง</summary>
+        public bool Minimized, RestoreWorks = true;
+        public int Restores;
         public Task<JsonElement> SendAsync(string method, object? p, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             string json = method switch
             {
-                "Browser.getWindowForTarget" => """{"bounds":{"windowState":"normal"}}""",
+                "Browser.getWindowForTarget" => Minimized ? """{"windowId":1,"bounds":{"windowState":"minimized"}}""" : """{"windowId":1,"bounds":{"windowState":"normal"}}""",
+                "Browser.setWindowBounds" => Restore(),
                 "Input.dispatchMouseEvent" => Record(p),
                 "Runtime.evaluate" => Eval(JsonSerializer.SerializeToElement(p).GetProperty("expression").GetString()!),
                 _ => "{}",
@@ -30,10 +34,45 @@ public sealed class StopCancelsPendingClickTests
             return "{}";
         }
 
-        static string Eval(string expr) =>
-            expr.StartsWith("location.href")
-                ? """{"result":{"type":"string","value":"https://play.nightcamp.app/|visible|1280"}}"""
+        string Restore()
+        {
+            Restores++;
+            if (RestoreWorks) Minimized = false;
+            return "{}";
+        }
+
+        string Eval(string expr) =>
+            expr == "document.visibilityState" ? $$$"""{"result":{"type":"string","value":"{{{(Minimized ? "hidden" : "visible")}}}"}}"""
+            : expr.StartsWith("location.href")
+                ? $$$"""{"result":{"type":"string","value":"https://play.nightcamp.app/|{{{(Minimized ? "hidden" : "visible")}}}|1280"}}"""
                 : """{"result":{"type":"string","value":"{\"x\":100,\"y\":100}"}}""";
+    }
+
+    [Fact]
+    public async Task MinimizedGameWindow_IsRestoredBeforeClicking()
+    {
+        // เจ้าของ 16 ธ.ค. 2026: ย่อหน้าต่างเกมแล้วแอปหยุดกด ตัวละครฟาร์มจนกระเป๋าหนัก 90% แล้วตาย
+        var cdp = new StubCdp { Minimized = true };
+        var game = new CdpGame(cdp, new AppSettings()) { StepDelay = TimeSpan.FromSeconds(10) };
+        using var cts = new CancellationTokenSource();
+        var task = game.ExecuteAsync(new SelectServerCmd("Stardust"), cts.Token);
+        for (int i = 0; i < 400 && cdp.MousePresses == 0 && !task.IsCompleted; i++) await Task.Delay(25);
+        cts.Cancel(); // ตัวจำลองตอบได้แค่การกดครั้งแรก
+        try { await task; } catch (OperationCanceledException) { }
+        Assert.Equal(1, cdp.Restores);
+        Assert.False(cdp.Minimized);
+        Assert.Equal(1, cdp.MousePresses);
+    }
+
+    [Fact]
+    public async Task MinimizedGameWindow_CannotRestore_NeverClicks()
+    {
+        var cdp = new StubCdp { Minimized = true, RestoreWorks = false };
+        var game = new CdpGame(cdp, new AppSettings()) { StepDelay = TimeSpan.FromMilliseconds(10) };
+        var r = await game.ExecuteAsync(new SelectServerCmd("Stardust"), CancellationToken.None);
+        Assert.False(r.Ok);
+        Assert.Contains("ถูกย่อ", r.Detail);
+        Assert.Equal(0, cdp.MousePresses);
     }
 
     [Theory]

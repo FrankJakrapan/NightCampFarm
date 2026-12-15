@@ -175,11 +175,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
         if (!(Str("url") ?? "").Contains("nightcamp"))
             return new Observation { Screen = GameScreen.Blocked, BlockReason = "แท็บที่เชื่อมอยู่ไม่ใช่หน้าเกม" };
-        if (minimized != null)
-            return new Observation { Screen = GameScreen.Blocked, BlockReason = minimized };
-        if (Str("vis") == "hidden")
+        // ถูกย่อ: เกมยังเล่นต่อ (เปิดเบราว์เซอร์แบบไม่พักหน้าเกม) อ่านจอตามปกติ ไม่เปิดหน้าต่างขึ้นมาทับงานผู้ใช้จนกว่าจะต้องกด (EnsureInputAllowed)
+        // (เจ้าของ 16 ธ.ค. 2026: เดิมย่อแล้วแอปหยุดทั้งหมด ตัวละครฟาร์มต่อจนกระเป๋าหนัก 90% AUTO หยุดแล้วตาย)
+        bool mini = minimized != null;
+        if (!mini && Str("vis") == "hidden")
             return new Observation { Screen = GameScreen.Blocked, BlockReason = "แท็บเกมถูกซ่อน (สลับแท็บหรือย่อหน้าต่าง)" };
-        if (o.GetProperty("w").GetInt32() < _s.MinViewportWidth && !await WidenWindowAsync(ct))
+        if (!mini && o.GetProperty("w").GetInt32() < _s.MinViewportWidth && !await WidenWindowAsync(ct))
             return new Observation { Screen = GameScreen.Blocked, BlockReason = $"หน้าต่างเกมแคบกว่า {_s.MinViewportWidth}px" };
 
         var zone = Str("zone");
@@ -198,6 +199,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         return new Observation
         {
             Screen = screen,
+            Minimized = mini,
             MapName = Str("mapTitle") ?? zone,
             MapId = Str("mapId"),
             CharName = Str("name"),
@@ -1527,13 +1529,35 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     async Task EnsureInputAllowed(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (await WindowStateProblemAsync(ct) is { } w) throw new InputBlockedException(w);
+        if (await WindowStateProblemAsync(ct) is { } w && !await RestoreWindowAsync(ct)) throw new InputBlockedException(w + " เปิดกลับขึ้นมาเองไม่ได้");
         var s = await EvalAsync<string>("location.href + '|' + document.visibilityState + '|' + innerWidth", ct) ?? "";
         var parts = s.Split('|');
         if (parts.Length < 3 || !parts[0].Contains("nightcamp")) throw new InputBlockedException("แท็บไม่ใช่หน้าเกม");
         if (parts[1] != "visible") throw new InputBlockedException("แท็บเกมไม่ได้แสดงอยู่");
         if (int.TryParse(parts[2], out var w2) && w2 < _s.MinViewportWidth && !await WidenWindowAsync(ct))
             throw new InputBlockedException("หน้าต่างแคบเกินไป");
+    }
+
+    /// <summary>หน้าต่างเกมถูกย่อแต่ต้องกด: เปิดกลับเป็นหน้าต่างปกติ แล้วรอจนหน้าเกมแสดงอยู่จริงก่อนกด (ตำแหน่งปุ่มถูกต้อง)</summary>
+    async Task<bool> RestoreWindowAsync(CancellationToken ct)
+    {
+        try
+        {
+            var r = await _cdp.SendAsync("Browser.getWindowForTarget", null, ct);
+            int id = r.GetProperty("windowId").GetInt32();
+            await _cdp.SendAsync("Browser.setWindowBounds", new { windowId = id, bounds = new { windowState = "normal" } }, ct);
+            for (int i = 0; i < 20; i++)
+            {
+                await Wait(250, ct);
+                if (await WindowStateProblemAsync(ct) == null && await EvalAsync<string>("document.visibilityState", ct) == "visible")
+                {
+                    await Wait(500, ct); // ให้หน้าเกมวาดใหม่ครบก่อนกด
+                    return true;
+                }
+            }
+            return false;
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException or InvalidOperationException or KeyNotFoundException) { return false; }
     }
 
     /// <summary>
