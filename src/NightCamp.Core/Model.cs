@@ -158,7 +158,8 @@ public sealed class BossPick
 /// <summary>อยู่แมปบอสแล้ว: เห็นบอส = เปิด AUTO แล้วเลือกบอสเป็นเป้า · ไม่เห็น = เดินไปจุดเกิดของบอส (ระหว่างทาง AUTO ปิด)</summary>
 /// <summary>Settled: ถึงจุดเกิดแล้วรอบนี้ (AUTO ตีมอนรอบ ๆ ได้ ไม่เดินกลับจุดเกิดจนกว่าจะห่างมาก)
 /// StopWhenLow: เลือดน้อยแล้วหยุดเดินเปิด AUTO สู้ก่อน (ตั้งค่า "หยุดสู้ระหว่างเดินทาง") · ปิด = เดินไปหาบอสต่อ กินยาไประหว่างทาง</summary>
-public sealed record HuntBossCmd(string BossId, string Name, bool Settled = false, bool StopWhenLow = false, bool Area = false) : GameCommand($"ตามตีบอส {Name}");
+/// <summary>RoundStart = เวลาเริ่มรอบเกิดนี้: ข่าว "แชนแนลนี้ล้มบอสแล้ว" ก่อนเวลานี้เป็นของรอบก่อน ไม่นับ</summary>
+public sealed record HuntBossCmd(string BossId, string Name, bool Settled = false, bool StopWhenLow = false, bool Area = false, DateTimeOffset? RoundStart = null) : GameCommand($"ตามตีบอส {Name}");
 
 public abstract record GameCommand(string Title);
 

@@ -794,7 +794,7 @@ public sealed partial class Engine
                 State.BossArriveUtc ??= now;
                 if (BossSearch(o, now, hb, goalText) is { } bs) return bs;
                 if (_boss == null) return ($"ข้ามบอส {hb.Name} · กลับไปฟาร์มตามปกติ", null, null);
-                return ($"{goalText} · อยู่ {hb.MapName}" + (o.Channel is { } ch ? $" CH {ch}" : ""), new HuntBossCmd(hb.BossId, hb.Name, State.BossLookSinceUtc != null || State.BossEverSeen, _s.TravelFightBack, hb.Area is { Count: > 0 }), null);
+                return ($"{goalText} · อยู่ {hb.MapName}" + (o.Channel is { } ch ? $" CH {ch}" : ""), new HuntBossCmd(hb.BossId, hb.Name, State.BossLookSinceUtc != null || State.BossEverSeen, _s.TravelFightBack, hb.Area is { Count: > 0 }, hb.Start), null);
             }
             if (!o.AutoOn)
             {

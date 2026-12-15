@@ -775,6 +775,19 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task HuntBoss_TellsTheGameWhenThisRoundStarted()
+    {
+        // เจ้าของ 16 ธ.ค. 2026: ข่าว "แชนแนลนี้ล้มบอสแล้ว" ของรอบก่อนทำให้ข้ามบอสรอบนี้ทั้งที่เห็นบอสเลือดเต็ม (เงินหมดค่าวาร์ป)
+        StartAtCamp();
+        var b = AddBoss(TimeSpan.FromMinutes(30));
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        var hunt = _w.Commands.Select(c => c.cmd).OfType<HuntBossCmd>().First();
+        Assert.Equal(b.Start, hunt.RoundStart);
+    }
+
+    [Fact]
     public async Task FightingHuntedBoss_BagHeavy_FinishesTheFightBeforeGoingToCamp()
     {
         // เจ้าของ 16 ธ.ค. 2026: ตีบอสในลิสต์ล่าเหลือเลือด 71% แอปวาร์ปกลับแคมป์ไปขายของ

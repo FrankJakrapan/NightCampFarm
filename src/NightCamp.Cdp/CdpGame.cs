@@ -1133,7 +1133,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     async Task<CommandResult> HuntBoss(HuntBossCmd c, CancellationToken ct)
     {
         var json = await EvalAsync<string>($$"""
-            ((boss, name, settled, lowStop, area) => {
+            ((boss, name, settled, lowStop, area, roundStart) => {
               const g = window.__nc && window.__nc.game, p = g && g.player, A = NC.Auto, T = NC.Travel;
               if (!g || !p) return JSON.stringify({ err: 'ยังไม่อยู่ในเกม' });
               const isBoss = x => x && (x.type === boss || x.stype === boss) && !x.dead && !(x.hp <= 0);
@@ -1145,9 +1145,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
               const walking = !!(T && T.on && T.target && T.target.map === g.mapId);
               const hpf = hpOf(p), canWalk = !lowStop || (walking ? hpf >= 0.35 : hpf >= 0.6); // ปิด "หยุดสู้ระหว่างเดินทาง" = เดินต่อ กินยาไประหว่างทาง
               const e = nearest(g, p);
-              // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (35 นาทีล่าสุด = รอบนี้) และไม่เห็นบอส: ข้ามได้เลย ไม่ต้องยืนรอ
+              // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (รอบนี้: หลังเวลาเริ่มรอบ) และไม่เห็นบอส: ข้ามได้เลย ไม่ต้องยืนรอ
+              // (เดิมนับข่าว 35 นาทีล่าสุด ข่าวของรอบก่อนเลยติดมา: เห็นบอสเลือด 92-100% แล้วข้าม เสียค่าวาร์ปฟรี 65 รอบในคืนเดียว)
               const ch = NC.OnlineChannels ? NC.OnlineChannels.current() : null;
-              const dn = !e && Object.values(window.__ncBossDown || {}).find(x => x && x.boss === boss && Date.now() - x.t < 35 * 60000 && String(x.ch) === String(ch));
+              const since = roundStart > 0 ? roundStart : Date.now() - 35 * 60000;
+              const dn = !e && Object.values(window.__ncBossDown || {}).find(x => x && x.boss === boss && x.t >= since && String(x.ch) === String(ch));
               if (dn) return JSON.stringify({ down: true, phase: dn.phase });
               // เกมประกาศว่าบอสย่านอยู่แมปไหน (25 นาทีล่าสุด แชนแนลนี้): อยู่คนละแมป = ให้แอปไปแมปนั้นเลย
               const H = (window.__ncRootBoss || {})[boss], hint = !e && H && H.out && H.map && Date.now() - H.t < 25 * 60000 && String(H.ch) === String(ch) ? H : null;
@@ -1197,7 +1199,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
               let picked = false;
               if (e && !goal.far) try { picked = A.target === e || !!A.pick(g, e); } catch (er) {}
               return JSON.stringify({ seen: !!e, dist: goal ? d(goal.x, goal.y) : null, hp: bossHp, picked, auto: !!A.on, low: !!(goal && goal.far), spot: !!goal });
-            })({{JsonSerializer.Serialize(c.BossId)}}, {{JsonSerializer.Serialize(c.Name)}}, {{(c.Settled ? "true" : "false")}}, {{(c.StopWhenLow ? "true" : "false")}}, {{(c.Area ? "true" : "false")}})
+            })({{JsonSerializer.Serialize(c.BossId)}}, {{JsonSerializer.Serialize(c.Name)}}, {{(c.Settled ? "true" : "false")}}, {{(c.StopWhenLow ? "true" : "false")}}, {{(c.Area ? "true" : "false")}}, {{(c.RoundStart?.ToUnixTimeMilliseconds() ?? 0)}})
             """, ct) ?? "";
         try
         {
