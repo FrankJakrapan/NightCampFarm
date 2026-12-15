@@ -107,37 +107,61 @@ public static class EdgeLauncher
     public static string DefaultProfileDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NightCampMonitor", "EdgeProfile");
 
-    /// <summary>เบราว์เซอร์ที่ใช้เปิดเกม: "chrome" (chrome.exe) หรือ "edge" (อย่างอื่นทั้งหมด)</summary>
-    public static string KindOf(string? path) =>
-        string.Equals(Path.GetFileName(path ?? ""), "chrome.exe", StringComparison.OrdinalIgnoreCase) ? "chrome" : "edge";
+    /// <summary>เบราว์เซอร์ที่ใช้เปิดเกม: "chrome" (Chrome/Chromium) หรือ "edge" (อย่างอื่นทั้งหมด)</summary>
+    public static string KindOf(string? path)
+    {
+        var name = Path.GetFileName(path ?? "");
+        return name.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("google-chrome", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("google-chrome-stable", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("chromium", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("chromium-browser", StringComparison.OrdinalIgnoreCase)
+            ? "chrome" : "edge";
+    }
+
+    static string? OnPath(params string[] names)
+    {
+        var pathVar = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var dir in pathVar.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var name in names)
+            {
+                var full = Path.Combine(dir, name);
+                if (File.Exists(full)) return full;
+            }
+        return null;
+    }
 
     /// <summary>ที่ติดตั้งปกติของ Edge / Chrome ในเครื่องนี้ · null = ไม่ได้ติดตั้ง</summary>
     public static string? FindBrowser(string kind)
     {
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-               pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-               local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string[] paths = kind == "chrome"
-            ? [Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"), Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"), Path.Combine(local, @"Google\Chrome\Application\chrome.exe")]
-            : [Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"), Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe")];
-        return paths.FirstOrDefault(File.Exists);
+        if (OperatingSystem.IsWindows())
+        {
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                   pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                   local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[] paths = kind == "chrome"
+                ? [Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"), Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"), Path.Combine(local, @"Google\Chrome\Application\chrome.exe")]
+                : [Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"), Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe")];
+            return paths.FirstOrDefault(File.Exists);
+        }
+        if (OperatingSystem.IsMacOS())
+        {
+            string[] mac = kind == "chrome"
+                ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"]
+                : ["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+            return mac.FirstOrDefault(File.Exists) ?? OnPath(kind == "chrome" ? "google-chrome" : "microsoft-edge");
+        }
+        // Linux: หาใน PATH ก่อน แล้วค่อยดูที่ติดตั้งแบบแพ็กเกจ
+        return kind == "chrome"
+            ? OnPath("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+              ?? new[] { "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium" }.FirstOrDefault(File.Exists)
+            : OnPath("microsoft-edge", "microsoft-edge-stable")
+              ?? new[] { "/usr/bin/microsoft-edge", "/usr/bin/microsoft-edge-stable", "/opt/microsoft/msedge/msedge" }.FirstOrDefault(File.Exists)
+              ?? FindBrowser("chrome");
     }
 
     /// <summary>ที่อยู่ที่ตั้งไว้ไม่มีไฟล์ (เช่น เครื่องอื่น): หา Edge หรือ Chrome ในที่ติดตั้งปกติ</summary>
-    static string? FindBrowser()
-    {
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-               pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-               local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return new[]
-        {
-            Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
-            Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"),
-            Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"),
-            Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"),
-            Path.Combine(local, @"Google\Chrome\Application\chrome.exe"),
-        }.FirstOrDefault(File.Exists);
-    }
+    static string? FindBrowser() => FindBrowser("edge") ?? FindBrowser("chrome");
 
     /// <summary>
     /// พอร์ตที่ไม่มีโปรแกรมไหนเปิดฟังอยู่ (รวมถึงเบราว์เซอร์ของแอปอื่น) เริ่มไล่จาก start
@@ -178,8 +202,10 @@ public static class EdgeLauncher
 
     public static bool SameFolder(string a, string b)
     {
-        static string Norm(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p));
-        return string.Equals(Norm(a), Norm(b), StringComparison.OrdinalIgnoreCase);
+        static string Norm(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Replace('\\', Path.DirectorySeparatorChar)));
+        bool windowsStyle = OperatingSystem.IsWindows()
+            || System.Text.RegularExpressions.Regex.IsMatch(a, @"^[A-Za-z]:") || System.Text.RegularExpressions.Regex.IsMatch(b, @"^[A-Za-z]:");
+        return string.Equals(Norm(a), Norm(b), windowsStyle ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     /// <summary>
