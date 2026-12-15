@@ -233,6 +233,8 @@ public sealed class FakeWorld : IGame
     /// <summary>บัฟนอกแถบสกิลที่ยังไม่ได้ติ๊ก "บัฟค้างไว้" ในเกม · BuffsStuck = ติ๊กแล้วไม่ติด</summary>
     public int? BuffsOff;
     public bool BuffsStuck;
+    /// <summary>ชื่อตัวละครบน HUD อ่านไม่ได้ชั่วคราว</summary>
+    public bool HideName;
 
     public Task<Observation> ObserveAsync(CancellationToken ct)
     {
@@ -245,7 +247,7 @@ public sealed class FakeWorld : IGame
                 Screen = Screen,
                 MapName = Map,
                 MapId = Map,
-                CharName = Characters[Selected],
+                CharName = HideName ? null : Characters[Selected],
                 Level = Level,
                 WindowOpen = Screen == GameScreen.InGame && OpenWindow != null,
                 Hp = Hp,

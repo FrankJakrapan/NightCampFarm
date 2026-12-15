@@ -298,10 +298,33 @@ public sealed class SellList
     /// <summary>มีการเปลี่ยน (อาจมาจากเธรดของ engine)</summary>
     public event Action? Changed;
 
-    public SellWhen When { get { lock (_gate) return _when; } }
-    public IReadOnlyList<SellPick> Picks { get { lock (_gate) return _picks.Values.ToList(); } }
+    string? _owner;
+    /// <summary>
+    /// ตัวละครที่เล่นอยู่: เห็นและขายเฉพาะของตัวนี้ ของตัวอื่นเก็บไว้ในไฟล์เดิม · null = ยังไม่รู้ (เห็นทั้งหมด)
+    /// เปลี่ยนตัว = "ขายตอนนี้" ที่สั่งค้างไว้ยกเลิก (กลับมาแล้วไม่พาไปขายเองทันที เหมือนปิดแอปแล้วเปิดใหม่)
+    /// </summary>
+    public string? Owner
+    {
+        get { lock (_gate) return _owner; }
+        set
+        {
+            bool change;
+            lock (_gate)
+            {
+                if (_owner == value) return;
+                change = _when == SellWhen.Now && _owner != null;
+                if (!change) _owner = value;
+            }
+            if (change) Edit(() => { _ordered.Clear(); _owner = value; }); else Changed?.Invoke();
+        }
+    }
+    bool Mine(SellPick p) => _owner == null || p.Character == _owner;
+    bool MineOrdered => _ordered.Any(u => _picks.TryGetValue(u, out var p) && Mine(p));
+
+    public SellWhen When { get { lock (_gate) return MineOrdered ? _when : SellWhen.NotYet; } }
+    public IReadOnlyList<SellPick> Picks { get { lock (_gate) return _picks.Values.Where(Mine).ToList(); } }
     /// <summary>ของที่ยืนยันสั่งขายแล้ว (engine ขายเฉพาะพวกนี้)</summary>
-    public IReadOnlyList<SellPick> Ordered { get { lock (_gate) return _picks.Values.Where(p => _ordered.Contains(p.U)).ToList(); } }
+    public IReadOnlyList<SellPick> Ordered { get { lock (_gate) return _picks.Values.Where(p => _ordered.Contains(p.U) && Mine(p)).ToList(); } }
     public bool IsOrdered(long u) { lock (_gate) return _ordered.Contains(u); }
     public bool Has(long u) { lock (_gate) return _picks.ContainsKey(u); }
     /// <summary>ขายรอบก่อนไม่ได้เพราะอะไร</summary>
@@ -309,12 +332,13 @@ public sealed class SellList
 
     public void Add(IEnumerable<SellPick> picks) => Edit(() => { foreach (var p in picks) if (!_ordered.Contains(p.U)) { _picks[p.U] = p; _notes.Remove(p.U); } });
     public void Remove(IEnumerable<long> us) => Edit(() => { foreach (var u in us) { _picks.Remove(u); _notes.Remove(u); _ordered.Remove(u); } });
-    public void Clear() => Edit(() => { _picks.Clear(); _notes.Clear(); _ordered.Clear(); });
+    public void Clear() => Remove(Picks.Select(p => p.U).ToList());
     /// <summary>สั่งขายทุกชิ้นที่อยู่ในลิสต์ตอนนี้ · กดซ้ำระหว่างขาย = ขายชิ้นที่เลือกเพิ่มต่อด้วย · NotYet = เลิกขายชิ้นที่ยังไม่ได้ขาย</summary>
     public void Order(SellWhen when) => Edit(() =>
     {
-        _when = when;
-        if (when == SellWhen.NotYet) _ordered.Clear(); else _ordered.UnionWith(_picks.Keys);
+        if (when != SellWhen.NotYet) _when = when; // ยังไม่สั่ง: ไม่เหลือใครสั่งค้างไว้แล้ว Edit ตั้งให้เอง
+        var mine = _picks.Values.Where(Mine).Select(p => p.U).ToList();
+        if (when == SellWhen.NotYet) _ordered.ExceptWith(mine); else _ordered.UnionWith(mine);
     });
 
     /// <summary>อ่านกระเป๋าใหม่แล้ว: ชิ้นของตัวนี้ที่ไม่อยู่แล้ว หรือขายไม่ได้แล้ว (ใส่/ล็อก) เอาออกจากลิสต์ · คืนจำนวนที่เอาออก</summary>
