@@ -56,4 +56,4 @@ dotnet build src/NightCamp.App
 dotnet test NightCampMonitor.slnx
 ```
 
-ออกเวอร์ชัน: ดูขั้นตอนหัวไฟล์ [installer/release.ps1](installer/release.ps1)
+ออกเวอร์ชัน: [RELEASING.md](RELEASING.md)
