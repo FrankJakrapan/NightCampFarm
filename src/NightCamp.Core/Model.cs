@@ -47,6 +47,8 @@ public sealed record Observation
     /// <summary>จำนวนครั้งที่แอปแก้อาการหันซ้ายขวาอยู่กับที่ (สลับเก็บของ/ไล่มอน) ตั้งแต่โหลดหน้าเกม</summary>
     public int? LootFlipFixes { get; init; }
     public double? ExpPercent { get; init; }
+    /// <summary>เลเวลสูงสุดแล้ว: เกมขึ้น "EXP MAX" แทน % (ExpPercent = 100 ไว้ให้ตัวนับเงิน/ความคืบหน้าทำงานต่อ)</summary>
+    public bool ExpMax { get; init; }
     public bool AutoOn { get; init; }
     /// <summary>ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (null = อ่านไม่ได้)</summary>
     public int? AutoSkipsHere { get; init; }
@@ -86,7 +88,7 @@ public sealed record Observation
     public string Describe() => Screen switch
     {
         GameScreen.InGame =>
-            $"ในเกม · {CharName ?? "?"} Lv {Level?.ToString() ?? "?"} · แมป {MapName ?? "?"} · AUTO {(AutoOn ? "ON" : "OFF")} · HP {Hp}/{HpMax} · EXP {ExpPercent?.ToString("0.00") ?? "?"}% · น้ำหนัก {Weight}/{WeightMax}" +
+            $"ในเกม · {CharName ?? "?"} Lv {Level?.ToString() ?? "?"} · แมป {MapName ?? "?"} · AUTO {(AutoOn ? "ON" : "OFF")} · HP {Hp}/{HpMax} · EXP {(ExpMax ? "MAX" : (ExpPercent?.ToString("0.00") ?? "?") + "%")} · น้ำหนัก {Weight}/{WeightMax}" +
             (WindowOpen ? " · มีหน้าต่างเปิดอยู่" : ""),
         GameScreen.CharacterSelect => $"หน้าเลือกตัวละคร · แผงขวา: {SelectedCharacter ?? "?"}",
         GameScreen.Summary => "หน้าสรุปคืนที่ผ่านมา",

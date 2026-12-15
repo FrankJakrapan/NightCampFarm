@@ -75,6 +75,22 @@ public sealed class FarmSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task NoGold_MainMapChanged_WalksViaCamp_NoStuck()
+    {
+        // เจ้าของ 15 ธ.ค. 2026 (ตัวละครใหม่ เงิน 0): แอปกดวาร์ปที่ไม่ไปไหนซ้ำ 3 รอบแล้วค้าง · ต้องเดินไปเองแทน
+        _s.MinRedPotions = 0;
+        _w.NoGoldForWarp = true;
+        await Run(TimeSpan.FromMinutes(2));
+        _s.MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Backup2 };
+        _s.BackupMaps = [];
+        await Run(TimeSpan.FromMinutes(8));
+        Assert.Contains(_w.Commands, c => c.cmd is WalkToCampCmd);
+        Assert.Equal(FakeWorld.Backup2, _w.Map);
+        Assert.True(_w.AutoOn);
+        Assert.Empty(Events("recover_fail"));
+    }
+
+    [Fact]
     public async Task WarpThatNeverLands_SwitchesToWalking()
     {
         _w.RedPotions = 38;

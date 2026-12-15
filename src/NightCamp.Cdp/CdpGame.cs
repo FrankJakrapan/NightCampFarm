@@ -215,7 +215,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             Gold = Long(Str("coins")),
             Weight = wt,
             WeightMax = wtMax,
-            ExpPercent = Exp(Str("xp")),
+            ExpPercent = ExpMax(Str("xp")) ? 100 : Exp(Str("xp")),
+            ExpMax = ExpMax(Str("xp")),
             AutoOn = B("auto"),
             AutoSkipsHere = Int(Str("skipMons")),
             AutoBuffsOff = Int(Str("buffsOff")),
@@ -611,10 +612,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         await StopQuestAuto(ct);
         await CloseWindows(ct);
         // เงินไม่พอค่าวาร์ป: ปุ่มวาร์ปกดได้แต่ไม่ไปไหน แอปเคยรอ/กดซ้ำจนยาหมดแล้วตาย · อ่านราคาไม่ได้ = ลองวาร์ปตามเดิม
-        if (warpOnly && await EvalAsync<bool>($$"""
+        bool noGold = await EvalAsync<bool>($$"""
             (name => { try { const p = window.__nc.game.player, id = Object.keys(NC.MAPS).find(k => NC.MAPS[k].name === name), w = id && NC.MapWin.kit.warpOf(id);
               return !!w && typeof w.cost === 'number' && (p.coins ?? p.gold ?? Infinity) < w.cost; } catch (e) { return false; } })({{JsonSerializer.Serialize(c.Map.Name)}})
-            """, ct)) return CommandResult.Fail(FailCodes.NoGold);
+            """, ct);
+        if (noGold && (warpOnly || c.FromField)) return CommandResult.Fail(FailCodes.NoGold);
+        // ตัวละครใหม่/เงินหมด: เดินไปเอง (วาร์ปแมประหว่างทางที่จ่ายไหว) แทนกดวาร์ปที่ไม่ไปไหน (เคยกดซ้ำ 3 รอบแล้วค้าง 5 นาที)
+        if (noGold) return await WalkRoute(c, ct);
         var startZone = await Zone(ct);
         await Key("m", ct);
         await MapPause(ct);
@@ -1589,7 +1593,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     static long? Long(string? s) => s != null && long.TryParse(Digits(s), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
     static string Digits(string s) => new(s.Where(char.IsAsciiDigit).ToArray());
 
-    static double? Exp(string? s)
+    /// <summary>เลเวลสูงสุด: เกมขึ้น "EXP MAX" แทน % (เดิมอ่านไม่ออก = ไม่จดความคืบหน้า/เงินเลยทั้งคืน)</summary>
+    public static bool ExpMax(string? s) => s != null && s.Contains("MAX", StringComparison.OrdinalIgnoreCase);
+
+    public static double? Exp(string? s)
     {
         if (s == null) return null;
         var m = Regex.Match(s, @"(\d+(?:\.\d+)?)\s*%");

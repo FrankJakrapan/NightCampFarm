@@ -78,6 +78,8 @@ public sealed class RunState
 
     public string? FarmingMap { get; set; }
     public DateTimeOffset? FarmingSinceUtc { get; set; }
+    /// <summary>แมปที่เพิ่งฟาร์มอยู่ก่อนออกมา (ยังนับเป็นแมปฟาร์มของเรา แม้เพิ่งเอาออกจากตั้งค่า) · ถึงแคมป์/เริ่มฟาร์มแมปใหม่ = ลืม</summary>
+    public string? LeftFarmMap { get; set; }
     public ProgressSnapshot? Baseline { get; set; }
     public DateTimeOffset? LastProgressUtc { get; set; }
 

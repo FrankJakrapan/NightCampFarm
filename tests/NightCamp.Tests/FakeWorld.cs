@@ -32,6 +32,8 @@ public sealed class FakeWorld : IGame
     public int Selected { get; set; } = 2;
     public int Hp { get; set; } = 981;
     public double Exp { get; set; } = 10;
+    /// <summary>เลเวลสูงสุด: เกมขึ้น "EXP MAX" (ตัวอ่านหน้าเกมให้ ExpPercent = 100)</summary>
+    public bool ExpMax { get; set; }
     public int Level { get; set; } = 70;
     /// <summary>หน้าต่างที่เปิดค้างบนจอ (เช่นการ์ดคำขอเป็นเพื่อน) · null = ไม่มี · แอปสั่งปิดแล้วหาย</summary>
     public string? OpenWindow { get; set; }
@@ -147,6 +149,8 @@ public sealed class FakeWorld : IGame
     public bool InParty { get; set; }
     public int Channel { get; set; } = 3;
     public int ChannelHops { get; set; }
+    /// <summary>เวลาที่ย้าย CH เสร็จจริง (คำสั่งย้ายใช้เวลารอที่ฐานก่อน)</summary>
+    public DateTimeOffset? LastHopAt { get; set; }
     /// <summary>ใบคูณ: มีกี่ใบ / ใบที่ใช้อยู่หมดเมื่อไหร่ (null = ไม่มีระบบ)</summary>
     public Dictionary<string, int>? BoostHave { get; set; }
     public Dictionary<string, DateTimeOffset> BoostUntil { get; } = [];
@@ -252,7 +256,8 @@ public sealed class FakeWorld : IGame
                 WindowOpen = Screen == GameScreen.InGame && OpenWindow != null,
                 Hp = Hp,
                 HpMax = 981,
-                ExpPercent = Math.Round(Exp, 2),
+                ExpPercent = ExpMax ? 100 : Math.Round(Exp, 2),
+                ExpMax = ExpMax,
                 Gold = Gold,
                 Weight = Weight,
                 WeightMax = WeightMax,
@@ -335,7 +340,7 @@ public sealed class FakeWorld : IGame
                 BoostHave[c.Kind]--;
                 if (!BoostServerSlow) BoostUntil[c.Kind] = _clock.UtcNow + TimeSpan.FromMinutes(30);
             }),
-            ChangeChannelCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; Channel++; ChannelHops++; OthersOnMap = 0; }),
+            ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel++; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { Bag = new BagSnapshot { Character = "h" } },
@@ -378,7 +383,8 @@ public sealed class FakeWorld : IGame
             return CommandResult.Fail(FailCodes.LevelOutOfRange);
         _resting = false;
         if (c.FromField && Unvisited.Contains(c.Map.Name)) return CommandResult.Fail(FailCodes.NoWarp);
-        if (Unvisited.Remove(c.Map.Name))
+        if (c.FromField && NoGoldForWarp) return CommandResult.Fail(FailCodes.NoGold);
+        if (Unvisited.Remove(c.Map.Name) | NoGoldForWarp) // เงินไม่พอค่าวาร์ป = เดินไปเองแบบแมปที่ยังไม่เคยไป
         {
             // วาร์ปไปจุดใกล้สุดแล้วเดินต่อ: ระหว่างเดินอยู่แมปทางผ่าน AUTO ปิด
             Walks++;

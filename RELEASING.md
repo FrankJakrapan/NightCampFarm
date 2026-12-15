@@ -14,12 +14,23 @@
 
 ## GitHub Actions (CI/CD)
 
-มี 2 workflow ใน [.github/workflows/](.github/workflows/) ดูผลได้ที่แท็บ **Actions** ของ repo
+มี 3 workflow ใน [.github/workflows/](.github/workflows/) ดูผลได้ที่แท็บ **Actions** ของ repo
 
 | ไฟล์ | ทำงานเมื่อ | ทำอะไร |
 |---|---|---|
 | [ci.yml](.github/workflows/ci.yml) | push ขึ้น branch ไหนก็ได้ / เปิด PR | `dotnet test` ถ้าพังจะขึ้นกากบาทแดงข้าง commit |
+| [automerge.yml](.github/workflows/automerge.yml) | เปิด/อัปเดต PR ไป master | กด Enable auto-merge ให้เอง → GitHub merge เมื่อ `ci` ผ่าน (ไม่ลบ branch) |
 | [release.yml](.github/workflows/release.yml) | push แท็กที่ขึ้นต้นด้วย `v` | เช็กแท็ก → เทส → ลง Inno Setup → `release.ps1 -NoGit` → `gh release create` |
+
+### กฎของ master (ตั้งไว้ 15 ธ.ค. 2026)
+
+- master รับเฉพาะ commit ที่ `ci` (เช็กชื่อ `test`) ผ่านแล้ว ห้าม force push และห้ามลบ master
+- **ทีม:** push ขึ้น master ตรง ๆ ไม่ได้ ให้ push branch แล้วเปิด Pull Request ไปที่ master
+- **auto-merge ทั้ง repo:** เปิด PR แล้วไม่ต้องกดอะไร automerge.yml เปิด auto-merge ให้เอง พอ `ci` ผ่าน GitHub merge เข้า master ทันที ถ้า `ci` ไม่ผ่าน จะไม่ merge (แก้แล้ว push ขึ้น branch เดิม เทสรอบใหม่ผ่านก็ merge เอง)
+- **ไม่ merge เอง:** PR จาก fork (คนนอก repo) และ PR ฉบับร่าง (Draft) ยังไม่อยากให้เข้า master ให้เปิดเป็น Draft ไว้ก่อน
+- merge เข้า master แล้วยังไม่ถึงคนเล่น ต้องรอเจ้าของออกเวอร์ชัน (`-Publish`)
+- **เจ้าของ repo (admin):** ข้ามกฎได้ `release.ps1 -Publish` ของเจ้าของยัง merge และ push master ตรงได้เหมือนเดิม คนอื่นรัน `-Publish` จะ push master ไม่ผ่าน ให้เปิด PR แทน แล้วให้เจ้าของติดแท็ก
+- ตั้งค่าอยู่ที่ GitHub → Settings → Rules → Rulesets → "master ต้องผ่าน CI"
 
 release.yml เช็กก่อนทำ:
 

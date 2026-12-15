@@ -181,7 +181,7 @@ public sealed partial class Engine
 
     bool IsCamp(string? map) => map != null && _s.CampNames.Contains(map);
     bool IsKnownFarmMap(string? map) => map != null &&
-        (map == _s.MainMap.Name || map == State.AutoMain?.Name || _s.BackupMaps.Any(b => b.Name == map)
+        (map == _s.MainMap.Name || map == State.AutoMain?.Name || _s.BackupMaps.Any(b => b.Name == map) || map == State.LeftFarmMap
          || State.MapStats.ContainsKey(map) || State.TestQueue?.Any(m => m.Name == map) == true
          || (_s.BossHuntOn || SeasonWantsBoss) && State.BossList?.Any(b => b.MapName == map || b.Area?.Any(a => a.Name == map) == true) == true);
 
@@ -461,6 +461,13 @@ public sealed partial class Engine
             State.Attempts.Remove(key);
             return Report(obs, $"{plan} · ไม่มีปุ่มวาร์ปไป {ftc.Map.Name} จากที่นี่ กลับแคมป์ก่อน", cmd);
         }
+        if (!res.Ok && cmd is TravelCmd { FromField: true } gtc && res.Detail == FailCodes.NoGold)
+        {
+            // เงินไม่พอค่าวาร์ปตรงจากแมปฟาร์ม: กลับแคมป์ก่อน (วาร์ปไม่ไหวก็เดิน) แล้วเดินไปแมปใหม่ · 10 นาทีค่อยลองวาร์ปตรงอีก (ฟาร์มแล้วมีเงิน)
+            _fieldWarpNoGoldUntil = now + TimeSpan.FromMinutes(10);
+            State.Attempts.Remove(key);
+            return Report(obs, $"{plan} · เงินไม่พอค่าวาร์ปไป {gtc.Map.Name} กลับแคมป์ก่อนแล้วเดินไป", cmd);
+        }
         if (!res.Ok && (cmd is WarpToCampCmd || res.CampUnreachable))
         {
             if (cmd is ShopTripCmd)
@@ -557,7 +564,12 @@ public sealed partial class Engine
         // The hunt robot ticks only one monster in AUTO: tick all once we are there.
         if (cmd is TravelCmd) State.BotTravel = res.Ok && res.Detail?.Contains("บอท") == true;
         if (State.BotTravel) State.NeedAllMonsters = true;
-        if (cmd is ChangeChannelCmd) _log.Write("channel_hop", new { ok = true, detail = res.Detail });
+        if (cmd is ChangeChannelCmd)
+        {
+            _log.Write("channel_hop", new { ok = true, detail = res.Detail });
+            // นับเวลาพักจากตอนย้ายเสร็จจริง (เกมนับ 5 นาทีจากตอนย้าย ไม่ใช่ตอนเริ่มกลับฐาน ~1 นาทีก่อนหน้า)
+            State.LastHopUtc = _clock.UtcNow;
+        }
         if (cmd is ShopTripCmd)
         {
             State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}";
@@ -790,8 +802,9 @@ public sealed partial class Engine
                     ("auto-on", ExpectKind.AutoIs, "true", TimeSpan.FromSeconds(10)));
             }
             // ทดสอบแมป EXP: ไม่ย้าย CH (กลับฐานรอ 60 วิแล้วเดินทางใหม่ เสียเกือบ 2 นาทีต่อแมป จับเวลาใหม่ทุกครั้ง)
+            _hopWaitNote = null;
             if (State.TestQueue == null && HopCommand(o, now, target) is { } hop) return hop;
-            var progressText = TrackProgress(o, now, goalText);
+            var progressText = TrackProgress(o, now, goalText) + (_hopWaitNote is { } hw ? " · " + hw : "");
             var unstick = StuckCommand(o, now);
             return unstick == null
                 ? (progressText, null, null)
@@ -807,6 +820,7 @@ public sealed partial class Engine
         if (IsCamp(o.MapName))
         {
             State.OffTargetSinceUtc = null;
+            State.LeftFarmMap = null;
             if (o.AutoOn)
             {
                 State.CampAutoSinceUtc ??= now;
@@ -847,13 +861,14 @@ public sealed partial class Engine
             // Our own farm map but not the goal (map switch / deadline). Walking needs AUTO off, which is how the
             // character died once; warping to camp is instant and AUTO keeps fighting until the warp lands.
             // AUTO chasing a monster across the border into the next map is not a map switch: give it a moment.
+            // ยังอยู่แมปที่เพิ่งฟาร์ม (เปลี่ยนแมปหลักในตั้งค่า/ครบเวลาแมปสำรอง) = ย้ายแมปจริง ไม่ใช่ไล่มอนข้ามเขต: ไปเลยไม่ต้องรอ
             State.OffTargetSinceUtc ??= now;
-            if (!fleeing && now - State.OffTargetSinceUtc.Value < TimeSpan.FromSeconds(20))
+            if (!fleeing && o.MapName != State.LeftFarmMap && now - State.OffTargetSinceUtc.Value < TimeSpan.FromSeconds(20))
                 return ($"{goalText} · AUTO อยู่ {o.MapName} (อาจไล่มอนข้ามเขต) รอดู", null, null);
             State.OffTargetSinceUtc = null;
             // ย้ายแมปฟาร์ม: วาร์ปจากตรงนี้ไปแมปใหม่เลยเหมือนผู้เล่นกดเอง (AUTO สู้อยู่จนวาร์ปลง) ไม่แวะแคมป์
             // · แมปที่ไม่มีปุ่มวาร์ป (ต้องเดิน) เท่านั้นที่ยังกลับแคมป์ก่อน เพราะเดินจากแมปมอนต้องปิด AUTO
-            if (IsKnownFarmMap(target.Name) && !_noFieldWarp.Contains(target.Name))
+            if (IsKnownFarmMap(target.Name) && !_noFieldWarp.Contains(target.Name) && !(_fieldWarpNoGoldUntil is { } ng && now < ng))
             {
                 if (!fleeing && _s.TravelFightBack && o.HpPercent is { } shp && shp < _s.MinTravelHpPercent)
                     return ($"{goalText} · HP {shp:0}% · สู้/กินยาให้ถึง {_s.MinTravelHpPercent}% ก่อนไป {target.Name}", null, null);
@@ -1083,6 +1098,7 @@ public sealed partial class Engine
     {
         State.FarmingMap = map;
         State.FarmingSinceUtc = now;
+        State.LeftFarmMap = null;
         _log.Write("farm_confirmed", new { map, goal = State.Goal.ToString() });
         if (State.Goal == FarmGoal.Backup && State.BackupStartedUtc == null)
         {
@@ -1103,6 +1119,7 @@ public sealed partial class Engine
     {
         if (State.FarmingMap == null) return;
         _log.Write("farm_end", new { map = State.FarmingMap, reason, since = State.FarmingSinceUtc });
+        State.LeftFarmMap = State.FarmingMap;
         State.FarmingMap = null;
         State.FarmingSinceUtc = null;
     }
@@ -1204,6 +1221,10 @@ public sealed partial class Engine
     /// ย้าย CH: มีคนอื่นในแมปฟาร์มต่อเนื่อง HopAfterSeconds (คนเดินผ่านไม่นับ: หายไปเกิน 15 วิ เริ่มนับใหม่)
     /// ไม่ย้ายตอนอยู่ปาร์ตี้ · ย้ายห่างกันอย่างน้อย HopCooldownMinutes (เกมเองให้ย้ายห่าง 5 นาที)
     /// </summary>
+    string? _hopWaitNote;
+    /// <summary>วาร์ปตรงจากแมปฟาร์มแล้วเงินไม่พอ: ถึงเวลานี้ไปทางแคมป์แทน</summary>
+    DateTimeOffset? _fieldWarpNoGoldUntil;
+
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? HopCommand(Observation o, DateTimeOffset now, MapRef target)
     {
         if (!_s.ChannelHop || o.InParty || o.OthersOnMap is not { } others) { State.CrowdSinceUtc = null; return null; }
@@ -1214,8 +1235,14 @@ public sealed partial class Engine
             State.CrowdLastUtc = now;
         }
         else if (State.CrowdLastUtc is { } last2 && now - last2 > TimeSpan.FromSeconds(15)) State.CrowdSinceUtc = null;
+        _hopWaitNote = null;
         if (State.CrowdSinceUtc is not { } since || now - since < TimeSpan.FromSeconds(Math.Max(10, _s.HopAfterSeconds))) return null;
-        if (State.LastHopUtc is { } lh && now - lh < TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes))) return null;
+        if (State.LastHopUtc is { } lh && lh + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes)) is var next && now < next)
+        {
+            // ยังไม่ครบเวลาพักหลังย้ายครั้งก่อน: ฟาร์มต่อ แต่บอกบนจอว่ารออยู่ (เดิมเงียบ ดูเหมือนแอปไม่ย้าย)
+            _hopWaitNote = $"มีคนอื่น {others} คน · ย้าย CH ได้หลัง {ToLocal(next):HH:mm}";
+            return null;
+        }
         if (LowRed(o)) return null; // ยาใกล้หมด ให้ขั้นไปร้านทำก่อน
         return ($"มีคนอื่น {others} คนใน {target.Name} (CH {o.Channel}) · กลับฐานแล้วย้าย CH", new ChangeChannelCmd(target, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300)),
             ("channel", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(30)));
