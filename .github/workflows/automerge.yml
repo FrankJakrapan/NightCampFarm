@@ -1,0 +1,26 @@
+# auto-merge ทั้ง repo: เปิด/อัปเดต PR → กด "Enable auto-merge" ให้เอง แล้ว GitHub merge เข้า master เมื่อ ci (test) ผ่าน
+# (กฎ master "master ต้องผ่าน CI" บังคับให้รอเทสผ่านก่อน · เทสไม่ผ่าน = ไม่ merge)
+# ไม่ merge เอง: PR จาก fork (คนนอก repo public) · PR ฉบับร่าง (กด Ready for review แล้วค่อย merge)
+# merge แล้วยังไม่ถึงคนเล่น: ต้องรอเจ้าของออกเวอร์ชันด้วย release.ps1 -Publish
+name: automerge
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: เปิด auto-merge (merge commit · ไม่ลบ branch)
+        run: gh pr merge "$PR" --auto --merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
