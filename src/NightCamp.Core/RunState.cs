@@ -51,6 +51,8 @@ public sealed class RunState
     public int Version { get; set; } = 1;
     public string SessionId { get; set; } = Guid.NewGuid().ToString("N")[..12];
     public DateTimeOffset StartedUtc { get; set; }
+    /// <summary>ข้อมูลนี้เป็นของตัวละครไหน · null = ยังไม่เคยเห็นตัวในเกม หรือไฟล์จากเวอร์ชันก่อน</summary>
+    public string? Character { get; set; }
 
     public FarmGoal Goal { get; set; } = FarmGoal.Main;
     /// <summary>แมปที่วาร์ปไปแล้วเกมพาไปลงโซนข้างเคียง: ชื่อแมป → โซนที่ลง (ฟาร์มที่โซนนั้นเลย ไม่เดินต่อ)</summary>
@@ -335,7 +337,47 @@ public sealed class StateStore(string path)
         if (File.Exists(Path)) File.Delete(Path);
     }
 
+    /// <summary>ไฟล์ของตัวละครที่ไม่ได้เล่นอยู่: data\chars\ชื่อ-รหัส\ (รหัสกันชื่อที่ใช้เป็นชื่อโฟลเดอร์ไม่ได้แล้วซ้ำกัน)</summary>
+    public static string CharacterDir(string statePath, string name)
+    {
+        var safe = string.Concat(name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)))[..8];
+        return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(statePath) ?? ".", "chars", safe + "-" + id);
+    }
+
+    /// <summary>ไฟล์ที่เปลี่ยนตามตัวละคร (ชื่อเดียวกันทั้งตอนใช้อยู่และตอนเก็บ)</summary>
+    (string Live, string File)[] CharacterFiles => [(ExpTestStore.PathNextTo(Path), "exptest.json"), (Path, "state.json")];
+
+    public bool HasKept(string name) => CharacterFiles.Any(f => File.Exists(System.IO.Path.Combine(CharacterDir(Path, name), f.File)));
+
+    /// <summary>เก็บไฟล์ของตัวที่เลิกเล่น · null = ไม่รู้ว่าของใคร (ไฟล์จากเวอร์ชันก่อน) เก็บแยกไว้ ไม่ลบ</summary>
+    public void Keep(string? name)
+    {
+        var dir = name == null ? System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path) ?? ".", "chars", "ไม่รู้ว่าตัวไหน") : CharacterDir(Path, name);
+        Directory.CreateDirectory(dir);
+        foreach (var (live, file) in CharacterFiles)
+            if (File.Exists(live)) File.Move(live, System.IO.Path.Combine(dir, file), true);
+    }
+
+    /// <summary>หยิบไฟล์ของตัวนี้กลับมาเป็นไฟล์ที่ใช้อยู่ · null = ตัวใหม่ ไม่เคยเก็บไว้</summary>
+    public RunState? Take(string name)
+    {
+        foreach (var (live, file) in CharacterFiles)
+            if (System.IO.Path.Combine(CharacterDir(Path, name), file) is var kept && File.Exists(kept)) File.Move(kept, live, true);
+        return Load();
+    }
+
     string KeepPath => Path + ".boss-skip";
+    string KeepCharacterPath => Path + ".character";
+
+    /// <summary>ตัวละครที่เล่นอยู่ตอนกดเริ่มคืนใหม่ · อ่านแล้วลบไฟล์</summary>
+    public string? TakeKeptCharacter()
+    {
+        if (!File.Exists(KeepCharacterPath)) return null;
+        var name = File.ReadAllText(KeepCharacterPath).Trim();
+        File.Delete(KeepCharacterPath);
+        return name.Length > 0 ? name : null;
+    }
 
     /// <summary>
     /// เริ่มคืนใหม่ (ปุ่ม "เริ่มคืนใหม่"/--new-night): ล้างสถานะทั้งหมด แต่จำบอสที่ล้ม/ข้ามไปแล้วในรอบเกิดนี้ไว้
@@ -343,8 +385,10 @@ public sealed class StateStore(string path)
     /// </summary>
     public void NewNight(DateTimeOffset now)
     {
-        var keep = Load()?.BossSkip.Where(kv => kv.Value > now).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var last = Load();
+        var keep = last?.BossSkip.Where(kv => kv.Value > now).ToDictionary(kv => kv.Key, kv => kv.Value);
         Delete();
+        if (last?.Character is { } who) AtomicFile.WriteAllText(KeepCharacterPath, who);
         if (keep is { Count: > 0 }) AtomicFile.WriteAllText(KeepPath, JsonSerializer.Serialize(keep, Json));
     }
 

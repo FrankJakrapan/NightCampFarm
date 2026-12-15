@@ -20,6 +20,7 @@ public partial class MainWindow
     sealed record BagFile(BagSnapshot Bag, Dictionary<string, MarketPrice> Market, DateTimeOffset? MarketUtc, Dictionary<string, MarketAsk>? Asks = null);
 
     readonly SellList _sellList = new(SellListPath);
+    string? _sellOwner;
     BagSnapshot? _bag;
     Dictionary<string, MarketPrice> _market = [];
     /// <summary>ราคาถูกสุดที่วางขายอยู่ตอนตรวจ · ถามแล้วเมื่อไม่นานนี้ไม่ถามซ้ำ (ขายเสร็จแต่ละรอบอ่านกระเป๋าใหม่)</summary>
@@ -90,11 +91,9 @@ public partial class MainWindow
 
     void SetupBag()
     {
-        try
-        {
-            if (File.Exists(BagPath) && JsonSerializer.Deserialize<BagFile>(File.ReadAllText(BagPath)) is { Bag: { } b } f) { _bag = b; _market = f.Market ?? []; _marketAt = f.MarketUtc; _asks = f.Asks ?? []; }
-        }
-        catch (Exception ex) when (ex is IOException or JsonException) { }
+        LoadBag(BagPath);
+        _sellList.Owner = _sellOwner = _bag?.Character;
+        if (_bag != null && _bag.Character != _charShown) _charShown = null; // ของคนละตัวกับสถานะล่าสุด: เริ่มฟาร์มแล้วค่อยจัดใหม่
         _sellShown = _sellList.When;
         _sellList.Changed += () => Dispatcher.BeginInvoke(SellListChanged); // engine ขายเสร็จแจ้งมาจากเธรดอื่น
         ThemeManager.Changed += ShowBagRows; // สีชื่อกับออปปรับตามพื้นหลังของธีม
@@ -159,6 +158,8 @@ public partial class MainWindow
     async Task TakeBagAsync(CdpGame game, BagSnapshot bag, string? note, CancellationToken ct)
     {
         _bag = bag;
+        _sellList.Owner = bag.Character;
+        if (_charShown != bag.Character) _charShown = null; // ตรวจของอีกตัวตอนแอปหยุด: เริ่มฟาร์มแล้วหน้าจอตามตัวที่เล่นจริง
         _sellList.Sync(bag);
         ShowBag();
         var state = TxtBagState.Text;
@@ -181,7 +182,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is CdpException or OperationCanceledException or JsonException) { note ??= "ถามราคาตลาดกลางไม่สำเร็จ"; }
         ShowBag();
         if (note != null) TxtBagState.Text += " · " + note;
-        try { AtomicFile.WriteAllText(BagPath, JsonSerializer.Serialize(new BagFile(_bag, _market, _marketAt, _asks))); } catch (IOException) { }
+        SaveBag();
     }
 
     // ---------- รูปของ ----------
@@ -699,7 +700,10 @@ public partial class MainWindow
     void SellListChanged()
     {
         // สั่งขายไว้แล้วกลับเป็นยังไม่สั่ง = engine ขายเสร็จรอบหนึ่ง: อ่านของใหม่ให้ตรงกับในเกม
-        bool done = _sellShown != SellWhen.NotYet && _sellList.When == SellWhen.NotYet && !_sellCancelled;
+        // (เปลี่ยนตัวละครก็กลับเป็นยังไม่สั่ง แต่ไม่ได้ขายเสร็จ)
+        bool other = _sellOwner != _sellList.Owner;
+        _sellOwner = _sellList.Owner;
+        bool done = !other && _sellShown != SellWhen.NotYet && _sellList.When == SellWhen.NotYet && !_sellCancelled;
         _sellShown = _sellList.When;
         _sellCancelled = false;
         if (_errand == null) _sellNote = null;

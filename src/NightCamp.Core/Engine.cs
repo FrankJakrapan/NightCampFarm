@@ -40,13 +40,7 @@ public sealed partial class Engine
         var loaded = store.Load();
         if (loaded != null)
         {
-            State = loaded;
-            // Commands that were in flight when the app closed are not trusted: re-read the screen.
-            State.Pending = null;
-            State.Baseline = null;
-            // "แมปสำรองใช้ไม่ได้" เป็นผลของรายการแมปสำรองตอนนั้น: เปิดแอปใหม่ (รายการอาจแก้แล้ว) ไม่โชว์ค้างให้เข้าใจผิด
-            if (State.Goal == FarmGoal.Main && State.GoalReason is { } gr && (gr.Contains("แมปสำรองที่ผ่านเงื่อนไข") || gr.Contains("แมปสำรองใช้ไม่ได้")))
-                State.GoalReason = null;
+            State = Reopened(loaded);
             log.SetSession(State.SessionId);
             log.Write("resume", new
             {
@@ -59,7 +53,7 @@ public sealed partial class Engine
         }
         else
         {
-            State = new RunState { StartedUtc = clock.UtcNow, BossSkip = store.TakeKeptBossSkip(clock.UtcNow) };
+            State = new RunState { StartedUtc = clock.UtcNow, BossSkip = store.TakeKeptBossSkip(clock.UtcNow), Character = store.TakeKeptCharacter() };
             log.SetSession(State.SessionId);
             log.Write("session_start", new { character = settings.CharacterName, main = settings.MainMap.Name });
         }
@@ -180,7 +174,7 @@ public sealed partial class Engine
     /// <summary>แผนกินยาล่าสุด (สำหรับแสดงบนหน้าจอแอป)</summary>
     public PotionPlanner.Plan? PotionPlan { get; private set; }
     /// <summary>เงิน/EXP/ยาที่ใช้ต่อชั่วโมง จากเกมจริง</summary>
-    public Economy Economy { get; } = new();
+    public Economy Economy { get; private set; } = new();
 
     /// <summary>แผนยาฟ้าล่าสุด</summary>
     public PotionPlanner.Plan? SpPlan { get; private set; }
@@ -195,6 +189,7 @@ public sealed partial class Engine
     {
         var now = _clock.UtcNow;
         var obs = await _game.ObserveAsync(ct);
+        await UseCharacterAsync(obs, now, ct);
         _obsMapId = obs.MapId;
         if (obs.Level is { } olv) _obsLevel = olv;
         CancelTestIfAsked(now);
@@ -1655,6 +1650,8 @@ public sealed partial class Engine
         if (_testRequest is { } cat && o.Level is { } lv0)
         {
             _testReplan = null;
+            if (_testOther && State.MapBook is { Count: > 0 } own) cat = [.. own.Where(m => m.Blocked == null)];
+            _testOther = false;
             if (_s.ExpTestEveryLv > 0) State.ExpTestAutoBaseLv = lv0; // ทดสอบแล้ว (กดเองหรืออัตโนมัติ): รอบหน้านับจากเลเวลนี้
             var q = ExpTestPlan.Pick(cat, _s, lv0, State.MapStats);
             var (wlo, whi) = ExpTestPlan.LvWindow(_s, lv0);
@@ -2724,7 +2721,7 @@ public sealed partial class Engine
         _store.Delete();
         // บอสที่ล้ม/ข้ามไปแล้วในรอบเกิดนี้ยังจำไว้ (เริ่มคืนใหม่แล้วกลับไปหาบอสที่เพิ่งล้ม = เดินหาเปล่า ๆ)
         var now = _clock.UtcNow;
-        State = new RunState { StartedUtc = now, BossSkip = State.BossSkip.Where(kv => kv.Value > now).ToDictionary(kv => kv.Key, kv => kv.Value) };
+        State = new RunState { StartedUtc = now, Character = State.Character, BossSkip = State.BossSkip.Where(kv => kv.Value > now).ToDictionary(kv => kv.Key, kv => kv.Value) };
         _log.SetSession(State.SessionId);
         _log.Write("session_start", new { character = _s.CharacterName, main = _s.MainMap.Name });
         Save();

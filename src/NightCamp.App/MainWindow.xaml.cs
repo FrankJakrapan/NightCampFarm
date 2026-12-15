@@ -183,6 +183,7 @@ public partial class MainWindow : Window
         _runner = null;
         _engine = null;
         _cdp = null;
+        ReloadSaved();
         SetRunUi(running: false);
         KeepAwake(false);
         SetPill("หยุดแล้ว (" + reason + ")", PillIdle);
@@ -328,7 +329,7 @@ public partial class MainWindow : Window
         bool heavy = o.Weight is { } w2 && o.WeightMax is > 0 && 100.0 * w2 / o.WeightMax.Value >= _settings.ShopWeightPercent;
         DashBagBar.SetResourceReference(Border.BackgroundProperty, heavy ? "Warn" : "Coal");
 
-        if (o.Level is { } lv) DashLvLabel.Text = $"เลเวล {lv}";
+        DashLvLabel.Text = o.Level is { } lv ? $"เลเวล {lv}" : "เลเวล";
         DashExp.Text = o.ExpPercent is { } xp ? $"{xp:0.00}%" : "–";
         DashGold.Text = o.Gold is { } g ? g.ToString("#,0") : "–";
         DashRed.Text = o.RedPotions?.ToString("#,0") ?? "–";
@@ -342,6 +343,7 @@ public partial class MainWindow : Window
         TxtSeen.Text = r.Seen;
         TxtPlan.Text = r.Plan;
         _lastSeen = r.Observation; _lastPlanText = r.Plan; _lastTickAt = DateTimeOffset.UtcNow; _fault = null;
+        FollowCharacter(_engine?.State.Character);
         ShowLive(r.Observation);
         RefreshExpTest(r.Observation);
         if (_engine is { } en)
@@ -1041,6 +1043,7 @@ public partial class MainWindow : Window
             var st = new StateStore(StatePath).Load();
             _savedCharLv = st?.MapBookLv;
             _savedSeason = st?.Season;
+            _charShown ??= st?.Character;
             if (st?.MapBook is { Count: > 0 } book) { _catalog = book; return; }
         }
         catch (Exception) { }
