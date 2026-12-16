@@ -58,11 +58,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       o.chars = [...document.querySelectorAll('.cs-root [data-a=plate] .th')].map(e => e.textContent.trim());
       if (!o.chars.length) o.chars = [...document.querySelectorAll('.cs-root .cs-plate')].sort((a, b) => (+a.dataset.slot) - (+b.dataset.slot))
         .map(e => (e.querySelector('.cs-plate-n')?.textContent || '').trim()).filter(Boolean);
-      o.zone = t('#sq [data-f=zone]'); o.name = t('#sq [data-f=name]'); o.lv = t('#sq [data-f=lv]');
+      o.zone = t('#sq [data-f=zone]'); o.name = t('#sq [data-f=name]');
       // เกม 16 ธ.ค. 2026 (game-20261216-1352) รวมเลเวลไว้ช่องเดียว "Lv 24 | Job Lv 30" (data-f=lvs) · จอมือถือเก็บไว้ที่ data-lv ของกรอบหน้า
       // อ่านเฉพาะเลขหลัง "Lv" ตัวแรก: ส่งทั้งข้อความไป C# จะได้ 2430 (รวมเลขเลเวลอาชีพ)
-      if (!o.lv) { const ls = t('#sq [data-f=lvs]'), lm = ls && ls.match(/Lv\s*(\d+)/i), fc = q('#sq [data-f=face]');
-        o.lv = lm ? lm[1] : (fc && fc.parentNode && fc.parentNode.dataset.lv) || null; }
+      // ช่อง data-f=lv เดิมใช้ได้เฉพาะเกมเวอร์ชันเก่า: เกมใหม่ไม่มีแล้ว ตัวแรกที่เจอใน #sq คือเลเวลมอน/บอสที่เล็งอยู่ (Lv 99 อ่านได้ 90)
+      { const ls = t('#sq [data-f=lvs]'), lm = ls && ls.match(/Lv\s*(\d+)/i), fc = q('#sq [data-f=face]');
+        o.lv = lm ? lm[1] : (fc && fc.parentNode && fc.parentNode.dataset.lv) || (q('#sq [data-f=lvs]') ? null : t('#sq [data-f=lv]')); }
       // โซนย่อยของแมปเดียวกัน (เช่น บ่อน้ำแห้ง/ขอบโอเอซิส ใน โอเอซิสแห้งขอด) = ยังอยู่แมปนั้น: รายงานชื่อแมปหลัก
       try { const g0 = window.__nc?.game, m0 = g0 && window.NC && NC.MAPS && NC.MAPS[g0.mapId];
         if (m0 && m0.name && o.zone && o.zone !== m0.name && (m0.zones || []).some(z => z && z.name === o.zone)) o.mapTitle = m0.name;
