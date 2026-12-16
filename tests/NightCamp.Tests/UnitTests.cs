@@ -259,4 +259,10 @@ public sealed class ServerMaintenanceTests
     [Fact] public void OtherServersTagged_OursOpen() => Assert.False(CdpGame.ServerUnderMaintenance(OnlyOthersDown, "Stardust"));
     [Fact] public void SelectedServerNotice_NotCountedForUs() => Assert.False(CdpGame.ServerUnderMaintenance(LastRowOpen, "Stardust"));
     [Fact] public void CaseInsensitive() => Assert.True(CdpGame.ServerUnderMaintenance(AllDown, "stardust"));
+
+    // เกม Season 2 (16 ธ.ค. 2026): หน้าการ์ดโปสเตอร์ ป้าย (ใหม่/แนะนำ/เล่นล่าสุด) มาก่อนชื่อ
+    const string CardsOursOpen = "ใหม่ Nightfall ลื่นไหล 79 ms ยังไม่เคยเข้า ใหม่ Moonlight ลื่นไหล 88 ms ยังไม่เคยเข้า ใหม่ เล่นล่าสุด Stardust กำลังเช็ก… ยังไม่มีตัวละคร แนะนำ Sunflare ปิดปรับปรุง ยังไม่เคยเข้า";
+    const string CardsOursDown = "ใหม่ Nightfall ลื่นไหล 79 ms ยังไม่เคยเข้า ใหม่ เล่นล่าสุด Stardust ปิดปรับปรุง Z3nz Lv 1 · อีก 2 ตัว แนะนำ Sunflare ลื่นไหล 75 ms";
+    [Fact] public void Cards_NextServerDown_OursOpen() => Assert.False(CdpGame.ServerUnderMaintenance(CardsOursOpen, "Stardust"));
+    [Fact] public void Cards_OursDown() => Assert.True(CdpGame.ServerUnderMaintenance(CardsOursDown, "Stardust"));
 }

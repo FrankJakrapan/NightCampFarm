@@ -40,9 +40,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       const o = { url: location.href, vis: document.visibilityState, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, titles, up: Math.round(performance.now() / 1000) };
       o.summary = titles.some(x => x.includes('สรุปคืนที่ผ่านมา')) || btns.some(b => b.startsWith('เยี่ยม'));
       // หน้าเลือกเซิร์ฟเวอร์มี 2 แบบ: หน้าแรกเต็มจอ (.ss-root) และหน้าต่างลอยบนหน้าเลือกตัว (#sq .win[data-p=server])
-      o.server = vis(q('.ss-root .ss-panel')) || vis(q('#sq .win[data-p=server]'));
+      // เกม Season 2 (16 ธ.ค. 2026): หน้าเต็มจอเป็นการ์ดโปสเตอร์ (.ss-root .ss-cards .ss-card) ไม่มี .ss-panel แล้ว
+      const ssp = q('.ss-root .ss-panel') || q('.ss-root .ss-cards');
+      o.server = vis(ssp) || vis(q('#sq .win[data-p=server]'));
       // รายชื่อเซิร์ฟเวอร์ (ไว้ดูว่าเซิร์ฟเวอร์ของเรา "ปิดปรับปรุง" ไหม)
-      if (o.server) { const sp = vis(q('#sq .win[data-p=server]')) ? q('#sq .win[data-p=server]') : q('.ss-root .ss-panel'); o.ssText = sp ? (sp.innerText || '').replace(/\s+/g, ' ') : null; }
+      if (o.server) { const sp = vis(q('#sq .win[data-p=server]')) ? q('#sq .win[data-p=server]') : ssp; o.ssText = sp ? (sp.innerText || '').replace(/\s+/g, ' ') : null; }
       o.login = titles.some(x => x.startsWith('เข้าสู่ระบบ') || x.startsWith('สมัครสมาชิก')) || t('.cs-acct-name b') === 'ยังไม่ได้เข้าสู่ระบบ';
       // game v0.3.15x: name plates fade (opacity 0) over the canvas; the root and the Play button are what matter
       o.charSel = vis(q('.cs-root .cs-plates')) || (vis(q('.cs-root')) && !!q('.cs-root .cs-plate') && [...document.querySelectorAll('.cs-play')].some(vis));
@@ -400,10 +402,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // หน้าต่างเลือกเซิร์ฟเวอร์ที่ลอยอยู่ข้างบน (ถ้ามี) ไม่งั้นหน้าแรกเต็มจอ (.ss-root อยู่นอก #sq)
         var scope = await EvalAsync<bool>("(() => { const w = document.querySelector('#sq .win[data-p=server]'); return !!w && w.getBoundingClientRect().width > 0; })()", ct)
             ? "#sq .win[data-p=server]" : ".ss-root";
-        if (!await ClickRegex("^" + Regex.Escape(c.Server) + "$", ct, scope + " *"))
+        // หน้าการ์ด (Season 2): หาชื่อในการ์ดเท่านั้น แถบบนสุดของหน้ามีป้ายชื่อเซิร์ฟเวอร์ที่อยู่ตอนนี้ด้วย (กดแล้วแค่เปิดหน้านี้ซ้ำ)
+        var cards = scope == ".ss-root" && await EvalAsync<bool>("!!document.querySelector('.ss-root .ss-cards .ss-card')", ct);
+        if (!await ClickRegex("^" + Regex.Escape(c.Server) + "$", ct, cards ? ".ss-root .ss-card .ss-nm" : scope + " *"))
             return CommandResult.Fail("ไม่เห็นการ์ดเซิร์ฟเวอร์ " + c.Server);
         await Pause(ct);
-        if (!await ClickRegex("^(Enter game|เข้าเกม|เข้าเล่น)$", ct, scope + " button"))
+        // อยู่อีกเซิร์ฟเวอร์แล้วเลือกการ์ดอื่น ปุ่มเปลี่ยนเป็น "ย้ายไปเซิร์ฟเวอร์นี้"
+        if (!await ClickRegex("^(Enter game|เข้าเกม|เข้าเล่น|ย้ายไปเซิร์ฟเวอร์นี้|Move to this server)$", ct, scope + " button"))
             return CommandResult.Fail("ไม่เห็นปุ่มเข้าเกมในหน้าเลือกเซิร์ฟเวอร์");
         return CommandResult.Success();
     }
