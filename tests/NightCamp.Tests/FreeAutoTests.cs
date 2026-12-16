@@ -210,6 +210,25 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task StoppedDuringShop_RestartShopsRightAway_NoWaitAtCamp()
+    {
+        _s.AutoPickMap = false;
+        _w.RedPotions = 0;
+        _w.StopDuringShop = true;
+        var (e, log) = NewEngine();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(e, TimeSpan.FromMinutes(1)));
+        e.Shutdown("กดหยุด"); // ปุ่มหยุดบันทึกสถานะลงไฟล์
+        log.Dispose();
+        Assert.Empty(_w.ShopTrips);
+        var (e2, log2) = NewEngine(); // กดเริ่มฟาร์มใหม่
+        await Run(e2, TimeSpan.FromMinutes(2));
+        log2.Dispose();
+        Assert.Single(_w.ShopTrips);
+        Assert.DoesNotContain(Events("problem"), ev => ev["code"]?.ToString() == "shop-still");
+        Assert.Equal(FakeWorld.Main, _w.Map);
+    }
+
+    [Fact]
     public async Task Boosts_OneAtATime_NextOnlyAfterExpiry()
     {
         _s.AutoPickMap = false;

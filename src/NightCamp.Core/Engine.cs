@@ -417,6 +417,13 @@ public sealed partial class Engine
         catch (OperationCanceledException)
         {
             _log.Write("action_cancelled", new { step = key });
+            if (cmd is ShopTripCmd or BuySuppliesCmd)
+            {
+                // กดหยุดระหว่างไปร้าน = ยังไม่ได้ซื้อ: ไม่นับเป็นรอบซื้อ เริ่มใหม่แล้วไปร้านได้ทันที
+                // (เคยนับไว้ เริ่มฟาร์มใหม่แล้วยาแดง 0 ยืนรอที่แคมป์ 10 นาทีโดยไม่เปิด AUTO)
+                State.LastShopUtc = null; State.RedAtShop = null; State.ShopAfterCheck = false;
+                Save();
+            }
             throw;
         }
 

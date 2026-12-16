@@ -114,6 +114,8 @@ public sealed class FakeWorld : IGame
     public int Deaths { get; private set; }
     public int RedPotions { get; set; } = 150;
     public bool ShopWorks { get; set; } = true;
+    /// <summary>ผู้ใช้กดหยุดระหว่างไปร้าน: รอบไปร้านถัดไปโดนยกเลิกกลางทาง (ยังไม่ได้ซื้ออะไร)</summary>
+    public bool StopDuringShop { get; set; }
     /// <summary>แมประหว่างทางที่โดนรุมตีถ้า AUTO ปิด</summary>
     public string? AmbushMap { get; set; }
     /// <summary>HP ที่เสียต่อนาทีแม้ AUTO เปิดสู้กลับ (เกมจริงยังลดอยู่)</summary>
@@ -289,6 +291,11 @@ public sealed class FakeWorld : IGame
     {
         ct.ThrowIfCancellationRequested();
         Commands.Add((_clock.UtcNow, command));
+        if (StopDuringShop && command is ShopTripCmd or BuySuppliesCmd)
+        {
+            StopDuringShop = false;
+            throw new OperationCanceledException();
+        }
         var now = _clock.UtcNow;
         bool online = now >= _offlineUntil;
         CommandResult r = command switch
