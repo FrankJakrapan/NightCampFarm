@@ -582,6 +582,20 @@ public sealed class SimulationTests : IDisposable
     }
 
     [Fact]
+    public async Task EnterButtonLockedForever_ReloadsPageAndGetsBackIn()
+    {
+        _w.Disconnect(Start.AddHours(1), TimeSpan.FromSeconds(30));
+        _w.AtTime(Start.AddHours(1), () => _w.EnterLocked = true);
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromHours(2));
+        log.Dispose();
+        var reload = _w.Commands.FirstOrDefault(c => c.cmd is ReloadPageCmd);
+        Assert.NotNull(reload.cmd);
+        Assert.True(reload.at - Start.AddHours(1) <= TimeSpan.FromMinutes(4), $"reload at {reload.at - Start.AddHours(1)}");
+        Assert.Equal(GameScreen.InGame, _w.Screen);
+    }
+
+    [Fact]
     public void ServerDown_ReloadsThreeTimesThenEvery30Minutes()
     {
         Assert.Equal(TimeSpan.FromMinutes(3), Engine.ServerDownWait(0));

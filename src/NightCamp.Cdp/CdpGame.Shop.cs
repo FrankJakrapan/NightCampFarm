@@ -97,7 +97,7 @@ public sealed partial class CdpGame
     async Task<CommandResult> SetAutoPotion(SetAutoPotionCmd c, CancellationToken ct)
     {
         var v = c.HpFraction.ToString("0.#", CultureInfo.InvariantCulture); // ตรงกับ data-hp ของเกม: 0 / 0.3 / 0.5 / 0.7
-        return await PickAutoChoice("hp", v, $"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO", ct);
+        return await PickAutoChoice("hp", v, c.HpFraction > 0 ? $"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO" : "ไม่เห็นตัวเลือกไม่ใช้ยาแดงในหน้าต่าง AUTO", ct);
     }
 
     async Task<CommandResult> SetAutoSp(SetAutoSpPotionCmd c, CancellationToken ct)

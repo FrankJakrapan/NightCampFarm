@@ -319,6 +319,8 @@ public sealed partial class Engine
         }
 
         if (!obs.ServerDown && obs.Screen is not (GameScreen.Loading or GameScreen.Unknown)) { State.ServerDownSinceUtc = null; State.ServerDownReloads = 0; }
+        if (!(obs.Screen == GameScreen.CharacterSelect && obs.EnteringGame) && obs.Screen is not (GameScreen.Loading or GameScreen.Unknown or GameScreen.Blocked)) State.EnteringSinceUtc = null;
+        if (obs.Screen == GameScreen.InGame) State.EnteringReloads = 0;
 
         // 2) Back-off after a step failed too many times.
         // ขั้นของหน้าเข้าเกม (ล็อกอิน/เซิร์ฟเวอร์/เลือกตัว/เข้าเล่น) ค้างไว้ แต่ตอนนี้อยู่ในเกมแล้ว = ผ่านแล้ว ทำต่อทันที
@@ -637,7 +639,10 @@ public sealed partial class Engine
 
     (string plan, GameCommand? cmd, (string key, ExpectKind kind, string? arg, TimeSpan timeout)? expect) Decide(Observation o, DateTimeOffset now)
     {
-        if (o.MapName != _mapNow) { _mapNow = o.MapName; _mapSince = now; }
+        // นับเวลาถึงแมปตามรหัสแมปของเกม ไม่ใช่ชื่อบนจอ: ดันเจี้ยนเดินข้ามห้อง ("ทางเข้า" / "ห้องบอส") ชื่อเปลี่ยนแต่แมปเดิม
+        // (เคยนับตามชื่อ: จบบอสแล้ว AUTO ตีเฉพาะบอสพาวิ่งข้ามห้องไปมา ชื่อสลับ เวลารอก่อนวาร์ป 10 วิ เริ่มใหม่ทุกรอบ ค้างวิ่งวน 20–45 วิ)
+        var mapKey = o.MapId is { Length: > 0 } mid ? mid : o.MapName;
+        if (mapKey != _mapNow) { _mapNow = mapKey; _mapSince = now; }
         switch (o.Screen)
         {
             case GameScreen.Blocked:
@@ -678,7 +683,23 @@ public sealed partial class Engine
                     ("login", ExpectKind.ScreenLeaves, nameof(GameScreen.Login), TimeSpan.FromSeconds(45)));
             case GameScreen.CharacterSelect when o.EnteringGame:
                 // เกมกำลังเข้าเกม/ต่อกลับเองอยู่ (ปุ่มเข้าเล่นล็อก): รอ ไม่กดซ้ำ ไม่นับเป็นความล้มเหลว
-                return ($"เกมกำลังเข้าเกมเอง · รอ{(string.IsNullOrWhiteSpace(o.EnteringNote) ? "" : " (" + o.EnteringNote + ")")}", null, null);
+                // แต่ล็อกค้างนาน = เกมต่อกลับไม่สำเร็จแล้ว: รีโหลดหน้าเกมแบบเดียวกับต่อเซิร์ฟเวอร์ไม่ได้ (3 ครั้งแรกทุก 3 นาที แล้วทุก 30 นาที)
+                // (16 ธ.ค. หลุดตี 5 ทั้งสองจอ ค้างหน้าเลือกตัวปุ่มล็อก แอปรอเฉย ๆ 4 ชั่วโมงจนหน้าเกมรีโหลดเอง)
+                if (State.EnteringSinceUtc == null)
+                {
+                    State.EnteringSinceUtc = now;
+                    _log.Write("entering_wait", new { note = o.EnteringNote });
+                }
+                var enterWait = ServerDownWait(State.EnteringReloads);
+                if (now - State.EnteringSinceUtc.Value >= enterWait)
+                {
+                    State.EnteringSinceUtc = now;
+                    State.EnteringReloads++;
+                    _log.Problem("entering-stuck", $"ปุ่มเข้าเล่นล็อกค้าง {enterWait.TotalMinutes:0} นาที" + (string.IsNullOrWhiteSpace(o.EnteringNote) ? "" : $" ({o.EnteringNote})") + $" · รีโหลดหน้าเกม ครั้งที่ {State.EnteringReloads}");
+                    return ($"ปุ่มเข้าเล่นล็อกค้าง {enterWait.TotalMinutes:0} นาที · รีโหลดหน้าเกม", new ReloadPageCmd(),
+                        ("reload", ExpectKind.PageLoaded, null, TimeSpan.FromSeconds(60)));
+                }
+                return ($"เกมกำลังเข้าเกมเอง · รอ{(string.IsNullOrWhiteSpace(o.EnteringNote) ? "" : " (" + o.EnteringNote + ")")} · ยังค้างจะรีโหลด {ToLocal(State.EnteringSinceUtc.Value + enterWait):HH:mm}", null, null);
             case GameScreen.CharacterSelect:
                 var want = WantedCharacter(o);
                 if (!string.Equals(o.SelectedCharacter, want, StringComparison.Ordinal))
@@ -829,7 +850,10 @@ public sealed partial class Engine
                 // แมปบอส: ไม่ย้าย CH (คนอื่นมาตีบอสเหมือนกัน) ไม่นับความคืบหน้า · เปิด AUTO/เดินไปหาบอส/เลือกบอสเป็นเป้า ทำในคำสั่งเดียว
                 State.BossArriveUtc ??= now;
                 if (BossSearch(o, now, hb, goalText) is { } bs) return bs;
+                // เพิ่งข้ามบอสตัวนี้ (มีตัวถัดไปหรือไม่มีก็ตาม): ไม่สั่งเดินหาตัวเดิมอีก (คำสั่งเดินปิด AUTO กลางห้องบอส
+                // 17 ธ.ค. ข้ามนักบุญออเรลแล้วยังสั่งเดินไปจุดเกิด AUTO ปิดอยู่ในห้องบอส โดนตีจน HP 4 ตาย) · รอบถัดไปค่อยไปตัวใหม่/กลับฟาร์ม
                 if (_boss == null) return ($"ข้ามบอส {hb.Name} · กลับไปฟาร์มตามปกติ", null, null);
+                if (_boss.Key != hb.Key) return ($"ข้ามบอส {hb.Name} · ไปล่า {_boss.Name} ต่อ", null, null);
                 return ($"{goalText} · อยู่ {hb.MapName}" + (o.Channel is { } ch ? $" CH {ch}" : ""), new HuntBossCmd(hb.BossId, hb.Name, State.BossLookSinceUtc != null || State.BossEverSeen, _s.TravelFightBack, hb.Area is { Count: > 0 }, hb.Start), null);
             }
             if (!o.AutoOn)
@@ -1374,7 +1398,7 @@ public sealed partial class Engine
     async Task<TickReport?> MaybeApplyAutoPotionAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
         if (!_s.ManageGameAutoPotion || PotionPlan is not { } plan || State.Pending != null) return null;
-        var want = plan.Best.DrinkAt;
+        var want = _s.AutoHpPercent == 0 ? 0 : plan.Best.DrinkAt; // 0 = ไม่ใช้ยาแดงใน AUTO (ตัวเลือก "ไม่ใช้" ของเกม)
         if (State.AppliedAutoHp is { } have && Math.Abs(have - want) < 0.001)
             return await MaybeApplyAutoSpAsync(o, now, ct);
         if (State.LastAutoPotionTryUtc is { } t && now - t < TimeSpan.FromMinutes(5)) return null;
@@ -1385,7 +1409,7 @@ public sealed partial class Engine
         var r = await _game.ExecuteAsync(cmd, ct);
         if (r.Ok) State.AppliedAutoHp = want;
         _log.Write("auto_potion", new { hp = want, ok = r.Ok, detail = r.Detail, plan = plan.Explain });
-        return Report(o, r.Ok ? $"ตั้ง AUTO ดื่มยาที่ {want * 100:0}% · {plan.Explain}" : "ตั้งจุดกินยาใน AUTO ไม่สำเร็จ: " + r.Detail, cmd);
+        return Report(o, r.Ok ? (want > 0 ? $"ตั้ง AUTO ดื่มยาที่ {want * 100:0}% · {plan.Explain}" : "ตั้ง AUTO ไม่ใช้ยาแดง") : "ตั้งจุดกินยาใน AUTO ไม่สำเร็จ: " + r.Detail, cmd);
     }
 
     /// <summary>
@@ -2409,12 +2433,15 @@ public sealed partial class Engine
         return head + "\n" + what;
     }
 
-    void SkipBoss(BossInfo b, string reason, DateTimeOffset now)
+    /// <summary>บอสที่ฆ่าเราไวติด ๆ กัน: ไม่ไปหาอีก 24 ชั่วโมง (ข้ามรอบเกิดด้วย ไม่ใช่แค่รอบนี้)</summary>
+    static readonly TimeSpan BossKillerSkip = TimeSpan.FromHours(24);
+
+    void SkipBoss(BossInfo b, string reason, DateTimeOffset now, TimeSpan? hold = null)
     {
-        var until = b.End is { } e && e > now ? e : now + TimeSpan.FromMinutes(30);
+        var until = hold is { } h ? now + h : b.End is { } e && e > now ? e : now + TimeSpan.FromMinutes(30);
         State.BossSkip[b.Key] = until;
         _log.Write("boss_hunt", new { action = "skip", key = b.Key, name = b.Name, reason, until });
-        _log.Problem("boss-skip", $"ข้ามบอส {b.Name}: {reason} · ลองใหม่รอบเกิดหน้า");
+        _log.Problem("boss-skip", $"ข้ามบอส {b.Name}: {reason} · " + (hold != null ? $"ไม่ไปอีกถึง {ToLocal(until):d MMM HH:mm}" : "ลองใหม่รอบเกิดหน้า"));
         UpdateBoss(now);
     }
 
@@ -2428,7 +2455,8 @@ public sealed partial class Engine
         State.BossArriveUtc = null;
         _log.Write("boss_death", new { key = b.Key, name = b.Name, quick, streak, total });
         if (b.Key == State.SeasonBossKey) SeasonBossTry(b, "ตาย");
-        if (streak >= _s.BossQuickDeaths) SkipBoss(b, $"ตายไว {streak} ครั้งติดกัน (ภายใน {_s.BossQuickDeathSeconds} วิหลังไปถึง)", now);
+        // ตายไวติดกันครบ = บอสตัวนี้แรงเกินตัวเรา: ไม่ไปอีก 24 ชม. (เดิมข้ามแค่รอบนี้ ครบ 5 ครั้ง รอบเกิดหน้าก็ไปตายซ้ำ)
+        if (streak >= _s.BossQuickDeathLimit) SkipBoss(b, $"ตายไว {streak} ครั้งติดกัน (ภายใน {_s.BossQuickDeathSeconds} วิหลังไปถึง)", now, BossKillerSkip);
         else if (total >= _s.BossMaxDeaths) SkipBoss(b, $"ตาย {total} ครั้งในรอบเกิดนี้", now);
     }
 

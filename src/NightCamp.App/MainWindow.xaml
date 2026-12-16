@@ -1064,6 +1064,7 @@
                                                                 <TextBlock Text="ดื่มยาแดงเมื่อ HP ต่ำกว่า" Style="{StaticResource FLabel}"/>
                                                                 <Border Style="{StaticResource ChipBox}" Margin="0">
                                                                     <WrapPanel x:Name="ChipAutoHp">
+                                                                        <RadioButton GroupName="ChipAutoHp" Tag="0" Content="ไม่ใช้" Style="{StaticResource ChipBtn}"/>
                                                                         <RadioButton GroupName="ChipAutoHp" Tag="30" Content="30%" Style="{StaticResource ChipBtn}"/>
                                                                         <RadioButton GroupName="ChipAutoHp" Tag="50" Content="50%" Style="{StaticResource ChipBtn}"/>
                                                                         <RadioButton GroupName="ChipAutoHp" Tag="70" Content="70%" Style="{StaticResource ChipBtn}"/>

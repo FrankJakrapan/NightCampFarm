@@ -36,8 +36,9 @@ public sealed class AppSettings
     /// <summary>ล่าบอส: บอสที่เลือกเกิดเมื่อไหร่ไปตี (ไล่ตามลำดับ) ไม่มีตัวไหนเกิดก็ฟาร์มแมปหลัก</summary>
     public bool BossHuntOn { get; set; }
     public List<BossPick> BossPicks { get; set; } = [];
-    /// <summary>ตายไว (ภายใน BossQuickDeathSeconds วิหลังถึงแมปบอส) ติดกันกี่ครั้งแล้วข้ามบอสตัวนั้นไปถึงรอบเกิดหน้า</summary>
-    public int BossQuickDeaths { get; set; } = 5;
+    /// <summary>ตายไว (ภายใน BossQuickDeathSeconds วิหลังถึงแมปบอส) ติดกันกี่ครั้งแล้วไม่ไปหาบอสตัวนั้นอีก 24 ชม.
+    /// (ชื่อใหม่แทน BossQuickDeaths ที่เคยเป็น 5: ไฟล์ตั้งค่าเดิมเก็บ 5 ไว้ ชื่อใหม่เลยได้ค่าใหม่ 2 ทุกเครื่อง)</summary>
+    public int BossQuickDeathLimit { get; set; } = 2;
     public int BossQuickDeathSeconds { get; set; } = 60;
     /// <summary>ตายกับบอสตัวเดียวรวมกี่ครั้งในรอบเกิดเดียว (ไม่ว่าเร็วหรือช้า) แล้วข้าม กันตายวนทั้งรอบ</summary>
     public int BossMaxDeaths { get; set; } = 8;
@@ -249,7 +250,7 @@ public sealed class AppSettings
     /// <summary>ทดสอบแมป EXP เองทุก ๆ กี่เลเวล (นับจากเลเวลตอนทดสอบครั้งล่าสุด / ตอนเปิดตัวเลือกนี้) · 0 = ปิด</summary>
     public int ExpTestEveryLv { get; set; }
     public string SpPotionPlan { get; set; } = "smart";
-    /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
+    /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 0 = ไม่ใช้ / 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
     public int AutoHpPercent { get; set; } = 70;
     /// <summary>"ดื่มยาฟ้าเมื่อ SP ต่ำกว่า" ใน AUTO ของเกม: 0 = ปิด / 20 / 40</summary>
     public int AutoSpPercent { get; set; } = 40;

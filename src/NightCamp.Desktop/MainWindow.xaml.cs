@@ -517,7 +517,7 @@ public partial class MainWindow : Window
 
         PickChip(ChipRedSize, s.PotionPlan);
         PickChip(ChipBlueSize, s.SpPotionPlan);
-        PickChip(ChipAutoHp, s.AutoHpPercent is 30 or 50 or 70 ? s.AutoHpPercent.ToString() : "70");
+        PickChip(ChipAutoHp, s.AutoHpPercent is 0 or 30 or 50 or 70 ? s.AutoHpPercent.ToString() : "70");
         PickChip(ChipAutoSp, s.AutoSpPercent is 0 or 20 or 40 ? s.AutoSpPercent.ToString() : "40");
         PickChip(ChipWeight, (Math.Clamp((int)Math.Round(s.ShopWeightPercent / 5.0) * 5, 40, 90)).ToString());
         CbBuyPotions.IsChecked = s.BuyPotions;

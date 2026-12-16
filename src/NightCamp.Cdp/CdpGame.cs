@@ -1192,6 +1192,17 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 }
               }
               const bossHp = e && e.maxHp ? Math.round(100 * e.hp / e.maxHp) : null;
+              // เกมเดินเองแล้วยอมแพ้ ("ติดทาง เดินต่อเองนะ": มอนยืนขวางทางแคบ ชนกำแพง): ไม่สั่งเดินซ้ำทันที
+              // (เดิมสั่งใหม่ทุกรอบตรวจ ~3 วิ AUTO ได้ตีมอนที่ขวางไม่กี่วิก็โดนปิด เดินชนที่เดิมวนเกือบ 2 นาที เลือดลดจนต้องกินยา)
+              // ให้ AUTO ตีมอนรอบตัว/ขยับออกจากมุมก่อน 10 วิ ติดซ้ำที่แมปเดิมรอบละ +10 วิ (สูงสุด 30) แล้วค่อยเดินใหม่
+              const SK = window.__ncBossStuck;
+              if (SK && (SK.map !== g.mapId || SK.boss !== boss)) window.__ncBossStuck = null;
+              if (goal && !goal.far) window.__ncBossStuck = null;
+              const stuckLeft = SK && SK.map === g.mapId && SK.boss === boss ? Math.ceil((SK.t + Math.min(30, 10 * SK.n) * 1000 - Date.now()) / 1000) : 0;
+              if (goal && goal.far && canWalk && T && T.go && !walking && stuckLeft > 0) {
+                autoOn(g);
+                return JSON.stringify({ seen: !!e, walking: true, stuck: stuckLeft, dist: d(goal.x, goal.y), hp: bossHp, map: g.mapId });
+              }
               if (goal && goal.far && canWalk && T && T.go) {
                 const fresh = !(walking && Math.hypot(T.target.x - goal.x, T.target.y - goal.y) < 150);
                 if (fresh) {
@@ -1204,6 +1215,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     if (!g2 || !p2 || g2.mapId !== map || p2.dead > 0 || Date.now() - t0 > 180000) return done();
                     const b2 = nearest(g2, p2), close = b2 && Math.hypot(b2.x - p2.x, b2.y - p2.y) <= 320;
                     if (!close && (!lowStop || hpOf(p2) >= 0.35) && T2 && T2.on) return; // ยังเดินอยู่
+                    // เกมหยุดเดินเองทั้งที่ยังไม่ถึงเป้า (ติดทาง) = จำไว้ รอบตรวจถัดไปพักเดินให้ AUTO เคลียร์ทางก่อน
+                    if (!lastTry && !close && T2 && !T2.on && (!lowStop || hpOf(p2) >= 0.35) && Math.hypot(goal.x - p2.x, goal.y - p2.y) > goal.r + 60) {
+                      const s0 = window.__ncBossStuck, again = s0 && s0.map === map && s0.boss === boss && Date.now() - s0.t < 90000;
+                      window.__ncBossStuck = { map, boss, t: Date.now(), n: again ? s0.n + 1 : 1 };
+                    }
                     if (Date.now() - lastTry < 1000) return;
                     lastTry = Date.now();
                     try { if (T2 && T2.on) T2.stop(''); } catch (er) {}
@@ -1237,6 +1253,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             if (B("down"))
                 return CommandResult.Success(r.TryGetProperty("phase", out var ph) && ph.GetString() == "gone" ? "เกมแจ้งว่าหมดเวลารอบแข่งในแชนแนลนี้แล้ว" : "เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว")
                     with { BossDown = true };
+            if (N("stuck") is { } sl)
+                return CommandResult.Success($"ติดทางไปหาบอส ให้ AUTO ตีมอนแถวนี้ก่อน อีก {sl:0} วิ ค่อยเดินต่อ · ห่าง {N("dist"):0}{hp}")
+                    with { Walking = true, BossSeen = B("seen"), BossHpPercent = bossHp };
             if (B("walking"))
                 return CommandResult.Success(B("seen") ? $"เห็นบอส เดินตรงไปหา อีก {N("dist"):0}{hp}" : $"เดินไปจุดเกิดบอส อีก {N("dist"):0}") with { Walking = true, BossSeen = B("seen"), BossHpPercent = bossHp };
             if (B("seen"))

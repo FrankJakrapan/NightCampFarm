@@ -889,7 +889,22 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
-    public async Task BossKillsFast_FiveTimes_SkipsIt_BackToMain_NoMainDeathGuard()
+    public async Task BossSpawns_WhileRoomNameFlickers_WarpsWithinSeconds()
+    {
+        // ดันเจี้ยน: ชื่อบนจอสลับ "ห้องบอส" กับชื่อแมปไปมา แต่แมปเดิม · เวลารอก่อนวาร์ปต้องไม่เริ่มนับใหม่ทุกครั้งที่ชื่อสลับ
+        _w.RoomFlickerMap = FakeWorld.Main;
+        AddBoss(TimeSpan.FromMinutes(30), startsIn: TimeSpan.FromMinutes(6));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        await Run(e, TimeSpan.FromSeconds(90));
+        log.Dispose();
+        Assert.Equal(BossMapName, _w.Map);
+    }
+
+    [Fact]
+    public async Task BossKillsFast_Twice_SkipsItFor24Hours_BackToMain_NoMainDeathGuard()
     {
         AddBoss(TimeSpan.FromMinutes(30));
         _w.AmbushMap = BossMapName;
@@ -899,8 +914,10 @@ public sealed class FreeAutoTests : IDisposable
         var (e, log) = NewEngine();
         await Run(e, TimeSpan.FromMinutes(15));
         log.Dispose();
-        Assert.Equal(5, _w.Deaths);
+        Assert.Equal(2, _w.Deaths);
         Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "skip");
+        // ไม่ใช่แค่รอบนี้: ไม่ไปหาบอสที่ฆ่าเราไวอีก 24 ชม. (รอบเกิดหน้าก็ไม่ไป)
+        Assert.True(e.State.BossSkip.Values.Single() - Start > TimeSpan.FromHours(23), $"skip until {e.State.BossSkip.Values.Single() - Start}");
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.Null(e.State.RestUntilUtc);
         Assert.Equal(FarmGoal.Main, e.State.Goal);
