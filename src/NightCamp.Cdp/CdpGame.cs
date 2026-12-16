@@ -48,7 +48,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       o.login = titles.some(x => x.startsWith('เข้าสู่ระบบ') || x.startsWith('สมัครสมาชิก')) || t('.cs-acct-name b') === 'ยังไม่ได้เข้าสู่ระบบ';
       // game v0.3.15x: name plates fade (opacity 0) over the canvas; the root and the Play button are what matter
       o.charSel = vis(q('.cs-root .cs-plates')) || (vis(q('.cs-root')) && !!q('.cs-root .cs-plate') && [...document.querySelectorAll('.cs-play')].some(vis));
-      o.selected = t('.cs-card-name');
+      // เกม Season 2: ชื่อตัวที่เลือกอยู่ในแถบล่าง (.cs-bar .cs-name) · .cs-card-name เป็นการ์ดลอยที่ซ่อนอยู่
+      o.selected = t('.cs-root .cs-bar .cs-name') || t('.cs-card-name');
       // เกมกำลังเข้า/ต่อกลับเอง ("การเชื่อมต่อหลุด · จะกลับเข้าเกมด้วยตัวเดิมให้เอง"): ปุ่มเข้าเล่นถูกล็อก กดไปก็ไม่มีผล
       { const pl = q('.cs-root .cs-play'), m = q('.cs-root .cs-msg-t'); o.csBusy = !!(o.charSel && pl && pl.disabled);
         o.csMsg = o.charSel && vis(m) ? (m.textContent || '').trim() : null;
@@ -486,7 +487,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     async Task<CommandResult> EnterGame(EnterGameCmd c, CancellationToken ct)
     {
-        var name = await EvalAsync<string>("document.querySelector('.cs-card-name')?.textContent.trim() ?? ''", ct);
+        var name = await EvalAsync<string>("(document.querySelector('.cs-root .cs-bar:not([hidden]) .cs-name') || document.querySelector('.cs-card-name'))?.textContent.trim() ?? ''", ct);
         if (name != c.Character) return CommandResult.Fail($"แผงขวาเป็น {name} ไม่ใช่ {c.Character}");
         // เกม Season 2: หน้าเลือกตัวอยู่นอก #sq (.cs-root ใต้ body) ปุ่มเข้าเล่นคือ .cs-play
         if (!await ClickSelector(".cs-root .cs-play", ct) && !await ClickRegex("^เข้าเล่น$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มเข้าเล่น");
