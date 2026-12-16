@@ -30,6 +30,17 @@ public sealed partial class Engine
     public RunState State { get; private set; }
     public bool ObserveOnly { get; set; }
 
+    /// <summary>ปิดหน้าต่างที่กำลังทำอยู่: กดพักแล้วหยุดทันที (เคยกด Esc/ปุ่มปิดต่ออีก ~9 วิ แย่งหน้าต่างที่ผู้ใช้เพิ่งเปิดหลังกดพัก)</summary>
+    CancellationTokenSource? _pauseCut;
+    readonly object _pauseLock = new();
+
+    /// <summary>ปุ่มพัก: ดูอย่างเดียวตั้งแต่ตอนนี้ และหยุดการปิดหน้าต่างที่กำลังกดอยู่</summary>
+    public void PauseNow()
+    {
+        ObserveOnly = true;
+        lock (_pauseLock) _pauseCut?.Cancel();
+    }
+
     public Engine(IGame game, IClock clock, AppSettings settings, StateStore store, EventLog log)
     {
         _game = game;
@@ -405,14 +416,28 @@ public sealed partial class Engine
         _log.Write("action", new { step = key, action = cmd.Title, attempt = n, map = obs.MapName, goal = State.Goal.ToString() });
 
         CommandResult res;
+        CancellationTokenSource? cut = null;
+        if (cmd is CloseWindowsCmd)
+            lock (_pauseLock)
+            {
+                _pauseCut = cut = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (ObserveOnly) cut.Cancel(); // กดพักหลังตัดสินใจแต่ก่อนเริ่มกด
+            }
         try
         {
-            res = await _game.ExecuteAsync(cmd, ct);
+            res = await _game.ExecuteAsync(cmd, cut?.Token ?? ct);
             if (cmd is TravelCmd tc && res.LandedMap is { } landed && landed != tc.Map.Name)
             {
                 State.WarpLanding[tc.Map.Name] = landed;
                 _log.Write("warp_landing", new { map = tc.Map.Name, landed });
             }
+        }
+        catch (OperationCanceledException) when (cut != null && !ct.IsCancellationRequested)
+        {
+            // กดพักระหว่างปิดหน้าต่าง: เลิกกด ปล่อยหน้าต่างไว้ให้ผู้ใช้ (ไม่นับเป็นความล้มเหลวของขั้นนี้)
+            _log.Write("action_cancelled", new { step = key, reason = "กดพัก" });
+            State.Attempts.Remove(key);
+            return Report(obs, "พักแล้ว · หยุดปิดหน้าต่าง", cmd, observeOnly: true);
         }
         catch (OperationCanceledException)
         {
@@ -425,6 +450,10 @@ public sealed partial class Engine
                 Save();
             }
             throw;
+        }
+        finally
+        {
+            if (cut != null) lock (_pauseLock) { _pauseCut = null; cut.Dispose(); }
         }
 
         if (res.PickSale is { } sale) NotePickSale(sale);

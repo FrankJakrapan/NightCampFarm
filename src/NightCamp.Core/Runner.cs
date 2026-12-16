@@ -18,7 +18,13 @@ public sealed class Runner
     }
 
     public bool Running => _loop is { IsCompleted: false };
-    public bool Paused { get; set; }
+    bool _paused;
+    /// <summary>พัก = ดูอย่างเดียว · มีผลทันที ไม่รอรอบถัดไป: การปิดหน้าต่างที่กำลังกดอยู่หยุดด้วย (ไม่แย่งหน้าต่างที่ผู้ใช้เปิด)</summary>
+    public bool Paused
+    {
+        get => _paused;
+        set { _paused = value; if (value) _engine.PauseNow(); }
+    }
     public event Action<TickReport>? Ticked;
     public event Action<Exception>? Faulted;
 

@@ -37,6 +37,9 @@ public sealed class FakeWorld : IGame
     public int Level { get; set; } = 70;
     /// <summary>หน้าต่างที่เปิดค้างบนจอ (เช่นการ์ดคำขอเป็นเพื่อน) · null = ไม่มี · แอปสั่งปิดแล้วหาย</summary>
     public string? OpenWindow { get; set; }
+    /// <summary>ปิดหน้าต่างช้า (กด Esc/ปุ่มปิดหลายรอบ): ExecuteAsync รอตัวนี้ก่อนปิด · โดนยกเลิก = หน้าต่างยังเปิดอยู่</summary>
+    public Func<CancellationToken, Task>? SlowClose { get; set; }
+    async Task<CommandResult> SlowCloseAsync(CancellationToken ct) { await SlowClose!(ct); return CloseWindow(); }
     CommandResult CloseWindow() { var w = OpenWindow; OpenWindow = null; return CommandResult.Success(w); }
     public long Gold { get; set; } = 390_000;
     public int Weight { get; set; } = 1500;
@@ -296,6 +299,7 @@ public sealed class FakeWorld : IGame
             StopDuringShop = false;
             throw new OperationCanceledException();
         }
+        if (SlowClose != null && command is CloseWindowsCmd) return SlowCloseAsync(ct);
         var now = _clock.UtcNow;
         bool online = now >= _offlineUntil;
         CommandResult r = command switch
