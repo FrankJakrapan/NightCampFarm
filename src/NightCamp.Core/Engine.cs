@@ -2619,7 +2619,8 @@ public sealed partial class Engine
             if (State.LastRestUtc is { } lr && now - lr > TimeSpan.FromHours(3)) State.RestCount = 0;
             int minutes = State.RestCount switch { 0 => 15, 1 => 30, _ => 60 };
             State.RestCount++;
-            StartRest(now, minutes, $"ตาย {_s.MaxDeaths} ครั้งใน {_s.DeathWindowMinutes} นาที ทั้งแมปหลักและแมปสำรอง", toMain: true);
+            var where = _s.BackupEnabled && _s.BackupMaps.Count > 0 ? "ทั้งแมปหลักและแมปสำรอง" : "ที่แมปหลัก และไม่ได้ตั้งแมปสำรองไว้ (ไม่มีแมปให้ย้าย)";
+            StartRest(now, minutes, $"ตาย {_s.MaxDeaths} ครั้งใน {_s.DeathWindowMinutes} นาที {where}", toMain: true);
         }
     }
 

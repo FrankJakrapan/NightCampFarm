@@ -111,10 +111,17 @@ public static class ExpTestPlan
     /// </summary>
     public static string? Apply(AppSettings s, ExpTestReport rep)
     {
-        var ok = Rank(rep.Results, s.MaxPotionsPerMinute).Where(x => x.Ok).Select(x => x.R).ToList();
+        var ranked = Rank(rep.Results, s.MaxPotionsPerMinute);
+        var ok = ranked.Where(x => x.Ok).Select(x => x.R).ToList();
         if (ok.Count == 0) return null;
         var main = ok[0];
-        var backs = ok.Skip(1).Take(Math.Clamp(s.ExpTestBackups, 0, 10)).ToList();
+        int want = Math.Clamp(s.ExpTestBackups, 0, 10);
+        // แมปสำรองที่ไม่เปลืองยาไม่พอ: เติมด้วยแมปที่ได้ EXP แต่ใช้ยาเกิน (ใช้ยาน้อยก่อน) · แมปสำรองว่าง = ตายซ้ำแล้วยืนพักที่แคมป์
+        // (ไอดี 2, 16 ธ.ค. 2026: อีกสองแมปใช้ยา 11.7 / 16.3 ขวด/นาที ถูกตัดหมด เหลือแค่แมปหลัก ตายครบ 3 ครั้งแล้วยืนพัก 15–30 นาที)
+        var backs = ok.Skip(1).Take(want).ToList();
+        if (backs.Count < want)
+            backs.AddRange(ranked.Where(x => !x.Ok && x.R.ExpPerMin is > 0).Select(x => x.R)
+                .OrderBy(r => r.RedPerMin ?? double.MaxValue).ThenByDescending(r => r.ExpPerMin).Take(want - backs.Count));
         s.MainMap = main.ToMapRef();
         s.BackupMaps = [.. backs.Select(b => b.ToMapRef())];
         rep.AppliedMain = main.Name;
