@@ -65,6 +65,29 @@ public sealed class SimulationTests : IDisposable
     }
 
     [Fact]
+    public async Task PauseWhileClosingWindow_StopsPressingAtOnce_LeavesWindowOpen()
+    {
+        // ไอดี 2 (16 ธ.ค. 2026): แอปเริ่มกด Esc ปิดหน้าต่าง ผู้ใช้กดพักหลังจากนั้น 1 วิ แอปยังกดต่ออีก 9 วิ แย่งหน้าต่างที่ผู้ใช้เปิด
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(1));
+        var runner = new Runner(e, _clock, _s);
+        var started = new TaskCompletionSource();
+        _w.SlowClose = async ct => { started.TrySetResult(); await Task.Delay(Timeout.Infinite, ct); };
+        _w.OpenWindow = "สกิล";
+        var tick = e.TickAsync(CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        runner.Paused = true; // กดพักระหว่างกำลังปิด
+        var r = await tick.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(r.ObserveOnly);
+        Assert.Equal("สกิล", _w.OpenWindow);
+        _w.SlowClose = null;
+        await e.TickAsync(CancellationToken.None); // พักอยู่: ไม่ปิดซ้ำ
+        log.Dispose();
+        Assert.Equal("สกิล", _w.OpenWindow);
+        Assert.Contains(Events("action_cancelled"), ev => ev["reason"]?.ToString() == "กดพัก");
+    }
+
+    [Fact]
     public async Task StuckWindow_IsClosed_AndItsNameIsLogged()
     {
         // ไอดี 2: การ์ดคำขอเป็นเพื่อนเด้งขึ้น กด Esc ไม่ปิด ค้างอยู่ครึ่งชั่วโมง · บันทึกไม่ได้บอกว่าหน้าต่างอะไร

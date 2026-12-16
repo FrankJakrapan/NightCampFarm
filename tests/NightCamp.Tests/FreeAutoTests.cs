@@ -210,6 +210,25 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task StoppedDuringShop_RestartShopsRightAway_NoWaitAtCamp()
+    {
+        _s.AutoPickMap = false;
+        _w.RedPotions = 0;
+        _w.StopDuringShop = true;
+        var (e, log) = NewEngine();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(e, TimeSpan.FromMinutes(1)));
+        e.Shutdown("กดหยุด"); // ปุ่มหยุดบันทึกสถานะลงไฟล์
+        log.Dispose();
+        Assert.Empty(_w.ShopTrips);
+        var (e2, log2) = NewEngine(); // กดเริ่มฟาร์มใหม่
+        await Run(e2, TimeSpan.FromMinutes(2));
+        log2.Dispose();
+        Assert.Single(_w.ShopTrips);
+        Assert.DoesNotContain(Events("problem"), ev => ev["code"]?.ToString() == "shop-still");
+        Assert.Equal(FakeWorld.Main, _w.Map);
+    }
+
+    [Fact]
     public async Task Boosts_OneAtATime_NextOnlyAfterExpiry()
     {
         _s.AutoPickMap = false;
@@ -772,6 +791,19 @@ public sealed class FreeAutoTests : IDisposable
         await Run(e, TimeSpan.FromMinutes(2));
         log.Dispose();
         Assert.Contains(Events("action"), ev => ev["step"]?.ToString() == "shop");
+    }
+
+    [Fact]
+    public async Task HuntBoss_TellsTheGameWhenThisRoundStarted()
+    {
+        // เจ้าของ 16 ธ.ค. 2026: ข่าว "แชนแนลนี้ล้มบอสแล้ว" ของรอบก่อนทำให้ข้ามบอสรอบนี้ทั้งที่เห็นบอสเลือดเต็ม (เงินหมดค่าวาร์ป)
+        StartAtCamp();
+        var b = AddBoss(TimeSpan.FromMinutes(30));
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        var hunt = _w.Commands.Select(c => c.cmd).OfType<HuntBossCmd>().First();
+        Assert.Equal(b.Start, hunt.RoundStart);
     }
 
     [Fact]

@@ -86,6 +86,27 @@ public sealed class ExpTestMenuTests : IDisposable
     }
 
     [Fact]
+    public void Apply_TooFewCheapMaps_FillsBackupsWithCostlyOnes_FewestPotionsFirst()
+    {
+        // ไอดี 2: แมปหลักได้แค่แมปเดียว อีกสองแมปใช้ยาเกิน · แมปสำรองว่างแล้วตายซ้ำ = ยืนพักที่แคมป์แทนการย้ายแมป
+        var s = new AppSettings { MaxPotionsPerMinute = 6, ExpTestBackups = 2 };
+        var rep = new ExpTestReport
+        {
+            Results =
+            [
+                new TestResult("น้ำตกขั้นบันได", "R", 26, 34, 4.38, 11.7, 0, null),
+                new TestResult("ถ้ำหลังม่านน้ำ", "R", 26, 34, 4.97, 16.3, 0, null),
+                new TestResult("หมู่บ้านคนขุดหลุม", "R", 18, 32, 1.90, 3.8, 0, null),
+                new TestResult("เลเวลไม่ถึง", "R", 40, 50, null, null, null, "เลเวลไม่ถึง"),
+            ],
+        };
+        Assert.NotNull(ExpTestPlan.Apply(s, rep));
+        Assert.Equal("หมู่บ้านคนขุดหลุม", s.MainMap.Name);
+        Assert.Equal(["น้ำตกขั้นบันได", "ถ้ำหลังม่านน้ำ"], s.BackupMaps.Select(b => b.Name));
+        Assert.Equal(["น้ำตกขั้นบันได", "ถ้ำหลังม่านน้ำ"], rep.AppliedBackups);
+    }
+
+    [Fact]
     public void Apply_NothingUsable_ChangesNothing()
     {
         var s = new AppSettings { MainMap = new MapRef { Region = "เดิม", Name = "แมปเดิม" } };

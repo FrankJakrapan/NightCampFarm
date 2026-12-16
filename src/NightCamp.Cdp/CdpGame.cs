@@ -40,13 +40,16 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       const o = { url: location.href, vis: document.visibilityState, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, titles, up: Math.round(performance.now() / 1000) };
       o.summary = titles.some(x => x.includes('สรุปคืนที่ผ่านมา')) || btns.some(b => b.startsWith('เยี่ยม'));
       // หน้าเลือกเซิร์ฟเวอร์มี 2 แบบ: หน้าแรกเต็มจอ (.ss-root) และหน้าต่างลอยบนหน้าเลือกตัว (#sq .win[data-p=server])
-      o.server = vis(q('.ss-root .ss-panel')) || vis(q('#sq .win[data-p=server]'));
+      // เกม Season 2 (16 ธ.ค. 2026): หน้าเต็มจอเป็นการ์ดโปสเตอร์ (.ss-root .ss-cards .ss-card) ไม่มี .ss-panel แล้ว
+      const ssp = q('.ss-root .ss-panel') || q('.ss-root .ss-cards');
+      o.server = vis(ssp) || vis(q('#sq .win[data-p=server]'));
       // รายชื่อเซิร์ฟเวอร์ (ไว้ดูว่าเซิร์ฟเวอร์ของเรา "ปิดปรับปรุง" ไหม)
-      if (o.server) { const sp = vis(q('#sq .win[data-p=server]')) ? q('#sq .win[data-p=server]') : q('.ss-root .ss-panel'); o.ssText = sp ? (sp.innerText || '').replace(/\s+/g, ' ') : null; }
+      if (o.server) { const sp = vis(q('#sq .win[data-p=server]')) ? q('#sq .win[data-p=server]') : ssp; o.ssText = sp ? (sp.innerText || '').replace(/\s+/g, ' ') : null; }
       o.login = titles.some(x => x.startsWith('เข้าสู่ระบบ') || x.startsWith('สมัครสมาชิก')) || t('.cs-acct-name b') === 'ยังไม่ได้เข้าสู่ระบบ';
       // game v0.3.15x: name plates fade (opacity 0) over the canvas; the root and the Play button are what matter
       o.charSel = vis(q('.cs-root .cs-plates')) || (vis(q('.cs-root')) && !!q('.cs-root .cs-plate') && [...document.querySelectorAll('.cs-play')].some(vis));
-      o.selected = t('.cs-card-name');
+      // เกม Season 2: ชื่อตัวที่เลือกอยู่ในแถบล่าง (.cs-bar .cs-name) · .cs-card-name เป็นการ์ดลอยที่ซ่อนอยู่
+      o.selected = t('.cs-root .cs-bar .cs-name') || t('.cs-card-name');
       // เกมกำลังเข้า/ต่อกลับเอง ("การเชื่อมต่อหลุด · จะกลับเข้าเกมด้วยตัวเดิมให้เอง"): ปุ่มเข้าเล่นถูกล็อก กดไปก็ไม่มีผล
       { const pl = q('.cs-root .cs-play'), m = q('.cs-root .cs-msg-t'); o.csBusy = !!(o.charSel && pl && pl.disabled);
         o.csMsg = o.charSel && vis(m) ? (m.textContent || '').trim() : null;
@@ -54,11 +57,17 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // ต่อไม่ได้ รายชื่อตัวละครไม่ขึ้น (ไม่มีแผ่นชื่อ) จึงดูจากแผงหน้าเลือกตัวทั้งแผง
         { const cr = q('.cs-root'); o.srvDown = vis(cr) && /เชื่อมต่อเซิร์ฟเวอร์ไม่ได้|การเชื่อมต่อหลุด|ปิดรับเข้าเกม|maintenance/i.test(cr.innerText || ''); }
         if (o.srvDown && !o.csMsg) { const m2 = q('.cs-root .cs-msg-t'); o.csMsg = m2 ? (m2.textContent || '').trim() : null; } }
-      { const sv = t('.cs-root .cs-srv'); o.srv = sv ? sv.replace(/^.*[:：]\s*/, '').trim() : null; }
+      // เกม Season 2: ป้ายเซิร์ฟเวอร์มีชื่อ (.dr-srvn) ติดกับสถานะ (.dr-srvl "ลื่นไหล") อ่านทั้งป้ายได้ "Stardustลื่นไหล" ไม่ตรงชื่อ วนเปิดหน้าเลือกเซิร์ฟเวอร์ไม่จบ
+      { const sv = t('.cs-root .cs-srv .dr-srvn') || t('.cs-root .cs-srv'); o.srv = sv ? sv.replace(/^.*[:：]\s*/, '').trim() : null; }
       o.chars = [...document.querySelectorAll('.cs-root [data-a=plate] .th')].map(e => e.textContent.trim());
       if (!o.chars.length) o.chars = [...document.querySelectorAll('.cs-root .cs-plate')].sort((a, b) => (+a.dataset.slot) - (+b.dataset.slot))
-        .map(e => (e.querySelector('.cs-plate-n')?.textContent || '').trim()).filter(Boolean);
-      o.zone = t('#sq [data-f=zone]'); o.name = t('#sq [data-f=name]'); o.lv = t('#sq [data-f=lv]');
+        .map(e => (e.querySelector('.cs-plate-n, b')?.textContent || '').trim()).filter(Boolean);
+      o.zone = t('#sq [data-f=zone]'); o.name = t('#sq [data-f=name]');
+      // เกม 16 ธ.ค. 2026 (game-20261216-1352) รวมเลเวลไว้ช่องเดียว "Lv 24 | Job Lv 30" (data-f=lvs) · จอมือถือเก็บไว้ที่ data-lv ของกรอบหน้า
+      // อ่านเฉพาะเลขหลัง "Lv" ตัวแรก: ส่งทั้งข้อความไป C# จะได้ 2430 (รวมเลขเลเวลอาชีพ)
+      // ช่อง data-f=lv เดิมใช้ได้เฉพาะเกมเวอร์ชันเก่า: เกมใหม่ไม่มีแล้ว ตัวแรกที่เจอใน #sq คือเลเวลมอน/บอสที่เล็งอยู่ (Lv 99 อ่านได้ 90)
+      { const ls = t('#sq [data-f=lvs]'), lm = ls && ls.match(/Lv\s*(\d+)/i), fc = q('#sq [data-f=face]');
+        o.lv = lm ? lm[1] : (fc && fc.parentNode && fc.parentNode.dataset.lv) || (q('#sq [data-f=lvs]') ? null : t('#sq [data-f=lv]')); }
       // โซนย่อยของแมปเดียวกัน (เช่น บ่อน้ำแห้ง/ขอบโอเอซิส ใน โอเอซิสแห้งขอด) = ยังอยู่แมปนั้น: รายงานชื่อแมปหลัก
       try { const g0 = window.__nc?.game, m0 = g0 && window.NC && NC.MAPS && NC.MAPS[g0.mapId];
         if (m0 && m0.name && o.zone && o.zone !== m0.name && (m0.zones || []).some(z => z && z.name === o.zone)) o.mapTitle = m0.name;
@@ -341,7 +350,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 ClaimSeasonCmd c => await ClaimSeason(c, ct),
                 LifeWorkCmd c => await LifeWork(c, ct),
                 LifeStopCmd => await LifeStop(ct),
-                NextCharacterCmd => await Key("ArrowRight", ct),
+                NextCharacterCmd c => await SelectCharacter(c, ct),
                 EnterGameCmd c => await EnterGame(c, ct),
                 DismissSummaryCmd => await DismissSummary(ct),
                 CloseWindowsCmd => await CloseWindows(ct),
@@ -395,10 +404,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // หน้าต่างเลือกเซิร์ฟเวอร์ที่ลอยอยู่ข้างบน (ถ้ามี) ไม่งั้นหน้าแรกเต็มจอ (.ss-root อยู่นอก #sq)
         var scope = await EvalAsync<bool>("(() => { const w = document.querySelector('#sq .win[data-p=server]'); return !!w && w.getBoundingClientRect().width > 0; })()", ct)
             ? "#sq .win[data-p=server]" : ".ss-root";
-        if (!await ClickRegex("^" + Regex.Escape(c.Server) + "$", ct, scope + " *"))
+        // หน้าการ์ด (Season 2): หาชื่อในการ์ดเท่านั้น แถบบนสุดของหน้ามีป้ายชื่อเซิร์ฟเวอร์ที่อยู่ตอนนี้ด้วย (กดแล้วแค่เปิดหน้านี้ซ้ำ)
+        var cards = scope == ".ss-root" && await EvalAsync<bool>("!!document.querySelector('.ss-root .ss-cards .ss-card')", ct);
+        if (!await ClickRegex("^" + Regex.Escape(c.Server) + "$", ct, cards ? ".ss-root .ss-card .ss-nm" : scope + " *"))
             return CommandResult.Fail("ไม่เห็นการ์ดเซิร์ฟเวอร์ " + c.Server);
         await Pause(ct);
-        if (!await ClickRegex("^(Enter game|เข้าเกม|เข้าเล่น)$", ct, scope + " button"))
+        // อยู่อีกเซิร์ฟเวอร์แล้วเลือกการ์ดอื่น ปุ่มเปลี่ยนเป็น "ย้ายไปเซิร์ฟเวอร์นี้"
+        if (!await ClickRegex("^(Enter game|เข้าเกม|เข้าเล่น|ย้ายไปเซิร์ฟเวอร์นี้|Move to this server)$", ct, scope + " button"))
             return CommandResult.Fail("ไม่เห็นปุ่มเข้าเกมในหน้าเลือกเซิร์ฟเวอร์");
         return CommandResult.Success();
     }
@@ -466,11 +478,19 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         !string.IsNullOrEmpty(listText) && !string.IsNullOrWhiteSpace(server)
         && Regex.IsMatch(listText, Regex.Escape(server.Trim()) + "[^A-Za-z]{0,40}?ปิดปรับปรุง(?!อยู่)", RegexOptions.IgnoreCase);
 
+    async Task<CommandResult> SelectCharacter(NextCharacterCmd c, CancellationToken ct)
+    {
+        // เกม Season 2: กดป้ายชื่อเหนือหัวตัวที่ต้องการตรง ๆ (ไม่ต้องกด → ไล่ทีละตัว)
+        if (c.Want is { } w && await ClickRegex("^" + Regex.Escape(w) + "$", ct, ".cs-root .cs-plates .cs-plate b")) return CommandResult.Success();
+        return await Key("ArrowRight", ct);
+    }
+
     async Task<CommandResult> EnterGame(EnterGameCmd c, CancellationToken ct)
     {
-        var name = await EvalAsync<string>("document.querySelector('.cs-card-name')?.textContent.trim() ?? ''", ct);
+        var name = await EvalAsync<string>("(document.querySelector('.cs-root .cs-bar:not([hidden]) .cs-name') || document.querySelector('.cs-card-name'))?.textContent.trim() ?? ''", ct);
         if (name != c.Character) return CommandResult.Fail($"แผงขวาเป็น {name} ไม่ใช่ {c.Character}");
-        if (!await ClickRegex("^เข้าเล่น$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มเข้าเล่น");
+        // เกม Season 2: หน้าเลือกตัวอยู่นอก #sq (.cs-root ใต้ body) ปุ่มเข้าเล่นคือ .cs-play
+        if (!await ClickSelector(".cs-root .cs-play", ct) && !await ClickRegex("^เข้าเล่น$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มเข้าเล่น");
         return CommandResult.Success();
     }
 
@@ -1133,7 +1153,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     async Task<CommandResult> HuntBoss(HuntBossCmd c, CancellationToken ct)
     {
         var json = await EvalAsync<string>($$"""
-            ((boss, name, settled, lowStop, area) => {
+            ((boss, name, settled, lowStop, area, roundStart) => {
               const g = window.__nc && window.__nc.game, p = g && g.player, A = NC.Auto, T = NC.Travel;
               if (!g || !p) return JSON.stringify({ err: 'ยังไม่อยู่ในเกม' });
               const isBoss = x => x && (x.type === boss || x.stype === boss) && !x.dead && !(x.hp <= 0);
@@ -1145,9 +1165,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
               const walking = !!(T && T.on && T.target && T.target.map === g.mapId);
               const hpf = hpOf(p), canWalk = !lowStop || (walking ? hpf >= 0.35 : hpf >= 0.6); // ปิด "หยุดสู้ระหว่างเดินทาง" = เดินต่อ กินยาไประหว่างทาง
               const e = nearest(g, p);
-              // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (35 นาทีล่าสุด = รอบนี้) และไม่เห็นบอส: ข้ามได้เลย ไม่ต้องยืนรอ
+              // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (รอบนี้: หลังเวลาเริ่มรอบ) และไม่เห็นบอส: ข้ามได้เลย ไม่ต้องยืนรอ
+              // (เดิมนับข่าว 35 นาทีล่าสุด ข่าวของรอบก่อนเลยติดมา: เห็นบอสเลือด 92-100% แล้วข้าม เสียค่าวาร์ปฟรี 65 รอบในคืนเดียว)
               const ch = NC.OnlineChannels ? NC.OnlineChannels.current() : null;
-              const dn = !e && Object.values(window.__ncBossDown || {}).find(x => x && x.boss === boss && Date.now() - x.t < 35 * 60000 && String(x.ch) === String(ch));
+              const since = roundStart > 0 ? roundStart : Date.now() - 35 * 60000;
+              const dn = !e && Object.values(window.__ncBossDown || {}).find(x => x && x.boss === boss && x.t >= since && String(x.ch) === String(ch));
               if (dn) return JSON.stringify({ down: true, phase: dn.phase });
               // เกมประกาศว่าบอสย่านอยู่แมปไหน (25 นาทีล่าสุด แชนแนลนี้): อยู่คนละแมป = ให้แอปไปแมปนั้นเลย
               const H = (window.__ncRootBoss || {})[boss], hint = !e && H && H.out && H.map && Date.now() - H.t < 25 * 60000 && String(H.ch) === String(ch) ? H : null;
@@ -1197,7 +1219,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
               let picked = false;
               if (e && !goal.far) try { picked = A.target === e || !!A.pick(g, e); } catch (er) {}
               return JSON.stringify({ seen: !!e, dist: goal ? d(goal.x, goal.y) : null, hp: bossHp, picked, auto: !!A.on, low: !!(goal && goal.far), spot: !!goal });
-            })({{JsonSerializer.Serialize(c.BossId)}}, {{JsonSerializer.Serialize(c.Name)}}, {{(c.Settled ? "true" : "false")}}, {{(c.StopWhenLow ? "true" : "false")}}, {{(c.Area ? "true" : "false")}})
+            })({{JsonSerializer.Serialize(c.BossId)}}, {{JsonSerializer.Serialize(c.Name)}}, {{(c.Settled ? "true" : "false")}}, {{(c.StopWhenLow ? "true" : "false")}}, {{(c.Area ? "true" : "false")}}, {{(c.RoundStart?.ToUnixTimeMilliseconds() ?? 0)}})
             """, ct) ?? "";
         try
         {

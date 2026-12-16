@@ -158,7 +158,8 @@ public sealed class BossPick
 /// <summary>อยู่แมปบอสแล้ว: เห็นบอส = เปิด AUTO แล้วเลือกบอสเป็นเป้า · ไม่เห็น = เดินไปจุดเกิดของบอส (ระหว่างทาง AUTO ปิด)</summary>
 /// <summary>Settled: ถึงจุดเกิดแล้วรอบนี้ (AUTO ตีมอนรอบ ๆ ได้ ไม่เดินกลับจุดเกิดจนกว่าจะห่างมาก)
 /// StopWhenLow: เลือดน้อยแล้วหยุดเดินเปิด AUTO สู้ก่อน (ตั้งค่า "หยุดสู้ระหว่างเดินทาง") · ปิด = เดินไปหาบอสต่อ กินยาไประหว่างทาง</summary>
-public sealed record HuntBossCmd(string BossId, string Name, bool Settled = false, bool StopWhenLow = false, bool Area = false) : GameCommand($"ตามตีบอส {Name}");
+/// <summary>RoundStart = เวลาเริ่มรอบเกิดนี้: ข่าว "แชนแนลนี้ล้มบอสแล้ว" ก่อนเวลานี้เป็นของรอบก่อน ไม่นับ</summary>
+public sealed record HuntBossCmd(string BossId, string Name, bool Settled = false, bool StopWhenLow = false, bool Area = false, DateTimeOffset? RoundStart = null) : GameCommand($"ตามตีบอส {Name}");
 
 public abstract record GameCommand(string Title);
 
@@ -227,7 +228,8 @@ public sealed record ClaimSeasonCmd(int No, string Words) : GameCommand($"รั
 public sealed record SelectServerCmd(string Server) : GameCommand($"เลือกเซิร์ฟเวอร์ {Server} แล้วกดเข้าเล่น");
 public sealed record SubmitLoginCmd() : GameCommand("กดแท็บเข้าสู่ระบบแล้วกดตกลง");
 public sealed record OpenServerListCmd() : GameCommand("เปิดหน้าเลือกเซิร์ฟเวอร์");
-public sealed record NextCharacterCmd() : GameCommand("กด → เลือกตัวละครถัดไป");
+/// <summary>เลือกตัวละคร: กดป้ายชื่อ <paramref name="Want"/> บนหน้าเลือกตัวตรง ๆ · ไม่เห็นป้าย (หรือไม่ระบุ) กด → ไปตัวถัดไป</summary>
+public sealed record NextCharacterCmd(string? Want = null) : GameCommand(Want is null ? "กด → เลือกตัวละครถัดไป" : "เลือกตัวละคร " + Want);
 /// <summary>เซิร์ฟเวอร์รีสตาร์ท/ต่อไม่ได้นาน: รีโหลดหน้าเกม (ตัวละครออฟไลน์อยู่แล้ว)</summary>
 public sealed record ReloadPageCmd() : GameCommand("รีโหลดหน้าเกม");
 /// <summary>ปิดเบราว์เซอร์เกมแล้วเปิดใหม่ (เปิดนานจนหน่วยความจำบวม) · สั่งเฉพาะตอนตัวละครยืนในแคมป์</summary>

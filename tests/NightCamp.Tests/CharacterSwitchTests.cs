@@ -172,6 +172,7 @@ public sealed class CharacterSwitchTests : IDisposable
         "_wikiTriedAt", "_wikiLoaded", "_wikiRefresh", "_monLoaded", "_monRefresh", "_monTriedAt", "<MonBook>k__BackingField",
         "<BossReadError>k__BackingField", "_bossRefresh", "_bossTriedAt", "_bossSightings", "_bossNews",
         "_bookRefresh", "_seasonRefresh", // ตั้งใจสั่งอ่านใหม่ทันทีหลังเปลี่ยนตัว
+        "_pauseCut", "_pauseLock", // ปุ่มพักของแอป ไม่ใช่ของตัวละคร
     ];
 
     /// <summary>เพิ่มตัวแปรใหม่ใน Engine แล้วลืมล้างตอนเปลี่ยนตัว = เทสนี้ไม่ผ่าน</summary>
