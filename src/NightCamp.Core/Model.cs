@@ -228,7 +228,8 @@ public sealed record ClaimSeasonCmd(int No, string Words) : GameCommand($"รั
 public sealed record SelectServerCmd(string Server) : GameCommand($"เลือกเซิร์ฟเวอร์ {Server} แล้วกดเข้าเล่น");
 public sealed record SubmitLoginCmd() : GameCommand("กดแท็บเข้าสู่ระบบแล้วกดตกลง");
 public sealed record OpenServerListCmd() : GameCommand("เปิดหน้าเลือกเซิร์ฟเวอร์");
-public sealed record NextCharacterCmd() : GameCommand("กด → เลือกตัวละครถัดไป");
+/// <summary>เลือกตัวละคร: กดป้ายชื่อ <paramref name="Want"/> บนหน้าเลือกตัวตรง ๆ · ไม่เห็นป้าย (หรือไม่ระบุ) กด → ไปตัวถัดไป</summary>
+public sealed record NextCharacterCmd(string? Want = null) : GameCommand(Want is null ? "กด → เลือกตัวละครถัดไป" : "เลือกตัวละคร " + Want);
 /// <summary>เซิร์ฟเวอร์รีสตาร์ท/ต่อไม่ได้นาน: รีโหลดหน้าเกม (ตัวละครออฟไลน์อยู่แล้ว)</summary>
 public sealed record ReloadPageCmd() : GameCommand("รีโหลดหน้าเกม");
 /// <summary>ปิดเบราว์เซอร์เกมแล้วเปิดใหม่ (เปิดนานจนหน่วยความจำบวม) · สั่งเฉพาะตอนตัวละครยืนในแคมป์</summary>

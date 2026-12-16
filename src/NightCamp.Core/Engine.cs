@@ -682,7 +682,7 @@ public sealed partial class Engine
             case GameScreen.CharacterSelect:
                 var want = WantedCharacter(o);
                 if (!string.Equals(o.SelectedCharacter, want, StringComparison.Ordinal))
-                    return ($"ตัวที่เลือกอยู่คือ {o.SelectedCharacter ?? "?"} ยังไม่ใช่ {want} · กดเลื่อนไปตัวถัดไป", new NextCharacterCmd(),
+                    return ($"ตัวที่เลือกอยู่คือ {o.SelectedCharacter ?? "?"} ยังไม่ใช่ {want} · กดเลือก {want}", new NextCharacterCmd(want),
                         ("select-char", ExpectKind.SelectedChanges, o.SelectedCharacter ?? "", TimeSpan.FromSeconds(5)));
                 return ($"เลือก {want} แล้ว · กดเข้าเล่น", new EnterGameCmd(want),
                     ("enter-game", ExpectKind.ScreenLeaves, nameof(GameScreen.CharacterSelect), TimeSpan.FromSeconds(60)));

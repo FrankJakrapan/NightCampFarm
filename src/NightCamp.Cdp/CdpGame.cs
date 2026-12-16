@@ -56,10 +56,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // ต่อไม่ได้ รายชื่อตัวละครไม่ขึ้น (ไม่มีแผ่นชื่อ) จึงดูจากแผงหน้าเลือกตัวทั้งแผง
         { const cr = q('.cs-root'); o.srvDown = vis(cr) && /เชื่อมต่อเซิร์ฟเวอร์ไม่ได้|การเชื่อมต่อหลุด|ปิดรับเข้าเกม|maintenance/i.test(cr.innerText || ''); }
         if (o.srvDown && !o.csMsg) { const m2 = q('.cs-root .cs-msg-t'); o.csMsg = m2 ? (m2.textContent || '').trim() : null; } }
-      { const sv = t('.cs-root .cs-srv'); o.srv = sv ? sv.replace(/^.*[:：]\s*/, '').trim() : null; }
+      // เกม Season 2: ป้ายเซิร์ฟเวอร์มีชื่อ (.dr-srvn) ติดกับสถานะ (.dr-srvl "ลื่นไหล") อ่านทั้งป้ายได้ "Stardustลื่นไหล" ไม่ตรงชื่อ วนเปิดหน้าเลือกเซิร์ฟเวอร์ไม่จบ
+      { const sv = t('.cs-root .cs-srv .dr-srvn') || t('.cs-root .cs-srv'); o.srv = sv ? sv.replace(/^.*[:：]\s*/, '').trim() : null; }
       o.chars = [...document.querySelectorAll('.cs-root [data-a=plate] .th')].map(e => e.textContent.trim());
       if (!o.chars.length) o.chars = [...document.querySelectorAll('.cs-root .cs-plate')].sort((a, b) => (+a.dataset.slot) - (+b.dataset.slot))
-        .map(e => (e.querySelector('.cs-plate-n')?.textContent || '').trim()).filter(Boolean);
+        .map(e => (e.querySelector('.cs-plate-n, b')?.textContent || '').trim()).filter(Boolean);
       o.zone = t('#sq [data-f=zone]'); o.name = t('#sq [data-f=name]');
       // เกม 16 ธ.ค. 2026 (game-20261216-1352) รวมเลเวลไว้ช่องเดียว "Lv 24 | Job Lv 30" (data-f=lvs) · จอมือถือเก็บไว้ที่ data-lv ของกรอบหน้า
       // อ่านเฉพาะเลขหลัง "Lv" ตัวแรก: ส่งทั้งข้อความไป C# จะได้ 2430 (รวมเลขเลเวลอาชีพ)
@@ -348,7 +349,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 ClaimSeasonCmd c => await ClaimSeason(c, ct),
                 LifeWorkCmd c => await LifeWork(c, ct),
                 LifeStopCmd => await LifeStop(ct),
-                NextCharacterCmd => await Key("ArrowRight", ct),
+                NextCharacterCmd c => await SelectCharacter(c, ct),
                 EnterGameCmd c => await EnterGame(c, ct),
                 DismissSummaryCmd => await DismissSummary(ct),
                 CloseWindowsCmd => await CloseWindows(ct),
@@ -476,11 +477,19 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         !string.IsNullOrEmpty(listText) && !string.IsNullOrWhiteSpace(server)
         && Regex.IsMatch(listText, Regex.Escape(server.Trim()) + "[^A-Za-z]{0,40}?ปิดปรับปรุง(?!อยู่)", RegexOptions.IgnoreCase);
 
+    async Task<CommandResult> SelectCharacter(NextCharacterCmd c, CancellationToken ct)
+    {
+        // เกม Season 2: กดป้ายชื่อเหนือหัวตัวที่ต้องการตรง ๆ (ไม่ต้องกด → ไล่ทีละตัว)
+        if (c.Want is { } w && await ClickRegex("^" + Regex.Escape(w) + "$", ct, ".cs-root .cs-plates .cs-plate b")) return CommandResult.Success();
+        return await Key("ArrowRight", ct);
+    }
+
     async Task<CommandResult> EnterGame(EnterGameCmd c, CancellationToken ct)
     {
         var name = await EvalAsync<string>("document.querySelector('.cs-card-name')?.textContent.trim() ?? ''", ct);
         if (name != c.Character) return CommandResult.Fail($"แผงขวาเป็น {name} ไม่ใช่ {c.Character}");
-        if (!await ClickRegex("^เข้าเล่น$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มเข้าเล่น");
+        // เกม Season 2: หน้าเลือกตัวอยู่นอก #sq (.cs-root ใต้ body) ปุ่มเข้าเล่นคือ .cs-play
+        if (!await ClickSelector(".cs-root .cs-play", ct) && !await ClickRegex("^เข้าเล่น$", ct, "#sq button")) return CommandResult.Fail("ไม่เห็นปุ่มเข้าเล่น");
         return CommandResult.Success();
     }
 
