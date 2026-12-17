@@ -105,6 +105,7 @@ public sealed class FreeAutoTests : IDisposable
         _s.BrowserRestartOn = on;
         _s.BrowserRestartHours = 5;
         _s.KeepGearKinds = ["acc|epic"];
+        _s.KeepWeaponTypes = ["katana", "nodachi"];
         _s.CharacterName = "Rush Bullet"; _s.CharacterSlot = 0;
         _w.PageLoadedAt = _clock.UtcNow - TimeSpan.FromHours(6);
         var (e, log) = NewEngine();
@@ -117,6 +118,7 @@ public sealed class FreeAutoTests : IDisposable
         log.Dispose();
         var trip = Assert.Single(_w.ShopTrips);
         Assert.Equal(["acc|epic"], trip.KeepGearKinds);
+        Assert.Equal(["katana", "nodachi"], trip.KeepWeaponTypes);
         Assert.Equal(on ? 1 : 0, _w.BrowserRestarts);
         Assert.Equal(on ? 1 : 0, Events("browser_restart").Count);
         Assert.Equal(FakeWorld.Main, _w.Map);
@@ -1415,6 +1417,24 @@ public sealed class TravelPotionTests
             await e.TickAsync(CancellationToken.None);
         }
         Assert.Contains(w.Commands, c => c.cmd is DrinkPotionCmd);
+        Directory.Delete(dir, true);
+    }
+
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(30, false)]
+    public async Task WalkingWithAutoOff_UsesTravelPotionSetting(int travelAt, bool drinks)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-pot-" + Guid.NewGuid().ToString("N")[..6]);
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 8, 23, 0, 0, TimeSpan.Zero));
+        var w = new FakeWorld(clock) { Map = "ปากเหมืองลึก", AutoOn = false, Hp = 400, Vit = 38 }; // ~40%
+        var s = new AppSettings { MainMap = TestMaps.Main, BackupMaps = TestMaps.Backups, TimeZoneId = "UTC", AutoPickMap = false, TravelPotionHpPercent = travelAt };
+        using (var log = new EventLog(Path.Combine(dir, "logs"), clock, s.Log, "t"))
+        {
+            var e = new Engine(w, clock, s, new StateStore(Path.Combine(dir, "state.json")), log);
+            await e.TickAsync(CancellationToken.None);
+        }
+        Assert.Equal(drinks, w.Commands.Any(c => c.cmd is DrinkPotionCmd));
         Directory.Delete(dir, true);
     }
 }

@@ -825,6 +825,26 @@
                                                                 <Expander Classes="details" Header="รายละเอียด">
                                                                     <TextBlock Classes="label" Text="ปิด = ไม่หยุดสู้ กินยาแดงแล้วรีบเดินต่อให้ถึงแมปหรือบอส&#10;เปิด = เปิด AUTO สู้จนเลือดกลับมาแล้วค่อยเดินต่อ"/>
                                                                 </Expander>
+                                                                <StackPanel Margin="0,14,0,14">
+                                                                    <TextBlock Text="ออกจากแคมป์เมื่อ HP ถึง" Classes="flabel"/>
+                                                                    <TextBlock Text="ต่ำกว่านี้ กินยา/พักฟื้นก่อนออกไปฟาร์ม · ใส่รูนผนึกโลหิต = คิดจาก HP ที่ฟื้นได้ (เพดานของรูน) เหมือนในเกม" Classes="label" Margin="0,-2,0,6"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbMinTravelHp|-5" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBox Text="" x:Name="TbMinTravelHp" Classes="stepbox"/>
+                                                                        <Button Content="+" Tag="TbMinTravelHp|5" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBlock Text="%" Classes="unit" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="0">
+                                                                    <TextBlock Text="ระหว่างเดินทาง กินยาแดงเมื่อ HP ต่ำกว่า" Classes="flabel"/>
+                                                                    <TextBlock Text="ตอนเดินในแมป/ไปหาบอส ที่ AUTO ของเกมไม่กินยาให้ · 0 = ใช้จุดเดียวกับ AUTO" Classes="label" Margin="0,-2,0,6"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbTravelPotionHp|-5" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBox Text="" x:Name="TbTravelPotionHp" Classes="stepbox"/>
+                                                                        <Button Content="+" Tag="TbTravelPotionHp|5" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBlock Text="%" Classes="unit" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Classes="setcard" local:ResponsiveColumns.Column="1">
@@ -1105,6 +1125,9 @@
                                                                         <TextBlock Text="อาชีพเราใส่ไม่ได้" Classes="label" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <TextBlock Text="ชนิดอาวุธที่ไม่ขายเลย" Classes="flabel" Margin="0,16,0,2"/>
+                                                                <TextBlock Text="ติ๊ก = เก็บไว้ทุกระดับ ไม่ว่ากฎอื่นจะว่าอย่างไร" Classes="label" FontSize="13" Margin="0,0,0,6"/>
+                                                                <WrapPanel x:Name="WrapKeepWtypes"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Classes="setcard" local:ResponsiveColumns.Column="1">

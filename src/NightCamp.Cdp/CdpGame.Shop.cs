@@ -450,6 +450,8 @@ public sealed partial class CdpGame
             const d = I[it.id]; if (!d || bossGear(d)) continue;
             // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
             if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
+            // ชนิดอาวุธที่ตั้งให้เก็บ (เช่น คาตานะ โนดาจิ) = ไม่ขายเลย ทุกระดับ
+            if (d.slot === 'weapon' && cfg.keepWtypes.includes(d.wtype)) continue;
             const row = (b.closest('.it') || b.parentElement).innerText || '';
             if (d.slot === 'weapon') {
               if (!mine.has(d.wtype)) { if (cfg.offClass) gear.push(u); continue; }
@@ -482,6 +484,7 @@ public sealed partial class CdpGame
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
+            keepWtypes = plan.KeepWeaponTypes,
             mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
         });
         var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);

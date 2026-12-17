@@ -1219,7 +1219,8 @@ public sealed partial class Engine
         // while AUTO farms the app is only a backup a bit lower.
         double planAt = (PotionPlan?.Best.DrinkAt ?? 0.7) * 100;
         bool autoFarming = o.AutoOn && !o.WindowOpen && State.Pending?.Key is not ("travel" or "warp-camp" or "walk-camp" or "shop");
-        double limit = autoFarming ? Math.Min(_s.PotionHpPercent, planAt - 10) : Math.Max(_s.PotionHpPercent, planAt);
+        double limit = autoFarming ? Math.Min(_s.PotionHpPercent, planAt - 10)
+            : _s.TravelPotionHpPercent > 0 ? _s.TravelPotionHpPercent : Math.Max(_s.PotionHpPercent, planAt);
         if (hp >= limit) return null;
         if (IsCamp(o.MapName)) return null; // safe zone: handled before leaving (TravelOrRest)
         // ทำอาชีพเสริมที่ฟาร์มหิ่งห้อย (ไม่มีมอน): ไม่กินยา · เลือดที่ลดเองตอนไม่ได้สู้ (เช่นนิสัย "กระหาย" 1%/วิ) เกมหยุดไว้ที่ 10%
@@ -1386,6 +1387,7 @@ public sealed partial class Engine
             KeepArmorMinRows = _s.KeepArmorMinRows,
             KeepLuckTop = _s.KeepLuckTop,
             KeepGearKinds = _s.GearKeepKinds(),
+            KeepWeaponTypes = [.. _s.KeepWeaponTypes],
             DepositKeptGear = _s.DepositKeptGear,
             DepositCards = _s.DepositCards ?? _s.DepositKeptGear,
             RepairBelowPercent = _s.RepairBelowPercent,

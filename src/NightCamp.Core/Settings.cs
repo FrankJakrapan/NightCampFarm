@@ -114,6 +114,8 @@ public sealed class AppSettings
     public bool TravelFightBack { get; set; }
     /// <summary>HP ต่ำกว่านี้ (%) กินยาแดงเอง ทั้งตอนเดินทางและฟาร์ม · 0 = ปิด</summary>
     public int PotionHpPercent { get; set; } = 45;
+    /// <summary>ตอนไม่ได้ฟาร์มด้วย AUTO (เดินทาง/ไปหาบอส/หน้าต่างเปิด) กินยาแดงเมื่อ HP ต่ำกว่านี้ (%) · 0 = ใช้จุดเดียวกับ AUTO (ค่าเดิม)</summary>
+    public int TravelPotionHpPercent { get; set; }
     public int PotionCooldownSeconds { get; set; } = 2;
     /// <summary>ยาแดงรวมต่ำกว่านี้ = กลับไปซื้อยา · 0 = ปิด</summary>
     public int MinRedPotions { get; set; } = 40;
@@ -205,6 +207,19 @@ public sealed class AppSettings
     /// null = ยังไม่เคยตั้ง: เก็บชุดระดับตำนานทุกชนิดตาม KeepLegendArmor เดิม
     /// </summary>
     public List<string>? KeepGearKinds { get; set; }
+    /// <summary>ชนิดอาวุธในเกม (wtype) ที่ไม่ขายเลย ทุกระดับ ทุกสาย ทุกธาตุ เช่น "katana" "nodachi"</summary>
+    public List<string> KeepWeaponTypes { get; set; } = [];
+
+    /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
+    public static readonly (string Id, string Name)[] WeaponTypes =
+    [
+        ("sword", "ดาบ"), ("gsword", "ดาบใหญ่"), ("spear", "หอก"), ("lance", "หอกยาว"), ("axe", "ขวาน"), ("gaxe", "ขวานยักษ์"),
+        ("hammer", "ค้อนยักษ์"), ("mace", "กระบอง"), ("dagger", "มีดคู่"), ("katar", "คาทาร์"), ("bow", "ธนู"), ("xbow", "หน้าไม้"),
+        ("staff", "คทา"), ("orb", "ออร์บ"), ("lantern", "ตะเกียง"), ("book", "คัมภีร์"), ("knuckle", "สนับมือ"), ("qstaff", "ไม้พลอง"),
+        ("huuma", "ดาวยักษ์"), ("dsword", "ดาบคู่"), ("bell", "กระดิ่งวิญญาณ"), ("instrument", "เครื่องดนตรี"), ("whip", "แส้"),
+        ("pistol", "ปืนพกคู่"), ("shotgun", "ลูกซอง"), ("scythe", "เคียวใหญ่"), ("sickle", "เคียวคู่"), ("puppet", "ไม้เชิดหุ่น"),
+        ("wire", "ด้ายเหล็ก"), ("torch", "คบเพลิง"), ("katana", "คาตานะ"), ("nodachi", "โนดาจิ"),
+    ];
 
     /// <summary>ชนิดอุปกรณ์ในเกม (ช่องใส่) เรียงตามตารางในหน้าตัวกรองการขาย</summary>
     public static readonly (string Id, string Name)[] GearSlots =

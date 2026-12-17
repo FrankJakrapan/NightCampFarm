@@ -1079,6 +1079,26 @@
                                                                 <Expander Style="{StaticResource Details}" Header="รายละเอียด">
                                                                     <TextBlock Style="{StaticResource Label}" Text="ปิด = ไม่หยุดสู้ กินยาแดงแล้วรีบเดินต่อให้ถึงแมปหรือบอส&#10;เปิด = เปิด AUTO สู้จนเลือดกลับมาแล้วค่อยเดินต่อ"/>
                                                                 </Expander>
+                                                                <StackPanel Style="{StaticResource Field}" Margin="0,14,0,0">
+                                                                    <TextBlock Text="ออกจากแคมป์เมื่อ HP ถึง" Style="{StaticResource FLabel}"/>
+                                                                    <TextBlock Text="ต่ำกว่านี้ กินยา/พักฟื้นก่อนออกไปฟาร์ม · ใส่รูนผนึกโลหิต = คิดจาก HP ที่ฟื้นได้ (เพดานของรูน) เหมือนในเกม" Style="{StaticResource Label}" Margin="0,-2,0,6"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbMinTravelHp|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด HP ที่ออกจากแคมป์"/>
+                                                                        <TextBox x:Name="TbMinTravelHp" Style="{StaticResource StepBox}" AutomationProperties.Name="ออกจากแคมป์เมื่อ HP ถึง"/>
+                                                                        <Button Content="+" Tag="TbMinTravelHp|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม HP ที่ออกจากแคมป์"/>
+                                                                        <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <StackPanel Style="{StaticResource Field}" Margin="0">
+                                                                    <TextBlock Text="ระหว่างเดินทาง กินยาแดงเมื่อ HP ต่ำกว่า" Style="{StaticResource FLabel}"/>
+                                                                    <TextBlock Text="ตอนเดินในแมป/ไปหาบอส ที่ AUTO ของเกมไม่กินยาให้ · 0 = ใช้จุดเดียวกับ AUTO" Style="{StaticResource Label}" Margin="0,-2,0,6"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbTravelPotionHp|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด HP ที่กินยาระหว่างเดินทาง"/>
+                                                                        <TextBox x:Name="TbTravelPotionHp" Style="{StaticResource StepBox}" AutomationProperties.Name="ระหว่างเดินทาง กินยาแดงเมื่อ HP ต่ำกว่า"/>
+                                                                        <Button Content="+" Tag="TbTravelPotionHp|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม HP ที่กินยาระหว่างเดินทาง"/>
+                                                                        <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
@@ -1359,6 +1379,9 @@
                                                                         <TextBlock Text="อาชีพเราใส่ไม่ได้" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <TextBlock Text="ชนิดอาวุธที่ไม่ขายเลย" Style="{StaticResource FLabel}" Margin="0,16,0,2"/>
+                                                                <TextBlock Text="ติ๊ก = เก็บไว้ทุกระดับ ไม่ว่ากฎอื่นจะว่าอย่างไร" Style="{StaticResource Label}" FontSize="13" Margin="0,0,0,6"/>
+                                                                <WrapPanel x:Name="WrapKeepWtypes"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">

@@ -542,6 +542,8 @@ public partial class MainWindow : Window
         CbRepairEvery.IsChecked = s.RepairEveryTrip;
         TbKeepLeaves.Text = s.KeepReviveLeaves.ToString();
         TbKeepFeathers.Text = s.KeepFeathers.ToString();
+        TbMinTravelHp.Text = s.MinTravelHpPercent.ToString();
+        TbTravelPotionHp.Text = s.TravelPotionHpPercent.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
         CbKeepBoss.IsChecked = s.KeepBossItems;
         CbSellOffClass.IsChecked = s.SellOffClassWeapons;
@@ -552,6 +554,8 @@ public partial class MainWindow : Window
         if (_sellKinds.Count == 0) BuildSellKindsGrid();
         var keepKinds = s.GearKeepKinds().ToHashSet();
         foreach (var (k, cb) in _sellKinds) cb.IsChecked = !keepKinds.Contains(k);
+        if (_keepWtypes.Count == 0) BuildKeepWtypes();
+        foreach (var (k, cb) in _keepWtypes) cb.IsChecked = s.KeepWeaponTypes.Contains(k);
         CbAutoMap.IsChecked = s.AutoPickMap;
         TbMapMin.Text = s.MapMinExpPercent.ToString();
         TbMapTarget.Text = s.MapTargetExpPercent.ToString();
@@ -625,6 +629,19 @@ public partial class MainWindow : Window
 
     // ---------- ตารางชนิด × ระดับ ของอุปกรณ์ที่ขายได้ ----------
     readonly Dictionary<string, CheckBox> _sellKinds = [];
+    readonly Dictionary<string, CheckBox> _keepWtypes = [];
+
+    /// <summary>ช่องติ๊กชนิดอาวุธที่ไม่ขายเลย (การ์ดอาวุธ ในแท็บ ขายอะไรบ้าง)</summary>
+    void BuildKeepWtypes()
+    {
+        foreach (var (id, name) in AppSettings.WeaponTypes)
+        {
+            var cb = new CheckBox { Content = name, Margin = new Thickness(0, 0, 14, 6), ToolTip = $"ติ๊ก = ไม่ขาย{name}เลย ทุกระดับ" };
+            System.Windows.Automation.AutomationProperties.SetName(cb, $"ไม่ขาย{name}");
+            _keepWtypes[id] = cb;
+            WrapKeepWtypes.Children.Add(cb);
+        }
+    }
 
     /// <summary>ชนิด|ระดับ ที่มีอยู่จริงในเกม (อ่านจากข้อมูลไอเทมของเกม ธ.ค. 2026) · ช่องอื่นโชว์ "–"</summary>
     static readonly Dictionary<string, string[]> GearKindsInGame = new()
@@ -851,9 +868,12 @@ public partial class MainWindow : Window
             s.RepairEveryTrip = CbRepairEvery.IsChecked == true;
             s.KeepReviveLeaves = I(TbKeepLeaves.Text, 0, 9999);
             s.KeepFeathers = I(TbKeepFeathers.Text, 0, 999);
+            s.MinTravelHpPercent = I(TbMinTravelHp.Text, 10, 100);
+            s.TravelPotionHpPercent = I(TbTravelPotionHp.Text, 0, 95);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
             s.KeepBossItems = CbKeepBoss.IsChecked == true;
             s.SellOffClassWeapons = CbSellOffClass.IsChecked == true;
+            s.KeepWeaponTypes = [.. _keepWtypes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key)];
             s.SellWrongElementWeapons = CbSellWrongElem.IsChecked == true;
             s.KeepWeaponElement = Tag(CbElement);
             s.KeepArmorMinRows = int.Parse(Tag(CbArmorRows));
@@ -1581,6 +1601,7 @@ public partial class MainWindow : Window
         R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300); R(TbHopCooldown, 5, 60);
         R(TbMaxDeaths, 1, 20); R(TbDeathWindow, 5, 480);
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999);
+        R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);
         R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
         _rules[TbBuyRed] = () => Int(TbBuyRed.Text, 0, 2000) ??

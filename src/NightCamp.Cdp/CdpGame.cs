@@ -72,6 +72,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       try { const g0 = window.__nc?.game, m0 = g0 && window.NC && NC.MAPS && NC.MAPS[g0.mapId];
         if (m0 && m0.name && o.zone && o.zone !== m0.name && (m0.zones || []).some(z => z && z.name === o.zone)) o.mapTitle = m0.name;
         if (g0 && g0.mapId) o.mapId = String(g0.mapId); } catch (e) {}
+      // รูนผนึกโลหิต: HP ฟื้นได้ไม่เกินเพดาน (เช่น 33%) เกมคิดจุดกินยา/วาร์ปของ AUTO จากเพดานนี้ แอปก็คิดจากเพดานเหมือนกัน
+      try { const p0 = window.__nc?.game?.player; if (p0 && window.NC && NC.hpTop) o.hpTop = String(Math.round(NC.hpTop(p0))); } catch (e) {}
       o.hp = t('#sq [data-f=hpt]'); o.coins = t('#sq [data-f=coins]'); o.wt = t('#sq [data-f=wt]'); o.xp = t('#sq [data-f=xp]');
       const on = q('#sq [data-a=autoT] [data-f=afon]'); o.auto = !!on && !on.hidden;
       const pot = q('#sq [data-a=pot1]');
@@ -194,6 +196,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
         var zone = Str("zone");
         var (hp, hpMax) = Pair(Str("hp"));
+        if (Int(Str("hpTop")) is { } top && top > 0 && hpMax is { } full && top < full) hpMax = top;
         var (wt, wtMax) = Pair(Str("wt"));
         GameScreen screen =
             B("dead") ? GameScreen.Dead :
