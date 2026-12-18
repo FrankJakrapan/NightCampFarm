@@ -249,6 +249,8 @@ public sealed class FakeWorld : IGame
     public bool BuffsStuck;
     /// <summary>ชื่อตัวละครบน HUD อ่านไม่ได้ชั่วคราว</summary>
     public bool HideName;
+    /// <summary>หน้าเลือกตัวส่งรายชื่อตัวละครตามลำดับช่องมาด้วย (เหมือนเกมจริง)</summary>
+    public bool ShowCharNames;
 
     public Task<Observation> ObserveAsync(CancellationToken ct)
     {
@@ -289,7 +291,7 @@ public sealed class FakeWorld : IGame
                 RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
             },
             GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981 },
-            GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected], EnteringGame = EnterLocked },
+            GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected], EnteringGame = EnterLocked, CharacterNames = ShowCharNames ? Characters : null },
             _ => new Observation { Screen = Screen },
         };
         return Task.FromResult(o);

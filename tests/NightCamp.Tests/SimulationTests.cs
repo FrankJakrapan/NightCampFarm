@@ -196,6 +196,39 @@ public sealed class SimulationTests : IDisposable
     }
 
     [Fact]
+    public async Task SlotNoLongerExists_EntersWithLastPlayedCharacterByName()
+    {
+        // ลบตัวละครไป ตัวที่เล่นเลื่อนช่อง: ช่องที่ตั้งไว้ไม่มีแล้ว ไม่ตั้งชื่อไว้ = เข้าด้วยตัวที่เล่นอยู่ล่าสุด ไม่ค้างหน้าเลือกตัว
+        _s.CharacterName = ""; _s.CharacterSlot = 4;
+        _w.ShowCharNames = true;
+        _w.Disconnect(Start.AddHours(1), TimeSpan.FromMinutes(1), selectedOnReturn: 0);
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromHours(2));
+        log.Dispose();
+
+        Assert.Equal(GameScreen.InGame, _w.Screen);
+        Assert.Equal("Rush Bullet", FakeWorld.Characters[_w.Selected]);
+        Assert.Contains(_w.Commands, c => c.cmd is EnterGameCmd { Character: "Rush Bullet" });
+        Assert.DoesNotContain(Events("recover_fail"), x => x["step"]?.ToString() == "select-char");
+    }
+
+    [Fact]
+    public async Task EnteringBySlot_RemembersSlotWithCharacter()
+    {
+        // เข้าเกมด้วยช่อง 3 แล้วจดช่องไว้กับตัวนั้น: ภายหลังลำดับในหน้าเลือกตัวเลื่อน ตั้งค่ายังช่อง 3 = ยังเลือกตัวนี้ตามชื่อ
+        _s.CharacterName = ""; _s.CharacterSlot = 3;
+        _w.ShowCharNames = true;
+        _w.Disconnect(Start.AddHours(1), TimeSpan.FromMinutes(1), selectedOnReturn: 0);
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromHours(2));
+        log.Dispose();
+
+        Assert.Equal(GameScreen.InGame, _w.Screen);
+        Assert.Equal("Rush Bullet", e.State.Character);
+        Assert.Equal(3, e.State.CharacterSlot);
+    }
+
+    [Fact]
     public async Task DisconnectDuringBackup_DeadlineDoesNotMove_AndDownTimeIsExcluded()
     {
         // Example from the brief: backup confirmed ~23:40, dropped 23:52, back 23:53, must start returning 00:15.
