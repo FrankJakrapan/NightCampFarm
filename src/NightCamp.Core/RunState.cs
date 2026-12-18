@@ -92,6 +92,10 @@ public sealed class RunState
     public DateTimeOffset? ServerDownSinceUtc { get; set; }
     /// <summary>รีโหลดหน้าเกมไปกี่ครั้งแล้วระหว่างต่อเซิร์ฟเวอร์ไม่ได้รอบนี้ (ครบ 3 ครั้ง = เว้นทีละ 30 นาที)</summary>
     public int ServerDownReloads { get; set; }
+    /// <summary>เห็นหน้าเลือกตัวแบบปุ่มเข้าเล่นล็อก (เกมกำลังเข้าเกม/ต่อกลับเอง) ตั้งแต่เมื่อไหร่ · ค้างนานเกิน = รีโหลดหน้าเกม</summary>
+    public DateTimeOffset? EnteringSinceUtc { get; set; }
+    /// <summary>รีโหลดหน้าเกมไปกี่ครั้งแล้วเพราะปุ่มเข้าเล่นล็อกค้าง (นับใหม่เมื่อเข้าเกมได้)</summary>
+    public int EnteringReloads { get; set; }
     /// <summary>ยาแดงตอนออกไปร้านรอบล่าสุด (ถ้าเพิ่มขึ้นแปลว่าซื้อได้ ไม่ต้องรอเวลาลองใหม่)</summary>
     public int? RedAtShop { get; set; }
     /// <summary>เพิ่งกลับจากร้าน: รอบถัดไปเช็กว่าเหตุที่ไปร้านหายแล้วไหม (หายแล้ว = ไม่ต้องรอเวลาลองใหม่)</summary>

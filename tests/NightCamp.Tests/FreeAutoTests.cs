@@ -105,6 +105,7 @@ public sealed class FreeAutoTests : IDisposable
         _s.BrowserRestartOn = on;
         _s.BrowserRestartHours = 5;
         _s.KeepGearKinds = ["acc|epic"];
+        _s.KeepWeaponTypes = ["katana", "nodachi"];
         _s.CharacterName = "Rush Bullet"; _s.CharacterSlot = 0;
         _w.PageLoadedAt = _clock.UtcNow - TimeSpan.FromHours(6);
         var (e, log) = NewEngine();
@@ -117,6 +118,7 @@ public sealed class FreeAutoTests : IDisposable
         log.Dispose();
         var trip = Assert.Single(_w.ShopTrips);
         Assert.Equal(["acc|epic"], trip.KeepGearKinds);
+        Assert.Equal(["katana", "nodachi"], trip.KeepWeaponTypes);
         Assert.Equal(on ? 1 : 0, _w.BrowserRestarts);
         Assert.Equal(on ? 1 : 0, Events("browser_restart").Count);
         Assert.Equal(FakeWorld.Main, _w.Map);
@@ -889,7 +891,22 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
-    public async Task BossKillsFast_FiveTimes_SkipsIt_BackToMain_NoMainDeathGuard()
+    public async Task BossSpawns_WhileRoomNameFlickers_WarpsWithinSeconds()
+    {
+        // ดันเจี้ยน: ชื่อบนจอสลับ "ห้องบอส" กับชื่อแมปไปมา แต่แมปเดิม · เวลารอก่อนวาร์ปต้องไม่เริ่มนับใหม่ทุกครั้งที่ชื่อสลับ
+        _w.RoomFlickerMap = FakeWorld.Main;
+        AddBoss(TimeSpan.FromMinutes(30), startsIn: TimeSpan.FromMinutes(6));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        await Run(e, TimeSpan.FromSeconds(90));
+        log.Dispose();
+        Assert.Equal(BossMapName, _w.Map);
+    }
+
+    [Fact]
+    public async Task BossKillsFast_Twice_SkipsItFor24Hours_BackToMain_NoMainDeathGuard()
     {
         AddBoss(TimeSpan.FromMinutes(30));
         _w.AmbushMap = BossMapName;
@@ -899,8 +916,10 @@ public sealed class FreeAutoTests : IDisposable
         var (e, log) = NewEngine();
         await Run(e, TimeSpan.FromMinutes(15));
         log.Dispose();
-        Assert.Equal(5, _w.Deaths);
+        Assert.Equal(2, _w.Deaths);
         Assert.Contains(Events("boss_hunt"), ev => ev["action"]?.ToString() == "skip");
+        // ไม่ใช่แค่รอบนี้: ไม่ไปหาบอสที่ฆ่าเราไวอีก 24 ชม. (รอบเกิดหน้าก็ไม่ไป)
+        Assert.True(e.State.BossSkip.Values.Single() - Start > TimeSpan.FromHours(23), $"skip until {e.State.BossSkip.Values.Single() - Start}");
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.Null(e.State.RestUntilUtc);
         Assert.Equal(FarmGoal.Main, e.State.Goal);
@@ -1398,6 +1417,24 @@ public sealed class TravelPotionTests
             await e.TickAsync(CancellationToken.None);
         }
         Assert.Contains(w.Commands, c => c.cmd is DrinkPotionCmd);
+        Directory.Delete(dir, true);
+    }
+
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(30, false)]
+    public async Task WalkingWithAutoOff_UsesTravelPotionSetting(int travelAt, bool drinks)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-pot-" + Guid.NewGuid().ToString("N")[..6]);
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 8, 23, 0, 0, TimeSpan.Zero));
+        var w = new FakeWorld(clock) { Map = "ปากเหมืองลึก", AutoOn = false, Hp = 400, Vit = 38 }; // ~40%
+        var s = new AppSettings { MainMap = TestMaps.Main, BackupMaps = TestMaps.Backups, TimeZoneId = "UTC", AutoPickMap = false, TravelPotionHpPercent = travelAt };
+        using (var log = new EventLog(Path.Combine(dir, "logs"), clock, s.Log, "t"))
+        {
+            var e = new Engine(w, clock, s, new StateStore(Path.Combine(dir, "state.json")), log);
+            await e.TickAsync(CancellationToken.None);
+        }
+        Assert.Equal(drinks, w.Commands.Any(c => c.cmd is DrinkPotionCmd));
         Directory.Delete(dir, true);
     }
 }

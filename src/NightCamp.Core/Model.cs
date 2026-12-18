@@ -305,6 +305,8 @@ public sealed class ShopPlan
     public bool KeepLuckTop { get; init; }
     /// <summary>"ชนิด|ระดับ" ของอุปกรณ์ที่ไม่ขายเลย (เช่น "hat|legend")</summary>
     public List<string> KeepGearKinds { get; init; } = [];
+    /// <summary>ชนิดอาวุธ (wtype) ที่ไม่ขายเลย เช่น "katana"</summary>
+    public List<string> KeepWeaponTypes { get; init; } = [];
     public int RepairBelowPercent { get; init; } = 50;
     /// <summary>ซ่อมทุกรอบที่ไปร้าน ไม่สน RepairBelowPercent (เต็มแล้วข้าม)</summary>
     public bool RepairEveryTrip { get; init; }

@@ -97,7 +97,7 @@ public sealed partial class CdpGame
     async Task<CommandResult> SetAutoPotion(SetAutoPotionCmd c, CancellationToken ct)
     {
         var v = c.HpFraction.ToString("0.#", CultureInfo.InvariantCulture); // ตรงกับ data-hp ของเกม: 0 / 0.3 / 0.5 / 0.7
-        return await PickAutoChoice("hp", v, $"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO", ct);
+        return await PickAutoChoice("hp", v, c.HpFraction > 0 ? $"ไม่เห็นตัวเลือก {c.HpFraction * 100:0}% ในหน้าต่าง AUTO" : "ไม่เห็นตัวเลือกไม่ใช้ยาแดงในหน้าต่าง AUTO", ct);
     }
 
     async Task<CommandResult> SetAutoSp(SetAutoSpPotionCmd c, CancellationToken ct)
@@ -450,6 +450,8 @@ public sealed partial class CdpGame
             const d = I[it.id]; if (!d || bossGear(d)) continue;
             // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
             if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
+            // ชนิดอาวุธที่ตั้งให้เก็บ (เช่น คาตานะ โนดาจิ) = ไม่ขายเลย ทุกระดับ
+            if (d.slot === 'weapon' && cfg.keepWtypes.includes(d.wtype)) continue;
             const row = (b.closest('.it') || b.parentElement).innerText || '';
             if (d.slot === 'weapon') {
               if (!mine.has(d.wtype)) { if (cfg.offClass) gear.push(u); continue; }
@@ -482,6 +484,7 @@ public sealed partial class CdpGame
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
+            keepWtypes = plan.KeepWeaponTypes,
             mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
         });
         var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);

@@ -36,8 +36,9 @@ public sealed class AppSettings
     /// <summary>ล่าบอส: บอสที่เลือกเกิดเมื่อไหร่ไปตี (ไล่ตามลำดับ) ไม่มีตัวไหนเกิดก็ฟาร์มแมปหลัก</summary>
     public bool BossHuntOn { get; set; }
     public List<BossPick> BossPicks { get; set; } = [];
-    /// <summary>ตายไว (ภายใน BossQuickDeathSeconds วิหลังถึงแมปบอส) ติดกันกี่ครั้งแล้วข้ามบอสตัวนั้นไปถึงรอบเกิดหน้า</summary>
-    public int BossQuickDeaths { get; set; } = 5;
+    /// <summary>ตายไว (ภายใน BossQuickDeathSeconds วิหลังถึงแมปบอส) ติดกันกี่ครั้งแล้วไม่ไปหาบอสตัวนั้นอีก 24 ชม.
+    /// (ชื่อใหม่แทน BossQuickDeaths ที่เคยเป็น 5: ไฟล์ตั้งค่าเดิมเก็บ 5 ไว้ ชื่อใหม่เลยได้ค่าใหม่ 2 ทุกเครื่อง)</summary>
+    public int BossQuickDeathLimit { get; set; } = 2;
     public int BossQuickDeathSeconds { get; set; } = 60;
     /// <summary>ตายกับบอสตัวเดียวรวมกี่ครั้งในรอบเกิดเดียว (ไม่ว่าเร็วหรือช้า) แล้วข้าม กันตายวนทั้งรอบ</summary>
     public int BossMaxDeaths { get; set; } = 8;
@@ -113,6 +114,8 @@ public sealed class AppSettings
     public bool TravelFightBack { get; set; }
     /// <summary>HP ต่ำกว่านี้ (%) กินยาแดงเอง ทั้งตอนเดินทางและฟาร์ม · 0 = ปิด</summary>
     public int PotionHpPercent { get; set; } = 45;
+    /// <summary>ตอนไม่ได้ฟาร์มด้วย AUTO (เดินทาง/ไปหาบอส/หน้าต่างเปิด) กินยาแดงเมื่อ HP ต่ำกว่านี้ (%) · 0 = ใช้จุดเดียวกับ AUTO (ค่าเดิม)</summary>
+    public int TravelPotionHpPercent { get; set; }
     public int PotionCooldownSeconds { get; set; } = 2;
     /// <summary>ยาแดงรวมต่ำกว่านี้ = กลับไปซื้อยา · 0 = ปิด</summary>
     public int MinRedPotions { get; set; } = 40;
@@ -204,6 +207,19 @@ public sealed class AppSettings
     /// null = ยังไม่เคยตั้ง: เก็บชุดระดับตำนานทุกชนิดตาม KeepLegendArmor เดิม
     /// </summary>
     public List<string>? KeepGearKinds { get; set; }
+    /// <summary>ชนิดอาวุธในเกม (wtype) ที่ไม่ขายเลย ทุกระดับ ทุกสาย ทุกธาตุ เช่น "katana" "nodachi"</summary>
+    public List<string> KeepWeaponTypes { get; set; } = [];
+
+    /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
+    public static readonly (string Id, string Name)[] WeaponTypes =
+    [
+        ("sword", "ดาบ"), ("gsword", "ดาบใหญ่"), ("spear", "หอก"), ("lance", "หอกยาว"), ("axe", "ขวาน"), ("gaxe", "ขวานยักษ์"),
+        ("hammer", "ค้อนยักษ์"), ("mace", "กระบอง"), ("dagger", "มีดคู่"), ("katar", "คาทาร์"), ("bow", "ธนู"), ("xbow", "หน้าไม้"),
+        ("staff", "คทา"), ("orb", "ออร์บ"), ("lantern", "ตะเกียง"), ("book", "คัมภีร์"), ("knuckle", "สนับมือ"), ("qstaff", "ไม้พลอง"),
+        ("huuma", "ดาวยักษ์"), ("dsword", "ดาบคู่"), ("bell", "กระดิ่งวิญญาณ"), ("instrument", "เครื่องดนตรี"), ("whip", "แส้"),
+        ("pistol", "ปืนพกคู่"), ("shotgun", "ลูกซอง"), ("scythe", "เคียวใหญ่"), ("sickle", "เคียวคู่"), ("puppet", "ไม้เชิดหุ่น"),
+        ("wire", "ด้ายเหล็ก"), ("torch", "คบเพลิง"), ("katana", "คาตานะ"), ("nodachi", "โนดาจิ"),
+    ];
 
     /// <summary>ชนิดอุปกรณ์ในเกม (ช่องใส่) เรียงตามตารางในหน้าตัวกรองการขาย</summary>
     public static readonly (string Id, string Name)[] GearSlots =
@@ -249,7 +265,7 @@ public sealed class AppSettings
     /// <summary>ทดสอบแมป EXP เองทุก ๆ กี่เลเวล (นับจากเลเวลตอนทดสอบครั้งล่าสุด / ตอนเปิดตัวเลือกนี้) · 0 = ปิด</summary>
     public int ExpTestEveryLv { get; set; }
     public string SpPotionPlan { get; set; } = "smart";
-    /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
+    /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 0 = ไม่ใช้ / 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
     public int AutoHpPercent { get; set; } = 70;
     /// <summary>"ดื่มยาฟ้าเมื่อ SP ต่ำกว่า" ใน AUTO ของเกม: 0 = ปิด / 20 / 40</summary>
     public int AutoSpPercent { get; set; } = 40;

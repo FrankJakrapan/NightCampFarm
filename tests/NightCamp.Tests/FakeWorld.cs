@@ -136,6 +136,11 @@ public sealed class FakeWorld : IGame
     public bool PageHung { get; set; }
     public bool RestartFixesPage { get; set; } = true;
     public int Reloads { get; private set; }
+    /// <summary>หน้าเลือกตัวปุ่มเข้าเล่นล็อกค้าง (เกมต่อกลับเองไม่สำเร็จ) จนกว่าจะรีโหลดหน้าเกม</summary>
+    public bool EnterLocked { get; set; }
+    /// <summary>แมปดันเจี้ยนที่ชื่อบนจอสลับเป็นชื่อห้อง ("ห้องบอส") ทุกรอบอ่าน ทั้งที่รหัสแมปเดิม (ตัวละครวิ่งข้ามห้องไปมา)</summary>
+    public string? RoomFlickerMap { get; set; }
+    int _flicker;
 
     // ---- free AUTO (no Premium) ----
     public int? Vit { get; set; }
@@ -254,7 +259,7 @@ public sealed class FakeWorld : IGame
             GameScreen.InGame or GameScreen.Summary => new Observation
             {
                 Screen = Screen,
-                MapName = Map,
+                MapName = RoomFlickerMap == Map && ++_flicker % 2 == 0 ? "ห้องบอส" : Map,
                 MapId = Map,
                 CharName = HideName ? null : Characters[Selected],
                 Level = Level,
@@ -284,7 +289,7 @@ public sealed class FakeWorld : IGame
                 RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
             },
             GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981 },
-            GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected] },
+            GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected], EnteringGame = EnterLocked },
             _ => new Observation { Screen = Screen },
         };
         return Task.FromResult(o);
@@ -333,7 +338,7 @@ public sealed class FakeWorld : IGame
             BuySuppliesCmd when Screen == GameScreen.InGame && ShopWorks => Do(() => { RedPotions = 150; Map = Camp; Weight = 0; }),
             DrinkPotionCmd when Screen == GameScreen.InGame && RedPotions > 0 => Do(() => { RedPotions--; Hp = Math.Min(981, Hp + 400); }),
             RestCmd when Screen == GameScreen.InGame => Do(() => { _resting = true; RestPresses++; }),
-            ReloadPageCmd => Do(() => { Reloads++; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
+            ReloadPageCmd => Do(() => { Reloads++; Screen = GameScreen.CharacterSelect; AutoOn = false; EnterLocked = false; }),
             WarpToCampCmd when NoGoldForWarp => CommandResult.Fail(FailCodes.NoGold),
             WarpToCampCmd when WarpDoesNothing => CommandResult.Success(),
             ShopTripCmd when Map != Camp && NoGoldForWarp => CommandResult.Fail(FailCodes.NoGold) with { CampUnreachable = true },
