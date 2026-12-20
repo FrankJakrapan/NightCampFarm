@@ -106,6 +106,7 @@ public sealed class FreeAutoTests : IDisposable
         _s.BrowserRestartHours = 5;
         _s.KeepGearKinds = ["acc|epic"];
         _s.KeepWeaponTypes = ["katana", "nodachi"];
+        _s.KeepItems = [new("robe_grasshopper", "ชุดมาสคอตตั๊กแตน")];
         _s.CharacterName = "Rush Bullet"; _s.CharacterSlot = 0;
         _w.PageLoadedAt = _clock.UtcNow - TimeSpan.FromHours(6);
         var (e, log) = NewEngine();
@@ -119,6 +120,7 @@ public sealed class FreeAutoTests : IDisposable
         var trip = Assert.Single(_w.ShopTrips);
         Assert.Equal(["acc|epic"], trip.KeepGearKinds);
         Assert.Equal(["katana", "nodachi"], trip.KeepWeaponTypes);
+        Assert.Equal(["robe_grasshopper"], trip.KeepItemIds);
         Assert.Equal(on ? 1 : 0, _w.BrowserRestarts);
         Assert.Equal(on ? 1 : 0, Events("browser_restart").Count);
         Assert.Equal(FakeWorld.Main, _w.Map);

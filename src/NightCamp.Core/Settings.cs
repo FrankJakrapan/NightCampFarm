@@ -209,6 +209,8 @@ public sealed class AppSettings
     public List<string>? KeepGearKinds { get; set; }
     /// <summary>ชนิดอาวุธในเกม (wtype) ที่ไม่ขายเลย ทุกระดับ ทุกสาย ทุกธาตุ เช่น "katana" "nodachi"</summary>
     public List<string> KeepWeaponTypes { get; set; } = [];
+    /// <summary>อุปกรณ์ที่เลือกเก็บไว้ทีละชนิด (ค้นชื่อในแท็บ ของที่เก็บไว้) ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร</summary>
+    public List<KeptItem> KeepItems { get; set; } = [];
 
     /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
     public static readonly (string Id, string Name)[] WeaponTypes =

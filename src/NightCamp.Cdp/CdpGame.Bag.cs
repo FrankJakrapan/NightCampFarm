@@ -169,6 +169,20 @@ public sealed partial class CdpGame
         return found;
     }
 
+    /// <summary>รายชื่ออุปกรณ์ทุกชนิดในเกม (NC.ITEMS) ไว้ค้นชื่อในหน้า ของที่เก็บไว้ · อ่านอย่างเดียว · null = เกมยังโหลดไม่เสร็จ</summary>
+    public async Task<List<GearInfo>?> ReadGearCatalogAsync(CancellationToken ct)
+    {
+        var js = await EvalAsync<string>("""
+            (() => { if (!window.NC || !NC.ITEMS) return '';
+              return JSON.stringify(Object.entries(NC.ITEMS).filter(([id, d]) => d && d.slot && d.name).map(([id, d]) => ({
+                Id: id, Name: String(d.name), Slot: String(d.slot), Rarity: String(d.rarity || 'common'), Lv: d.lvReq | 0,
+                Set: (d.of && typeof d.of.set === 'string') ? d.of.set : null }))); })()
+            """, ct);
+        if (string.IsNullOrEmpty(js)) return null;
+        var list = JsonSerializer.Deserialize<List<GearInfo>>(js);
+        return list is { Count: > 0 } ? list : null;
+    }
+
     /// <summary>
     /// ล็อกหรือปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ด้วยคำสั่งล็อกหลายชิ้นของเกมเอง · ไม่แตะของที่สวมอยู่และชุดที่ตั้งไว้สลับ
     /// คืน (เปลี่ยนสำเร็จกี่ชิ้น, ยังไม่เปลี่ยนกี่ชิ้น) · null = ยังไม่ได้อยู่ในเกม หรือเกมไม่มีคำสั่งนี้

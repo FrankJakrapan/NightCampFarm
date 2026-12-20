@@ -53,6 +53,8 @@ public sealed class RunState
     public DateTimeOffset StartedUtc { get; set; }
     /// <summary>ข้อมูลนี้เป็นของตัวละครไหน · null = ยังไม่เคยเห็นตัวในเกม หรือไฟล์จากเวอร์ชันก่อน</summary>
     public string? Character { get; set; }
+    /// <summary>ช่องตัวละครในตั้งค่าตอนแอปกดเข้าเกมด้วยตัวนี้ · ตั้งค่ายังเป็นช่องเดิม = ยังต้องการตัวนี้ แม้ลำดับในหน้าเลือกตัวจะเลื่อน (ลบ/สร้างตัวอื่น)</summary>
+    public int? CharacterSlot { get; set; }
 
     public FarmGoal Goal { get; set; } = FarmGoal.Main;
     /// <summary>แมปที่วาร์ปไปแล้วเกมพาไปลงโซนข้างเคียง: ชื่อแมป → โซนที่ลง (ฟาร์มที่โซนนั้นเลย ไม่เดินต่อ)</summary>

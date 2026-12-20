@@ -705,6 +705,7 @@ public sealed partial class Engine
                 if (!string.Equals(o.SelectedCharacter, want, StringComparison.Ordinal))
                     return ($"ตัวที่เลือกอยู่คือ {o.SelectedCharacter ?? "?"} ยังไม่ใช่ {want} · กดเลือก {want}", new NextCharacterCmd(want),
                         ("select-char", ExpectKind.SelectedChanges, o.SelectedCharacter ?? "", TimeSpan.FromSeconds(5)));
+                _enterWant = want;
                 return ($"เลือก {want} แล้ว · กดเข้าเล่น", new EnterGameCmd(want),
                     ("enter-game", ExpectKind.ScreenLeaves, nameof(GameScreen.CharacterSelect), TimeSpan.FromSeconds(60)));
             case GameScreen.Summary:
@@ -1271,10 +1272,21 @@ public sealed partial class Engine
         return fb;
     }
 
-    /// <summary>ชื่อของตัวในช่องที่ตั้งไว้ (ถ้ารู้ลำดับช่อง) ไม่งั้นใช้ชื่อที่ตั้งไว้</summary>
-    string WantedCharacter(Observation o) =>
-        _s.CharacterSlot > 0 && o.CharacterNames is { } names && names.Count >= _s.CharacterSlot
-            ? names[_s.CharacterSlot - 1] : _s.CharacterName;
+    /// <summary>
+    /// ตัวที่จะเข้าเกม เลือกจากชื่อก่อนเลขช่อง (18 ธ.ค. ลบตัวละครไป 1 ตัว ตัวที่เล่นเลื่อนจากช่อง 3 เป็นช่อง 2 แอปหาช่อง 3 ไม่เจอ ค้างหน้าเลือกตัว):
+    /// ชื่อที่ตั้งไว้ → ตัวที่เล่นอยู่ล่าสุด (ถ้าตั้งค่ายังเป็นช่องเดิมตอนเข้าเกมด้วยตัวนั้น) → ตัวในช่องที่ตั้งไว้ → ตัวที่เล่นอยู่ล่าสุด → ตัวที่เกมเลือกไว้ให้
+    /// </summary>
+    string WantedCharacter(Observation o)
+    {
+        var names = o.CharacterNames ?? [];
+        bool Has(string? n) => n is { Length: > 0 } && names.Contains(n);
+        if (Has(_s.CharacterName)) return _s.CharacterName;
+        if (Has(State.Character) && State.CharacterSlot == _s.CharacterSlot) return State.Character!;
+        if (_s.CharacterSlot > 0 && names.Count >= _s.CharacterSlot) return names[_s.CharacterSlot - 1];
+        if (Has(State.Character)) return State.Character!;
+        if (names.Count > 0 && Has(o.SelectedCharacter)) return o.SelectedCharacter!;
+        return _s.CharacterName is { Length: > 0 } ? _s.CharacterName : o.SelectedCharacter ?? "";
+    }
 
     /// <summary>ปิดการเลือกแมปเอง: กลับไปฟาร์มแมปที่ผู้ใช้ตั้งไว้</summary>
     public void ClearAutoMap()
@@ -1388,6 +1400,7 @@ public sealed partial class Engine
             KeepLuckTop = _s.KeepLuckTop,
             KeepGearKinds = _s.GearKeepKinds(),
             KeepWeaponTypes = [.. _s.KeepWeaponTypes],
+            KeepItemIds = [.. _s.KeepItems.Select(k => k.Id)],
             DepositKeptGear = _s.DepositKeptGear,
             DepositCards = _s.DepositCards ?? _s.DepositKeptGear,
             RepairBelowPercent = _s.RepairBelowPercent,

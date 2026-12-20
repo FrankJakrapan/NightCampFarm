@@ -8,11 +8,21 @@ public sealed partial class Engine
 {
     /// <summary>คำขอทดสอบ EXP ที่กดไว้ก่อนเปลี่ยนตัว: รายชื่อแมปเป็นของตัวก่อน ใช้ของตัวนี้แทน</summary>
     bool _testOther;
+    /// <summary>ตัวที่แอปกดเข้าเล่นล่าสุด: เข้าเกมได้ตัวนี้แล้วจดช่องในตั้งค่าไว้กับตัวนี้</summary>
+    string? _enterWant;
 
     /// <summary>เรียกต้นรอบทุกครั้งก่อนใช้ State · อ่านชื่อไม่ได้ = ถือว่ายังเป็นตัวเดิม</summary>
     async Task UseCharacterAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
         if (o.Screen != GameScreen.InGame || o.CharName is not { Length: > 0 } name) return;
+        await SwitchCharacterAsync(o, name, now, ct);
+        if (_enterWant == null) return;
+        if (_enterWant == name && State.Character == name && State.CharacterSlot != _s.CharacterSlot) { State.CharacterSlot = _s.CharacterSlot; Save(); }
+        _enterWant = null;
+    }
+
+    async Task SwitchCharacterAsync(Observation o, string name, DateTimeOffset now, CancellationToken ct)
+    {
         if (SellList.Owner != name) SellList.Owner = name;
         if (State.Character == name) return;
         var from = State.Character;

@@ -447,6 +447,8 @@ public sealed partial class CdpGame
             && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id) || bossDrop.has(d.id));
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
+            // ชิ้นที่เลือกเก็บไว้ในแท็บ ของที่เก็บไว้ = ไม่ขายเลย
+            if (cfg.keepIds.includes(String(it.id))) continue;
             const d = I[it.id]; if (!d || bossGear(d)) continue;
             // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
             if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
@@ -484,7 +486,7 @@ public sealed partial class CdpGame
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
-            keepWtypes = plan.KeepWeaponTypes,
+            keepWtypes = plan.KeepWeaponTypes, keepIds = plan.KeepItemIds,
             mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
         });
         var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);
