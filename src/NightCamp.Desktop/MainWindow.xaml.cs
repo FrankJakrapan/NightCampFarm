@@ -571,6 +571,7 @@ public partial class MainWindow : Window
         foreach (var (k, cb) in _sellKinds) cb.IsChecked = !keepKinds.Contains(k);
         if (_keepWtypes.Count == 0) BuildKeepWtypes();
         foreach (var (k, cb) in _keepWtypes) cb.IsChecked = s.KeepWeaponTypes.Contains(k);
+        LoadKeepItems(s);
         CbAutoMap.IsChecked = s.AutoPickMap;
         TbMapMin.Text = s.MapMinExpPercent.ToString();
         TbMapTarget.Text = s.MapTargetExpPercent.ToString();
@@ -888,6 +889,7 @@ public partial class MainWindow : Window
             s.KeepBossItems = CbKeepBoss.IsChecked == true;
             s.SellOffClassWeapons = CbSellOffClass.IsChecked == true;
             s.KeepWeaponTypes = [.. _keepWtypes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key)];
+            s.KeepItems = [.. _keepItems];
             s.SellWrongElementWeapons = CbSellWrongElem.IsChecked == true;
             s.KeepWeaponElement = Tag(CbElement);
             s.KeepArmorMinRows = int.Parse(Tag(CbArmorRows));

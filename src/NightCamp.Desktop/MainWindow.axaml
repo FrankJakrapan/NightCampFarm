@@ -1183,6 +1183,34 @@
                                                     </Border>
                                                 </StackPanel>
                                             </TabItem>
+                                            <TabItem x:Name="SubCampKeepItems" Header="ของที่เก็บไว้" Classes="subtab">
+                                                <StackPanel Margin="0,16,0,0">
+                                                    <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                                        <Border Classes="setcard" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
+                                                                <DockPanel>
+                                                                    <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="sell" Classes="helpbtn"/>
+                                                                    <TextBlock Text="🔍  ค้นหาอุปกรณ์" Classes="cardtitle"/>
+                                                                </DockPanel>
+                                                                <TextBlock Text="พิมพ์ชื่อ เช่น ตั๊กแตน แล้วกด + เก็บ · ชิ้นที่เก็บไว้ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร (ฝากคลังตามปกติ)" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                <TextBox x:Name="TbKeepSearch" TextChanged="KeepSearch_TextChanged" GotFocus="KeepSearch_GotFocus" AutomationProperties.Name="ค้นหาชื่ออุปกรณ์"/>
+                                                                <DockPanel Margin="0,6,0,8">
+                                                                    <Button x:Name="BtnKeepCatalog" DockPanel.Dock="Right" Content="อ่านรายชื่อจากเกมใหม่" Click="KeepCatalog_Click" Classes="btn2" Padding="10,4"/>
+                                                                    <TextBlock x:Name="TxtKeepCatalog" Classes="label" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                </DockPanel>
+                                                                <StackPanel x:Name="PanelKeepResults"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Classes="setcard" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <TextBlock x:Name="TxtKeepTitle" Text="📌  ที่เลือกเก็บไว้" Classes="cardtitle"/>
+                                                                <TextBlock Text="กด ✕ = เอาออกจากลิสต์ (กลับไปขายตามกฎปกติ) · กด 💾 บันทึกการตั้งค่า เพื่อใช้จริง" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                <StackPanel x:Name="PanelKeepItems"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </local:ResponsiveColumns>
+                                                </StackPanel>
+                                            </TabItem>
                                         </TabControl>
                                         <!-- เงินสำรองใช้ค่าตั้งต้น ไม่ให้ผู้ใช้ต้องตั้ง -->
                                         <TextBox Text="" x:Name="TbGoldReserve" IsVisible="False"/>

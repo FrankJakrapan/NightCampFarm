@@ -1400,6 +1400,7 @@ public sealed partial class Engine
             KeepLuckTop = _s.KeepLuckTop,
             KeepGearKinds = _s.GearKeepKinds(),
             KeepWeaponTypes = [.. _s.KeepWeaponTypes],
+            KeepItemIds = [.. _s.KeepItems.Select(k => k.Id)],
             DepositKeptGear = _s.DepositKeptGear,
             DepositCards = _s.DepositCards ?? _s.DepositKeptGear,
             RepairBelowPercent = _s.RepairBelowPercent,
