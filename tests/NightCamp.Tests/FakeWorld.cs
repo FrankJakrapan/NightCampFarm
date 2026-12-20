@@ -150,6 +150,13 @@ public sealed class FakeWorld : IGame
     public int AdviceReads { get; private set; }
     public double? AutoHp { get; private set; }
     public List<ShopPlan> ShopTrips { get; } = [];
+    public List<MarketPostCmd> MarketPosts { get; } = [];
+    /// <summary>หน้าเกมเพี้ยน: กด Z แล้ว AUTO ไม่เปิด จนกว่าจะรีโหลดหน้าเกม</summary>
+    public bool ReloadFixesAuto { get; set; }
+    /// <summary>ผลการวางขายในตลาดกลาง · null = วางได้ทุกรายการ</summary>
+    public Func<IReadOnlyList<MarketOrder>, MarketPostResult>? MarketPoster { get; set; }
+    MarketPostResult Post(IReadOnlyList<MarketOrder> orders) => MarketPoster?.Invoke(orders)
+        ?? new(orders.ToDictionary(o => o.Ref, _ => "ok"), [], new Dictionary<string, string>(), new Dictionary<string, string>());
     public int WeightMax { get; set; } = 3650;
     public int? Durability { get; set; }
     /// <summary>น้ำหนักหลังขายของที่ร้าน (ของที่ขายไม่ได้/ยาที่ถือ)</summary>
@@ -340,7 +347,7 @@ public sealed class FakeWorld : IGame
             BuySuppliesCmd when Screen == GameScreen.InGame && ShopWorks => Do(() => { RedPotions = 150; Map = Camp; Weight = 0; }),
             DrinkPotionCmd when Screen == GameScreen.InGame && RedPotions > 0 => Do(() => { RedPotions--; Hp = Math.Min(981, Hp + 400); }),
             RestCmd when Screen == GameScreen.InGame => Do(() => { _resting = true; RestPresses++; }),
-            ReloadPageCmd => Do(() => { Reloads++; Screen = GameScreen.CharacterSelect; AutoOn = false; EnterLocked = false; }),
+            ReloadPageCmd => Do(() => { Reloads++; AutoBlocked &= !ReloadFixesAuto; Screen = GameScreen.CharacterSelect; AutoOn = false; EnterLocked = false; }),
             WarpToCampCmd when NoGoldForWarp => CommandResult.Fail(FailCodes.NoGold),
             WarpToCampCmd when WarpDoesNothing => CommandResult.Success(),
             ShopTripCmd when Map != Camp && NoGoldForWarp => CommandResult.Fail(FailCodes.NoGold) with { CampUnreachable = true },
@@ -362,6 +369,7 @@ public sealed class FakeWorld : IGame
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { Bag = new BagSnapshot { Character = "h" } },
+            MarketPostCmd c when Screen == GameScreen.InGame => Do(() => { MarketPosts.Add(c); Map = Camp; AutoOn = false; _resting = false; }) with { MarketPost = Post(c.Orders) },
             SellPicksCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { PickSale = SellPicks(c.Picks) },
             ShopTripCmd c when Screen == GameScreen.InGame && ShopWorks => Do(() =>
             {
@@ -370,7 +378,7 @@ public sealed class FakeWorld : IGame
                 if (c.Plan.RepairBelowPercent > 0 && Durability < c.Plan.RepairBelowPercent) Durability = 100;
                 RedPotions = c.Plan.Buy.Where(kv => kv.Key.StartsWith("red")).Sum(kv => kv.Value);
                 if (RedLarge != null) RedLarge = c.Plan.Reserve.GetValueOrDefault("red_l");
-            }) with { PickSale = SellPicks(c.Plan.Picks) },
+            }) with { PickSale = SellPicks(c.Plan.Picks), MarketPost = c.Plan.MarketOrders.Count > 0 ? Post(c.Plan.MarketOrders) : null },
             _ => CommandResult.Success("ไม่มีผล"),
         };
         return Task.FromResult(r);

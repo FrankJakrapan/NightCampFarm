@@ -415,6 +415,41 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task GameIgnoresCommands_ReloadsPage_InsteadOfLoopingForHours()
+    {
+        // หน้าเกมเพี้ยน: กด Z แล้ว AUTO ไม่เปิด วนอยู่อย่างนั้นจนกว่าจะรีโหลดหน้าเกม (จอ 2 เคยค้างแบบนี้ 4 ชม.ครึ่ง)
+        _s.AutoPickMap = false;
+        _w.AutoBlocked = true;
+        _w.ReloadFixesAuto = true;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(45));
+        log.Dispose();
+        Assert.Equal(1, _w.Reloads);
+        Assert.Contains(Events("page_recover"), x => x["reason"]!.ToString().Contains("เกมไม่ทำตามคำสั่ง"));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+    }
+
+    [Fact]
+    public async Task AutoFailsOnceInAWhile_NoReload()
+    {
+        _s.AutoPickMap = false;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        for (int i = 0; i < 4; i++)
+        {
+            _w.AutoBlocked = true;
+            await Run(e, TimeSpan.FromSeconds(20)); // ล้มครั้งเดียว แล้วกลับมาเปิดติด ฟาร์มต่อ
+            _w.AutoBlocked = false;
+            await Run(e, TimeSpan.FromMinutes(10));
+        }
+        log.Dispose();
+        Assert.Equal(0, _w.Reloads);
+        Assert.Empty(Events("page_recover"));
+    }
+
+    [Fact]
     public async Task UnvisitedMain_WarpsNearThenWalks_ThenFarms()
     {
         _s.AutoPickMap = false;

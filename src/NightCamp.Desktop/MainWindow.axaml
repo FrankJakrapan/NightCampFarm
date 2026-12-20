@@ -1795,6 +1795,7 @@
                                                         <TextBlock Text="{Binding Market}" FontSize="14.5" TextAlignment="Right"/>
                                                     </DockPanel>
                                                     <TextBlock Text="{Binding MarketSub}" Classes="label" FontSize="12" TextAlignment="Right"/>
+                                                    <Button Content="ดูในตลาด ›" Click="BagMarket_Click" Classes="linkbtn" HorizontalAlignment="Right" FontSize="12" Margin="0,1,0,0" ToolTip.Tip="เปิดหน้า ตลาดกลาง ดูทุกรายการที่คนอื่นวางขายชิ้นนี้"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="8" VerticalAlignment="Center" Margin="14,0,0,0" ToolTip.Tip="{Binding Why}">
                                                     <TextBlock Text="{Binding Advice}" Foreground="{Binding AdviceBrush}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
@@ -1808,6 +1809,112 @@
                         </DockPanel>
                     </Border>
                 </DockPanel>
+            </TabItem>
+
+            <!-- ================= ตลาดกลาง ================= -->
+            <TabItem x:Name="TabMarket" Header="ตลาดกลาง">
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="330"/><ColumnDefinition Width="14"/><ColumnDefinition Width="6*" MinWidth="360"/></Grid.ColumnDefinitions>
+                    <Border Classes="card" Margin="0" Padding="16,14,16,10">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top">
+                                <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="market" Classes="helpbtn"/>
+                                <TextBlock Text="🏪  ตลาดกลาง" Classes="cardtitle"/>
+                            </DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <RadioButton x:Name="RbMarketBrowse" GroupName="MarketMode" Content="🔍 ดูของในตลาด" IsChecked="True" Classes="chipbtn"/>
+                                <RadioButton x:Name="RbMarketSell" GroupName="MarketMode" Content="🏷 วางขายของฉัน" Classes="chipbtn"/>
+                            </WrapPanel>
+                            <Grid>
+                            <DockPanel x:Name="PnlMarketBrowse">
+                                <WrapPanel DockPanel.Dock="Top">
+                                    <ComboBox x:Name="CbMarketShelf" Width="150" Margin="0,0,8,8" SelectionChanged="MarketFilter_Changed" AutomationProperties.Name="ชั้นของ">
+                                        <ComboBoxItem Tag="all" Content="ทั้งหมด" IsSelected="True"/>
+                                        <ComboBoxItem Tag="s:weapon" Content="อาวุธ"/>
+                                        <ComboBoxItem Tag="s:shield" Content="โล่"/>
+                                        <ComboBoxItem Tag="s:hat" Content="หมวก"/>
+                                        <ComboBoxItem Tag="s:top" Content="เสื้อ"/>
+                                        <ComboBoxItem Tag="s:pants" Content="กางเกง รองเท้า"/>
+                                        <ComboBoxItem Tag="s:robe" Content="ชุดยาว"/>
+                                        <ComboBoxItem Tag="s:cape" Content="ผ้าคลุม"/>
+                                        <ComboBoxItem Tag="s:glasses" Content="แว่น"/>
+                                        <ComboBoxItem Tag="s:acc" Content="เครื่องประดับ"/>
+                                        <ComboBoxItem Tag="tail" Content="หาง"/>
+                                        <ComboBoxItem Tag="mat" Content="วัสดุ"/>
+                                        <ComboBoxItem Tag="pot" Content="ยา"/>
+                                        <ComboBoxItem Tag="rune" Content="รูน"/>
+                                        <ComboBoxItem Tag="pet" Content="สัตว์เลี้ยง"/>
+                                        <ComboBoxItem Tag="look" Content="แฟชั่น"/>
+                                    </ComboBox>
+                                    <ComboBox x:Name="CbMarketSort" Width="130" Margin="0,0,8,8" SelectionChanged="MarketFilter_Changed" AutomationProperties.Name="เรียงตาม">
+                                        <ComboBoxItem Tag="new" Content="ลงขายล่าสุด" IsSelected="True"/>
+                                        <ComboBoxItem Tag="price" Content="ถูกไปแพง"/>
+                                        <ComboBoxItem Tag="-price" Content="แพงไปถูก"/>
+                                    </ComboBox>
+                                    <Grid Width="180" Margin="0,0,8,8">
+                                        <TextBox x:Name="TbMarketSearch" KeyDown="MarketSearch_KeyDown" TextChanged="MarketSearch_TextChanged" AutomationProperties.Name="ค้นหาชื่อของ"/>
+                                        <TextBlock x:Name="TxtMarketSearchHint" Text="ค้นหาชื่อของ" Classes="label" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
+                                    </Grid>
+                                    <Button x:Name="BtnMarketFind" Content="🔍 ค้นหา" Click="MarketFind_Click" Classes="btn" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,0,8"/>
+                                </WrapPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                    <Button x:Name="BtnMarketPrev" DockPanel.Dock="Left" Content="◀ หน้าก่อน" Click="MarketPage_Click" Tag="-1" Classes="btn2" Padding="10,4" IsEnabled="False"/>
+                                    <Button x:Name="BtnMarketNext" DockPanel.Dock="Right" Content="หน้าถัดไป ▶" Click="MarketPage_Click" Tag="1" Classes="btn2" Padding="10,4" IsEnabled="False"/>
+                                    <TextBlock x:Name="TxtMarketPage" Classes="label" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtMarketState" DockPanel.Dock="Top" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,6" Text="กด ค้นหา เพื่อดูของที่วางขายในตลาดกลาง (ดูได้ทุกที่ ไม่ต้องเดินไปหาลุงโกโก้)"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="PnlMarketCards"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                            <DockPanel x:Name="PnlMarketSell" IsVisible="False">
+                                <WrapPanel DockPanel.Dock="Top">
+                                    <Button x:Name="BtnMkHeldRead" Content="🎒 อ่านของในกระเป๋า" Click="MkHeldRead_Click" Classes="btn" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,8,8"/>
+                                    <ComboBox x:Name="CbMkHeldKind" Width="120" Margin="0,0,8,8" SelectionChanged="MkHeldFilter_Changed" AutomationProperties.Name="ชนิดของ">
+                                        <ComboBoxItem Tag="" Content="ทุกชนิด" IsSelected="True"/>
+                                        <ComboBoxItem Tag="item" Content="อุปกรณ์"/>
+                                        <ComboBoxItem Tag="mat" Content="วัสดุ แฟชั่น"/>
+                                        <ComboBoxItem Tag="rune" Content="รูน"/>
+                                        <ComboBoxItem Tag="pot" Content="ยา"/>
+                                    </ComboBox>
+                                    <Grid Width="170" Margin="0,0,0,8">
+                                        <TextBox x:Name="TbMkHeldSearch" TextChanged="MkHeldSearch_Changed" AutomationProperties.Name="ค้นหาของในกระเป๋า"/>
+                                        <TextBlock x:Name="TxtMkHeldHint" Text="ค้นหาชื่อของ" Classes="label" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
+                                    </Grid>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtMkHeldState" DockPanel.Dock="Top" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,6" Text="กด อ่านของในกระเป๋า แล้วกดชื่อของที่จะขาย เพื่อดูราคาในตลาดและตั้งราคา"/>
+                                <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardBorder}" Padding="0,8,0,0" Margin="0,8,0,0">
+                                    <DockPanel>
+                                        <DockPanel DockPanel.Dock="Top">
+                                            <Button x:Name="BtnMkPostNow" DockPanel.Dock="Right" Content="วางขายตอนนี้" Click="MkPostNow_Click" Classes="btn2" Padding="10,4" Margin="6,0,0,0"/>
+                                            <Button x:Name="BtnMkRetry" DockPanel.Dock="Right" Content="ลองใหม่" Click="MkRetry_Click" Classes="btn2" Padding="10,4" Margin="6,0,0,0" IsVisible="False"/>
+                                            <TextBlock x:Name="TxtMkQueueHead" Text="คิววางขาย" Foreground="{DynamicResource Ink}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtMkQueueState" DockPanel.Dock="Top" Classes="label" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel x:Name="PnlMkQueue"/>
+                                        </ScrollViewer>
+                                    </DockPanel>
+                                </Border>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="PnlMkHeld"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="card" Margin="0" Padding="16,14,16,10">
+                        <DockPanel>
+                            <StackPanel x:Name="PnlMarketHead" DockPanel.Dock="Top"/>
+                            <Border x:Name="BoxMkSellForm" DockPanel.Dock="Top" IsVisible="False" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10" BorderBrush="{DynamicResource Accent}">
+                                <StackPanel x:Name="PnlMkSellForm"/>
+                            </Border>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="PnlMarketListings"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
             </TabItem>
 
             <!-- ================= BOSS HUNT ================= -->

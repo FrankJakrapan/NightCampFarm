@@ -111,6 +111,34 @@ public sealed partial class Engine
         log.Write("sell_picks", new { sold = r.Sold.Count, items, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
     }
 
+    /// <summary>คิววางขายในตลาดกลาง: วางให้เมื่อตัวละครอยู่แคมป์ (หรือกดวางตอนนี้)</summary>
+    public MarketQueue MarketQueue { get; set; } = new();
+    DateTimeOffset _marketRetryAt;
+    volatile bool _marketNow;
+    /// <summary>ปุ่ม "วางขายตอนนี้" ตอนกำลังฟาร์ม: รอบถัดไปพากลับแคมป์ไปวาง แล้วกลับไปฟาร์มต่อ</summary>
+    public void RequestMarketNow(bool on = true) { _marketNow = on; if (on) _marketRetryAt = default; }
+    public bool MarketNowPending => _marketNow;
+
+    /// <summary>วางขายของในคิวตลาดกลาง: อยู่แคมป์อยู่แล้ว (ไม่วาร์ปกลับเพื่อวางเอง) หรือผู้ใช้กดวางตอนนี้</summary>
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? MarketStep(Observation o, DateTimeOffset now)
+    {
+        if (now < _marketRetryAt || MarketQueue.Ready is not { Count: > 0 } orders) { if (_marketNow && MarketQueue.Ready.Count == 0) _marketNow = false; return null; }
+        if (!_marketNow && !IsCamp(o.MapName)) return null;
+        var plan = $"วางขายในตลาดกลาง {orders.Count} รายการ";
+        if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(plan + " · กลับแคมป์ไปหาลุงโกโก้", now);
+        return (plan + " · ไปหาลุงโกโก้", new MarketPostCmd(_s.CampMap, orders), ("market-post", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
+    }
+
+    void NoteMarketPost(MarketPostResult r, DateTimeOffset now)
+    {
+        var names = MarketQueue.Orders.ToDictionary(x => x.Ref, x => x.Label);
+        MarketQueue.Apply(r, now);
+        // ยังวางไม่ได้ (ชั้นเต็ม เกมไม่ตอบ): ไม่กลับไปลองทุกรอบ รอ 20 นาที
+        _marketRetryAt = r.Waiting.Count > 0 ? now + TimeSpan.FromMinutes(20) : default;
+        _marketNow = false;
+        _log.Write("market_post", new { listed = r.Listed.Select(x => $"{names.GetValueOrDefault(x.Key, x.Key)} {x.Value}"), gone = r.Gone.Count, failed = r.Failed.Values.Distinct(), waiting = r.Waiting.Values.Distinct() });
+    }
+
     volatile bool _storeCheck;
     /// <summary>ปุ่มตรวจของในคลังตอนกำลังฟาร์ม: รอบถัดไปพาไปหาลุงโกโก้ อ่านของ แล้วกลับไปฟาร์ม · ผลแจ้งทาง StoreChecked</summary>
     public void RequestStoreCheck(bool on = true) => _storeCheck = on;
@@ -214,6 +242,7 @@ public sealed partial class Engine
         if (obs.Screen == GameScreen.InGame && !obs.IsDead) { _lastAlive = obs; _lastAliveAt = now; }
         if (obs.Screen == GameScreen.InGame && IsCamp(obs.MapName)) { _campWarpBlockedUntil = null; _campWarpFails = 0; }
         if (await MaybeRecoverPageAsync(obs, now, ct) is { } rp) return rp;
+        if (await MaybeFixDeafGameAsync(obs, now, ct) is { } dg) return dg;
         bool walkArrived = State.WalkTo is { } wtn && (obs.MapName == wtn || State.WalkToId != null && obs.MapId == State.WalkToId);
         if (State.WalkTo is { } wt0 && (walkArrived || State.WalkSinceUtc is not { } ws0 || now - ws0 > TimeSpan.FromMinutes(30)))
         {
@@ -459,6 +488,16 @@ public sealed partial class Engine
         }
 
         if (res.PickSale is { } sale) NotePickSale(sale);
+        if (res.MarketPost is { } posted) NoteMarketPost(posted, now);
+        if (!res.Ok && cmd is MarketPostCmd && !res.CampUnreachable)
+        {
+            // วางขายไม่ได้ไม่ใช่เหตุให้หยุดฟาร์ม: ลองใหม่อีก 20 นาที
+            State.Attempts.Remove(key);
+            _marketRetryAt = now + TimeSpan.FromMinutes(20);
+            _marketNow = false;
+            _log.Problem("market-post", $"วางขายในตลาดกลางไม่สำเร็จ: {res.Detail} · ของยังอยู่ในคิว จะลองใหม่ตอนอยู่แคมป์");
+            return Report(obs, $"{plan} · ไม่สำเร็จ: {res.Detail}", cmd);
+        }
         if (cmd is CloseWindowsCmd && res.Detail != null) _log.Write("close_windows", new { ok = res.Ok, windows = res.Detail });
         if (cmd is CheckStoreCmd)
         {
@@ -785,6 +824,7 @@ public sealed partial class Engine
                 ("shop", ExpectKind.RedAtLeast, Math.Max(1, _s.MinRedPotions).ToString(), TimeSpan.FromSeconds(20)));
         }
 
+        if (!huntFight && MarketStep(o, now) is { } post) return post;
         if (!huntFight && SellPicksStep(o, now) is { } sell) return sell;
         if (!huntFight && StoreCheckStep(o, now) is { } check) return check;
 
@@ -1072,6 +1112,41 @@ public sealed partial class Engine
         return Report(o, $"หน้าเกมค้างมา {bad.TotalMinutes:0} นาที · {cmd.Title}" + (r.Ok ? "" : $" (ไม่สำเร็จ: {r.Detail})"), cmd);
     }
 
+    // ---------- เกมไม่ตอบสนอง (หน้าเกมเปิดอยู่ แต่ตัวละครไม่ทำตาม) ----------
+
+    readonly List<DateTimeOffset> _deafAt = [];
+    DateTimeOffset? _deafFixAt;
+    int _deafFixes;
+
+    /// <summary>ความล้มเหลวที่บอกว่าเกมไม่ทำตามคำสั่ง (ไม่ใช่แมปยากหรือของหนัก)</summary>
+    static bool DeafSign(string reason) =>
+        reason.Contains("เดินไปหาลุงโกโก้ไม่ถึง") || reason.Contains("AUTO ไม่เปิด") || reason.Contains("เปิด AUTO ไม่ติด");
+
+    /// <summary>ฟาร์มติดแล้ว = เกมตอบสนองปกติ เริ่มนับใหม่</summary>
+    void DeafReset() { _deafAt.Clear(); _deafFixes = 0; }
+
+    /// <summary>
+    /// หน้าเกมเพี้ยนทั้งที่ยังอ่านได้ (เคยค้าง 4 ชม.ครึ่ง: เดินไปหาลุงโกโก้ไม่ถึง วาร์ปแล้วเปิด AUTO ไม่ติด ตายวนอยู่อย่างนั้น
+    /// หายเองตอนเกมเด้งไปหน้าเลือกตัวแล้วเข้าใหม่) · ล้มแบบนี้ 4 ครั้งใน 30 นาทีโดยไม่ได้ฟาร์มติดเลย = รีโหลดหน้าเกม
+    /// รีโหลดแล้วยังเป็นอีก = ปิด-เปิดเบราว์เซอร์ · ทำตอนอยู่แคมป์หรือตายแล้วเท่านั้น และเว้นอย่างน้อย 15 นาทีต่อครั้ง
+    /// </summary>
+    async Task<TickReport?> MaybeFixDeafGameAsync(Observation o, DateTimeOffset now, CancellationToken ct)
+    {
+        _deafAt.RemoveAll(t => now - t > TimeSpan.FromMinutes(30));
+        if (ObserveOnly || _deafAt.Count < 4 || o.Screen != GameScreen.InGame) return null;
+        if (!IsCamp(o.MapName) && !o.IsDead) return null;
+        if (_deafFixAt is { } last && now - last < TimeSpan.FromMinutes(15)) return null;
+        GameCommand cmd = _deafFixes > 0 ? new RestartBrowserCmd() : new ReloadPageCmd();
+        int n = _deafAt.Count;
+        _deafFixAt = now; _deafFixes++; _deafAt.Clear();
+        if (State.Pending is { } p) { State.Attempts.Remove(p.Key); State.Pending = null; }
+        State.StuckStep = null; State.StuckReason = null; State.CooldownUntilUtc = null;
+        var r = await _game.ExecuteAsync(cmd, ct);
+        _log.Write("page_recover", new { screen = o.Screen.ToString(), reason = $"เกมไม่ทำตามคำสั่ง {n} ครั้งใน 30 นาที", action = cmd.Title, ok = r.Ok, detail = r.Detail });
+        _log.Problem("game-deaf", $"เกมไม่ทำตามคำสั่ง (เดินไม่ถึงร้าน/เปิด AUTO ไม่ติด) {n} ครั้งใน 30 นาที · {cmd.Title}" + (r.Ok ? "" : $" ไม่สำเร็จ: {r.Detail}"));
+        return Report(o, $"เกมไม่ทำตามคำสั่ง {n} ครั้งใน 30 นาที · {cmd.Title}" + (r.Ok ? "" : $" (ไม่สำเร็จ: {r.Detail})"), cmd);
+    }
+
     double? IdleWait(DateTimeOffset now, int graceSeconds)
     {
         State.IdleSinceUtc ??= now;
@@ -1171,6 +1246,7 @@ public sealed partial class Engine
         State.FarmingSinceUtc = now;
         State.LeftFarmMap = null;
         _log.Write("farm_confirmed", new { map, goal = State.Goal.ToString() });
+        DeafReset();
         if (State.Goal == FarmGoal.Backup && State.BackupStartedUtc == null)
         {
             State.BackupStartedUtc = now;
@@ -1375,6 +1451,7 @@ public sealed partial class Engine
 
     ShopPlan BuildShopPlan()
     {
+        var now0 = _clock.UtcNow;
         var buy = new Dictionary<string, int>();
         var size = PotionPlan?.Best.Size.Id ?? "red_l";
         // ซื้อให้ครบตามจำนวนที่ตั้ง (แบบ AUTO Premium ของเกม) ไม่คำนวณเพิ่มเอง
@@ -1385,6 +1462,8 @@ public sealed partial class Engine
         return new ShopPlan
         {
             Picks = SellList.When == SellWhen.NotYet ? [] : SellList.Ordered,
+            MarketOrders = now0 >= _marketRetryAt ? MarketQueue.Ready : [],
+            KeepUids = [.. MarketQueue.Orders.Where(x => x.K == "item").Select(x => x.U)],
             Camp = _s.CampMap,
             Buy = buy,
             Reserve = reserve > 0 ? new() { ["red_l"] = reserve } : [],
@@ -1392,7 +1471,7 @@ public sealed partial class Engine
             GoldReserve = _s.GoldReserve,
             SellMaterials = _s.SellMonsterMaterials,
             KeepBossItems = _s.KeepBossItems,
-            KeepMaterialIds = [.. _s.KeepMaterialIds],
+            KeepMaterialIds = [.. _s.KeepMaterialIds, .. MarketQueue.Orders.Where(x => x.K == "mat").Select(x => x.Id)],
             SellOffClassWeapons = _s.SellOffClassWeapons,
             SellWrongElementWeapons = _s.SellWrongElementWeapons,
             KeepWeaponElement = _s.KeepWeaponElement,
@@ -2333,10 +2412,11 @@ public sealed partial class Engine
         // สั่งขายของในลิสต์ระหว่างทำอาชีพเสริม: พักอาชีพเสริมไปขายก่อน แล้วค่อยกลับมาทำต่อ
         if (State.LifeJob != null && SellList.When == SellWhen.Now && SellPicksStep(o, now) != null) { await StopLifeAsync("ไปขายของในลิสต์", ct); return null; }
         if (State.LifeJob != null && _storeCheck) { await StopLifeAsync("ไปตรวจของในคลัง", ct); return null; }
+        if (State.LifeJob != null && _marketNow && MarketStep(o, now) != null) { await StopLifeAsync("ไปวางขายในตลาดกลาง", ct); return null; }
         var (want, head) = life;
         var step = State.Season?.Current?.No;
         // ยังไม่เริ่ม: ซื้อยา/ขายของที่ถึงรอบไปก่อน (ไม่ให้ค้างตอนกลับไปฟาร์ม)
-        if (State.LifeJob == null && (_storeCheck || SellPicksStep(o, now) != null)) return null;
+        if (State.LifeJob == null && (_storeCheck || SellPicksStep(o, now) != null || MarketStep(o, now) != null)) return null;
         if (State.LifeJob == null && ShopReason(o) != null
             && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes))) return null;
         bool atFarm = (o.MapId ?? _obsMapId) == LifeFarmId;
@@ -2701,6 +2781,7 @@ public sealed partial class Engine
     void Failed(string key, string title, string reason, DateTimeOffset now)
     {
         if (key == "auto-on") State.AutoFailUtc = now;
+        if (DeafSign(reason)) _deafAt.Add(now);
         State.Attempts.TryGetValue(key, out var n);
         n = Math.Max(n, 1);
         State.Attempts[key] = n;

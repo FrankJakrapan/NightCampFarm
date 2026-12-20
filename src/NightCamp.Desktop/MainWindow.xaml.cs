@@ -116,6 +116,7 @@ public partial class MainWindow : Window
         ShowSummary();
         LoadBossesFromState();
         SetupBag();
+        SetupMarketSell();
         SetupMini();
         SetupUpdates();
         Dispatcher.UIThread.Post(() => { _loadingUi = false; }, DispatcherPriority.Background);
@@ -150,7 +151,7 @@ public partial class MainWindow : Window
             var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.UIThread.Post(() => AddLogLine(line));
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList };
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue };
             _engine.StoreChecked += r => Dispatcher.UIThread.Post(() => StoreChecked(r));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
