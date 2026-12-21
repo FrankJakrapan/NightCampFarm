@@ -92,7 +92,7 @@ public sealed partial class Engine
         _lastAlive = null; _lastAliveAt = default; _safeWarpAt = null; _lootFlipSeen = null;
         _lastAdvice = null; LatestCatalog = null;
         _testReplan = null; _testCancel = false; _testFresh = true; _testIdleFrom = null;
-        _expReport = null; _expReportLoaded = false;
+        _expReport = null; _expReportLoaded = false; _moneyReport = null; _moneyReportLoaded = false;
         _prevFarm = null; _prevFarmT = default;
         _bookTriedAt = null; _bookRefresh = true;
         _backupRejects.Clear(); _noFieldWarp.Clear();

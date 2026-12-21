@@ -22,6 +22,12 @@ public sealed record TestResult(string Name, string Region, int LvMin, int LvMax
     public bool Dungeon { get; init; }
     public int? GameExpPct { get; init; }
     public double? Minutes { get; init; }
+    /// <summary>ทดสอบแมปเงิน: ของดรอปที่ได้ต่อนาที (ราคาขายลุงโกโก้)</summary>
+    public long? LootPerMin { get; init; }
+    /// <summary>ทดสอบแมปเงิน: เงินสุทธิต่อนาที = เหรียญ + ของดรอป − ค่ายาที่ใช้ (ราคาซื้อ)</summary>
+    public long? MoneyPerMin { get; init; }
+    /// <summary>ค่ายาแดง/ฟ้าที่ใช้ต่อนาที (ราคาซื้อ) · ทดสอบแมปเงิน</summary>
+    public long? PotionCostPerMin => MoneyPerMin is { } m ? (GoldPerMin ?? 0) + (LootPerMin ?? 0) - m : null;
 
     public MapRef ToMapRef() => new() { Region = Region, Name = Name, Id = Dungeon ? Id : null };
 }
@@ -46,6 +52,8 @@ public sealed class ExpTestReport
 public static class ExpTestStore
 {
     public static string PathNextTo(string statePath) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(statePath) ?? ".", "exptest.json");
+    /// <summary>ผลทดสอบแมปเงินรอบล่าสุด (ไฟล์แยกจากทดสอบ EXP · รูปแบบเดียวกัน)</summary>
+    public static string MoneyPathNextTo(string statePath) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(statePath) ?? ".", "moneytest.json");
 
     public static ExpTestReport? Load(string path)
     {
@@ -66,8 +74,15 @@ public static class ExpTestStore
 public static class ExpTestPlan
 {
     /// <summary>ช่วงเลเวลมอนตัวสูงสุดที่ยอมให้ลอง (ตั้งเอง หรือ ตามเลเวลตัว: −MaxLevelBelow ถึง +4)</summary>
-    public static (int Min, int Max) LvWindow(AppSettings s, int charLv) =>
-        s.ExpTestLvOn ? (Math.Min(s.ExpTestLvMin, s.ExpTestLvMax), Math.Max(s.ExpTestLvMin, s.ExpTestLvMax)) : (charLv - s.EasierMapMaxLevelBelow, charLv + 4);
+    public static (int Min, int Max) LvWindow(AppSettings s, int charLv) => Window(s, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax, charLv);
+
+    internal static (int Min, int Max) Window(AppSettings s, bool on, int min, int max, int charLv) =>
+        on ? (Math.Min(min, max), Math.Max(min, max)) : (charLv - s.EasierMapMaxLevelBelow, charLv + 4);
+
+    /// <summary>ตั้งค่าของการทดสอบแต่ละแบบ: แมปที่ติ๊ก จำนวนแมป ช่วงเลเวลมอน และผลวัดจริงที่ใช้เรียงแมปที่ EXP ที่นี่เท่ากัน</summary>
+    internal sealed record Spec(IReadOnlyList<string> List, int Maps, (int Min, int Max) Window, Func<MapStat, double> Measured);
+
+    static Spec ExpSpec(AppSettings s, int charLv) => new(s.ExpTestList, s.ExpTestMaps, LvWindow(s, charLv), st => st.ExpPerHour);
 
     /// <summary>
     /// แมปที่จะลอง ExpTestMaps แมป: แมปที่ติ๊กไว้ก่อนตามลำดับที่ติ๊ก (ข้ามแมปที่ไม่มีในเกม/เข้าไม่ได้) แล้วแอปเลือกที่เหลือจนครบ
@@ -76,7 +91,7 @@ public static class ExpTestPlan
     /// แล้วเลเวลมอนใกล้ตัว · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป (ได้ลองหลายระดับความยาก)
     /// </summary>
     public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null) =>
-        Pick(book, s, charLv, stats, []);
+        Pick(book, s, ExpSpec(s, charLv), charLv, stats, []);
 
     /// <summary>
     /// แก้รายการแมประหว่างทดสอบ: แมปที่ทดสอบแล้วกับแมปที่กำลังทดสอบ (ถึงลำดับ index) คงเดิม ที่เหลือเลือกใหม่ตามตั้งค่าตอนนี้
@@ -85,18 +100,18 @@ public static class ExpTestPlan
     public static List<MapInfo> Replan(IReadOnlyList<MapInfo> queue, int index, IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null)
     {
         var kept = queue.Take(index + 1).ToList();
-        return [.. kept, .. Pick(book, s, charLv, stats, kept)];
+        return [.. kept, .. Pick(book, s, ExpSpec(s, charLv), charLv, stats, kept)];
     }
 
-    static List<MapInfo> Pick(IReadOnlyList<MapInfo> all, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats, List<MapInfo> kept)
+    internal static List<MapInfo> Pick(IReadOnlyList<MapInfo> all, AppSettings s, Spec spec, int charLv, IReadOnlyDictionary<string, MapStat>? stats, List<MapInfo> kept)
     {
         var book = all.Where(m => !kept.Any(k => k.Name == m.Name)).ToList();
         bool Open(MapInfo m) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name);
-        var listed = s.ExpTestList.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(Open).DistinctBy(m => m.Name).ToList();
-        int want = Math.Max(0, Math.Clamp(s.ExpTestMaps, 1, 30) - kept.Count);
+        var listed = spec.List.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(Open).DistinctBy(m => m.Name).ToList();
+        int want = Math.Max(0, Math.Clamp(spec.Maps, 1, 30) - kept.Count);
         if (listed.Count >= want) return listed;
-        var (lo, hi) = LvWindow(s, charLv);
-        double Measured(MapInfo m) => stats != null && stats.TryGetValue(m.Name, out var st) && st.Minutes >= 3 ? st.ExpPerHour : -1;
+        var (lo, hi) = spec.Window;
+        double Measured(MapInfo m) => stats != null && stats.TryGetValue(m.Name, out var st) && st.Minutes >= 3 ? spec.Measured(st) : -1;
         var auto = book.Where(m => Open(m) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
             .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2 - kept.Count(k => (k.LvMin, k.LvMax) == g.Key)))
@@ -109,19 +124,22 @@ public static class ExpTestPlan
     /// ตั้งแมปหลัก = อันดับ 1 · แมปสำรอง = อันดับถัดไป ExpTestBackups แมป (เฉพาะแมปที่วัดได้และไม่เปลืองยาเกิน) · จดไว้ในผลทดสอบว่าตั้งแล้ว
     /// คืนข้อความบอกผล · null = ไม่มีแมปที่ใช้ได้ (ไม่แก้อะไร)
     /// </summary>
-    public static string? Apply(AppSettings s, ExpTestReport rep)
+    public static string? Apply(AppSettings s, ExpTestReport rep) =>
+        ApplyRanked(s, rep, Rank(rep.Results, s.MaxPotionsPerMinute), s.ExpTestBackups, r => r.ExpPerMin is > 0);
+
+    /// <summary>ตั้งแมปหลัก/สำรองจากผลที่เรียงแล้ว (ใช้ทั้งทดสอบ EXP และทดสอบเงิน) · got = แมปที่วัดได้ผล (ใช้เติมแมปสำรองตอนแมปไม่เปลืองยาไม่พอ)</summary>
+    internal static string? ApplyRanked(AppSettings s, ExpTestReport rep, List<(TestResult R, bool Ok, string? Why)> ranked, int backups, Func<TestResult, bool> got)
     {
-        var ranked = Rank(rep.Results, s.MaxPotionsPerMinute);
         var ok = ranked.Where(x => x.Ok).Select(x => x.R).ToList();
         if (ok.Count == 0) return null;
         var main = ok[0];
-        int want = Math.Clamp(s.ExpTestBackups, 0, 10);
+        int want = Math.Clamp(backups, 0, 10);
         // แมปสำรองที่ไม่เปลืองยาไม่พอ: เติมด้วยแมปที่ได้ EXP แต่ใช้ยาเกิน (ใช้ยาน้อยก่อน) · แมปสำรองว่าง = ตายซ้ำแล้วยืนพักที่แคมป์
         // (ไอดี 2, 16 ธ.ค. 2026: อีกสองแมปใช้ยา 11.7 / 16.3 ขวด/นาที ถูกตัดหมด เหลือแค่แมปหลัก ตายครบ 3 ครั้งแล้วยืนพัก 15–30 นาที)
         var backs = ok.Skip(1).Take(want).ToList();
         if (backs.Count < want)
-            backs.AddRange(ranked.Where(x => !x.Ok && x.R.ExpPerMin is > 0).Select(x => x.R)
-                .OrderBy(r => r.RedPerMin ?? double.MaxValue).ThenByDescending(r => r.ExpPerMin).Take(want - backs.Count));
+            backs.AddRange(ranked.Where(x => !x.Ok && got(x.R)).Select(x => x.R)
+                .OrderBy(r => r.RedPerMin ?? double.MaxValue).Take(want - backs.Count));
         s.MainMap = main.ToMapRef();
         s.BackupMaps = [.. backs.Select(b => b.ToMapRef())];
         rep.AppliedMain = main.Name;
@@ -142,6 +160,54 @@ public static class ExpTestPlan
         foreach (var r in list.Where(r => r.ExpPerMin is > 0 && !Cheap(r)).OrderByDescending(r => r.ExpPerMin)) outList.Add((r, false, $"เปลืองยาเกิน {maxPotionsPerMin:0.#} ขวด/นาที"));
         foreach (var r in list.Where(r => r.ExpPerMin is not > 0)) outList.Add((r, false, r.Note ?? "ไม่ได้ EXP"));
         return outList;
+    }
+}
+
+/// <summary>
+/// เมนูทดสอบแมปเงิน: พาไปฟาร์มจริงทีละแมปแบบเดียวกับทดสอบ EXP แต่จัดอันดับตามเงินสุทธิต่อชั่วโมง
+/// เงินสุทธิ = เหรียญที่เพิ่ม + มูลค่าของดรอปที่เข้ากระเป๋า (ราคาขายลุงโกโก้) − ค่ายาที่ดื่มไป (ราคาซื้อ)
+/// </summary>
+public static class MoneyTestPlan
+{
+    public static (int Min, int Max) LvWindow(AppSettings s, int charLv) => ExpTestPlan.Window(s, s.MoneyTestLvOn, s.MoneyTestLvMin, s.MoneyTestLvMax, charLv);
+
+    static ExpTestPlan.Spec Spec(AppSettings s, int charLv) => new(s.MoneyTestList, s.MoneyTestMaps, LvWindow(s, charLv), st => st.GoldPerHour);
+
+    /// <summary>แมปที่ติ๊กไว้ก่อนตามลำดับ แล้วแอปเลือกเพิ่มจนครบ MoneyTestMaps (เกณฑ์เดียวกับทดสอบ EXP: แมปที่ฆ่าได้เร็วได้ของเยอะ)</summary>
+    public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null) =>
+        ExpTestPlan.Pick(book, s, Spec(s, charLv), charLv, stats, []);
+
+    public static List<MapInfo> Replan(IReadOnlyList<MapInfo> queue, int index, IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null)
+    {
+        var kept = queue.Take(index + 1).ToList();
+        return [.. kept, .. ExpTestPlan.Pick(book, s, Spec(s, charLv), charLv, stats, kept)];
+    }
+
+    /// <summary>เรียงผล: ได้เงินและใช้ยาไม่เกินเกณฑ์ เรียงจากเงินสุทธิมากสุด → เปลืองยาเกิน → ไม่ได้เงิน/วัดไม่ได้</summary>
+    public static List<(TestResult R, bool Ok, string? Why)> Rank(IEnumerable<TestResult> results, double maxPotionsPerMin)
+    {
+        var list = results.ToList();
+        bool Cheap(TestResult r) => maxPotionsPerMin <= 0 || (r.RedPerMin ?? 0) <= maxPotionsPerMin;
+        var outList = new List<(TestResult R, bool Ok, string? Why)>();
+        foreach (var r in list.Where(r => r.MoneyPerMin is > 0 && Cheap(r)).OrderByDescending(r => r.MoneyPerMin)) outList.Add((r, true, null));
+        foreach (var r in list.Where(r => r.MoneyPerMin is > 0 && !Cheap(r)).OrderByDescending(r => r.MoneyPerMin)) outList.Add((r, false, $"เปลืองยาเกิน {maxPotionsPerMin:0.#} ขวด/นาที"));
+        foreach (var r in list.Where(r => r.MoneyPerMin is not > 0)) outList.Add((r, false, r.Note ?? (r.MoneyPerMin != null ? "ขาดทุน (ค่ายามากกว่าที่ได้)" : "วัดเงินไม่ได้")));
+        return outList;
+    }
+
+    public static string? Apply(AppSettings s, ExpTestReport rep) =>
+        ExpTestPlan.ApplyRanked(s, rep, Rank(rep.Results, s.MaxPotionsPerMinute), s.MoneyTestBackups, r => r.MoneyPerMin is > 0);
+
+    /// <summary>
+    /// ทรัพย์ที่ถือไว้ตอนนี้ (เหรียญ + ของดรอปราคาขาย + ยาราคาซื้อ) · ส่วนต่างระหว่างฟาร์ม = เงินสุทธิที่ได้
+    /// (ยาที่ดื่มไปทำให้ค่านี้ลดตามราคาซื้อ) · null = อ่านเหรียญหรือของในกระเป๋าไม่ได้
+    /// </summary>
+    public static long? Worth(Observation o)
+    {
+        if (o.Gold is not { } g || o.LootValue is not { } loot) return null;
+        static long Pots(IReadOnlyDictionary<string, int>? bySize, int? total, PotionSize[] sizes, int fallback) =>
+            bySize is { Count: > 0 } d ? d.Sum(kv => (long)kv.Value * (sizes.FirstOrDefault(z => z.Id == kv.Key)?.Price ?? fallback)) : (total ?? 0) * (long)fallback;
+        return g + loot + Pots(o.RedBySize, o.RedPotions, PotionPlanner.Red, 16) + Pots(o.BlueBySize, o.BluePotions, PotionPlanner.Blue, 9);
     }
 }
 
