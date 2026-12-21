@@ -115,6 +115,15 @@ public sealed record MarketHeld
     public int Refine { get; init; }
     public string? Color { get; init; }
     public List<ItemOption> Options { get; init; } = [];
+    /// <summary>อุปกรณ์ชิ้นนี้อยู่ในคลัง (แอปเบิกออกมาวางให้ตอนอยู่ร้าน)</summary>
+    public bool InStore { get; init; }
+    /// <summary>ของกอง: ในจำนวน Count อยู่ในคลังกี่ชิ้น</summary>
+    public long StoreCount { get; init; }
+    /// <summary>ผู้เล่นล็อกไว้ในเกม · ใส่คิวแล้วแอปปลดล็อกให้ก่อนวาง</summary>
+    public bool Locked { get; init; }
+
+    /// <summary>หมวดในหน้าวางขาย: item mat card look rune pot · การ์ดกับแว่น/แฟชั่นเกมนับเป็นวัสดุ (mat) แยกออกมาให้หาง่าย</summary>
+    public string Group => K != "mat" ? K : Id.StartsWith("bl_card_", StringComparison.Ordinal) ? "card" : Id.StartsWith("fc_", StringComparison.Ordinal) ? "look" : "mat";
 
     /// <summary>ขายทีละชิ้น (อุปกรณ์ รูน) · นอกนั้นขายเป็นกองได้</summary>
     public bool Single => K is "item" or "rune";
@@ -126,6 +135,54 @@ public sealed record MarketHeld
 
 /// <summary>ของที่วางขายได้ทั้งหมดของตัวละครหนึ่ง ตอนที่อ่าน</summary>
 public sealed record MarketHeldSnapshot(string Character, List<MarketHeld> Items, DateTimeOffset ReadUtc);
+
+/// <summary>รายการที่เราวางขายในตลาดกลาง (หน้า ของฉัน ของเกม) · State: open = วางอยู่ · sold = ขายหมดแล้ว · อื่น ๆ ตามที่เกมส่งมา</summary>
+public sealed record MyListing
+{
+    public string Id { get; init; } = "";
+    public string K { get; init; } = "";
+    public string ItemId { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Kind { get; init; } = "";
+    /// <summary>ราคาต่อชิ้น (เหรียญ)</summary>
+    public long Price { get; init; }
+    /// <summary>เหลือกี่ชิ้น · CountStart = ตอนวางมีกี่ชิ้น · Sales = ขายไปกี่ชิ้น</summary>
+    public int Count { get; init; }
+    public int CountStart { get; init; }
+    public int Sales { get; init; }
+    public string State { get; init; } = "";
+    public DateTimeOffset At { get; init; }
+    public DateTimeOffset Expires { get; init; }
+    public double TaxPct { get; init; }
+    public long Deposit { get; init; }
+    public int? Score { get; init; }
+    public string? Band { get; init; }
+    public int Stars { get; init; }
+    public int Refine { get; init; }
+    public string? Color { get; init; }
+    public List<ItemOption> Options { get; init; } = [];
+
+    public string Key => K + ":" + ItemId;
+    public bool Open => State == "open";
+    public int Sold => Math.Max(Sales, Math.Max(0, CountStart - Count));
+    /// <summary>เงินที่ได้จากชิ้นที่ขายไปแล้ว หลังหักภาษี</summary>
+    public long Net => (long)Math.Round(Price * (double)Sold * (1 - (TaxPct / 100)));
+    public string StateText => State switch
+    {
+        "open" => Sold > 0 ? $"วางอยู่ · ขายไป {Sold:N0}/{CountStart:N0}" : "วางอยู่",
+        "sold" => "ขายหมดแล้ว",
+        "expired" => "หมดเวลา",
+        "cancelled" or "canceled" => "ถอนแล้ว",
+        _ => State,
+    };
+}
+
+public sealed record MyListingsSnapshot(string Character, List<MyListing> Items, DateTimeOffset ReadUtc)
+{
+    public IEnumerable<MyListing> OpenItems => Items.Where(i => i.Open);
+    public long OpenValue => OpenItems.Sum(i => i.Price * i.Count);
+    public long SoldNet => Items.Sum(i => i.Net);
+}
 
 /// <summary>ของหนึ่งรายการที่ตั้งไว้ให้วางขายในตลาดกลาง (วางให้ตอนตัวละครอยู่แคมป์) · Price = ราคาต่อชิ้นเป็นเหรียญ</summary>
 public sealed record MarketOrder(string Ref, string K, string Id, long U, string Name, string Character, long Price, long Count, DateTimeOffset AddedUtc)

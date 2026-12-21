@@ -119,7 +119,9 @@ public partial class MainWindow
         bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(BorderBrushProperty));
         bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(BorderThicknessProperty));
         bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(PaddingProperty));
-        bd.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(HorizontalAlignmentProperty, new TemplateBindingExtension(HorizontalContentAlignmentProperty)); // แถวเต็มความกว้าง: จำนวนชิดขวาเท่ากันทุกแถว
+        bd.AppendChild(cp);
         t.VisualTree = bd;
         var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
         hover.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("NavHover"), "B"));

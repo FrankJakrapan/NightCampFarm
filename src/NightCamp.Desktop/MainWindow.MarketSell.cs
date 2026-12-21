@@ -19,6 +19,8 @@ public partial class MainWindow
     static string MarketQueuePath => Path.Combine(Root, "market-queue.json");
     readonly MarketQueue _mkQueue = new(MarketQueuePath);
     MarketHeldSnapshot? _mkHeld;
+    MyListingsSnapshot? _mkMine;
+    bool _mkMineBusy;
     /// <summary>ของในกระเป๋าที่กำลังตั้งราคา (ฟอร์มด้านขวา)</summary>
     MarketHeld? _mkSel;
     MarketListings? _mkLastList;
@@ -35,15 +37,86 @@ public partial class MainWindow
         _mkQueue.Changed += () => Dispatcher.UIThread.Post(MarketQueueChanged); // engine วางเสร็จแจ้งมาจากเธรดอื่น
         RbMarketBrowse.IsCheckedChanged += MarketMode_Checked;
         RbMarketSell.IsCheckedChanged += MarketMode_Checked;
+        RbMarketMine.IsCheckedChanged += MarketMode_Checked;
         ShowMarketQueue();
     }
 
     void MarketMode_Checked(object sender, RoutedEventArgs e)
     {
-        bool sell = RbMarketSell.IsChecked == true;
+        bool sell = RbMarketSell.IsChecked == true, mine = RbMarketMine.IsChecked == true;
         PnlMarketSell.IsVisible = sell;
-        PnlMarketBrowse.IsVisible = !sell;
+        PnlMarketMine.IsVisible = mine;
+        PnlMarketBrowse.IsVisible = !sell && !mine;
         if (sell && _mkHeld == null && !_mkHeldBusy) _ = ReadMarketHeldAsync();
+        if (mine && _mkMine == null && !_mkMineBusy) _ = ReadMyListingsAsync();
+    }
+
+    void MkMineRead_Click(object sender, RoutedEventArgs e) => _ = ReadMyListingsAsync();
+    void MkMineFilter_Changed(object sender, SelectionChangedEventArgs e) { if (IsInitialized) ShowMyListings(); }
+
+    /// <summary>อ่านรายการที่เราวางขายไว้ในตลาดกลาง (หน้า ของฉัน ของเกม) · อ่านได้ทุกที่ ยกเว้นในดันเจี้ยนรายวัน</summary>
+    async Task ReadMyListingsAsync()
+    {
+        if (_mkMineBusy) return;
+        _mkMineBusy = true;
+        BtnMkMineRead.IsEnabled = false;
+        TxtMkMineState.Text = "กำลังอ่านรายการที่วางขาย...";
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            (MyListingsSnapshot? snap, string? why) got = default;
+            bool up = await WithGameAsync(async (game, ct) =>
+            {
+                got = await game.ReadMyListingsAsync(ct);
+                if (got.snap != null) await LoadIconsAsync(game, [.. got.snap.Items.Select(i => i.Key).Distinct()], ct);
+            }, limit.Token);
+            if (!up) { TxtMkMineState.Text = NoGame; return; }
+            if (got.why != null) { TxtMkMineState.Text = $"เกมไม่ให้ดูตลาดตอนนี้: {got.why}"; return; }
+            if (got.snap == null) { TxtMkMineState.Text = "ตัวละครยังไม่ได้อยู่ในเกม · เข้าเกมแล้วกดอ่านอีกครั้ง"; return; }
+            _mkMine = got.snap;
+            ShowMyListings();
+        }
+        catch (Exception ex) { TxtMkMineState.Text = "อ่านรายการไม่สำเร็จ: " + ex.Message; }
+        finally { _mkMineBusy = false; BtnMkMineRead.IsEnabled = true; }
+    }
+
+    void ShowMyListings()
+    {
+        PnlMkMine.Children.Clear();
+        if (_mkMine is not { } m) return;
+        var state = Tag(CbMkMineState, "");
+        var rows = m.Items.Where(i => state == "" || (state == "open" ? i.Open : !i.Open)).OrderByDescending(i => i.Open).ThenByDescending(i => i.At).ToList();
+        int open = m.OpenItems.Count(), sold = m.Items.Count(i => i.Sold > 0);
+        TxtMkMineState.Text = $"{m.Character} · วางอยู่ {open} รายการ รวม {m.OpenValue:N0} · ขายแล้ว {sold} รายการ ได้ {m.SoldNet:N0} หลังหักภาษี · อ่านเมื่อ {m.ReadUtc.ToLocalTime():HH:mm}"
+            + " · กดรายการเพื่อดูราคาของชิ้นนั้นในตลาด";
+        foreach (var i in rows) PnlMkMine.Children.Add(MineRow(i));
+        if (rows.Count == 0) PnlMkMine.Children.Add(MkText(m.Items.Count == 0 ? "ยังไม่มีของที่วางขาย" : "ไม่มีรายการที่ตรงกับตัวกรอง", 13, "Muted", margin: new Thickness(0, 6, 0, 0)));
+    }
+
+    Control MineRow(MyListing i)
+    {
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var name = MkText(i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""), 14.5, "Ink", bold: true);
+        if (TryBrush(i.Color) is { } nb && i.K == "item") name.Foreground = nb;
+        text.Children.Add(name);
+        var sub = new[] { i.Kind, i.Score is { } sc ? $"คะแนน {sc}" + (i.Band != null ? $" {i.Band}" : "") : null,
+            i.Options.Count > 0 ? string.Join(" · ", i.Options.Select(o => o.Text)) : null, $"วางเมื่อ {i.At.ToLocalTime():d MMM HH:mm}" }.Where(s => !string.IsNullOrEmpty(s));
+        text.Children.Add(MkText(string.Join(" · ", sub), 12.5, "Muted"));
+        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        right.Children.Add(MkText($"ชิ้นละ {i.Price:N0}" + (i.CountStart > 1 ? $" × {i.CountStart:N0}" : ""), 14, "Ink", bold: true, right: true));
+        right.Children.Add(MkText(i.StateText, 12.5, i.Open ? "InfoText" : i.Sold > 0 ? "GoodText" : "Muted", right: true));
+        if (i.Sold > 0) right.Children.Add(MkText($"ได้ {i.Net:N0} หลังหักภาษี {i.TaxPct:0.#}%", 12, "Muted", right: true));
+        else if (i.Open) right.Children.Add(MkText($"หมดเวลา {i.Expires.ToLocalTime():d MMM HH:mm}", 12, "Muted", right: true));
+        DockPanel.SetDock(right, Dock.Right);
+        var b = new Border { Child = new DockPanel { Children = { right, MkIcon(i.Key), text } }, Padding = new Thickness(6, 7, 6, 7), Cursor = new Cursor(StandardCursorType.Hand),
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1), Focusable = true };
+        b.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+        b.PointerEntered += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "NavHover");
+        b.PointerExited += (_, _) => b.Background = Brushes.Transparent;
+        Avalonia.Automation.AutomationProperties.SetName(b, $"ดูราคาในตลาด {i.Name}");
+        b.Tapped += (_, _) => _ = OpenMarketDetailAsync(i.Key, i.Name, i.Kind);
+        b.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; _ = OpenMarketDetailAsync(i.Key, i.Name, i.Kind); } };
+        return b;
     }
 
     void MkHeldRead_Click(object sender, RoutedEventArgs e) => _ = ReadMarketHeldAsync();
@@ -90,8 +163,8 @@ public partial class MainWindow
         if (_mkHeld is not { } h) return [];
         var kind = Tag(CbMkHeldKind, "");
         var words = (TbMkHeldSearch.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return h.Items.Where(i => (kind == "" || i.K == kind) && words.All(w => i.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || i.Kind.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
-            .OrderBy(i => i.K switch { "item" => 0, "rune" => 1, "mat" => 2, _ => 3 }).ThenBy(i => i.Name, StringComparer.CurrentCulture).ThenByDescending(i => i.Score ?? -1);
+        return h.Items.Where(i => (kind == "" || i.Group == kind) && words.All(w => i.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || i.Kind.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+            .OrderBy(i => i.Group switch { "item" => 0, "rune" => 1, "card" => 2, "look" => 3, "mat" => 4, _ => 5 }).ThenBy(i => i.InStore).ThenBy(i => i.Name, StringComparer.CurrentCulture).ThenByDescending(i => i.Score ?? -1);
     }
 
     void ShowMarketHeld()
@@ -100,7 +173,7 @@ public partial class MainWindow
         if (_mkHeld is not { } h) return;
         var rows = HeldShown().ToList();
         TxtMkHeldState.Text = $"{h.Character} · ของที่วางขายได้ {h.Items.Count} รายการ · อ่านเมื่อ {h.ReadUtc.ToLocalTime():HH:mm}"
-            + " · ไม่รวมของที่ใส่อยู่ ล็อก ผูกตัว และของในคลัง (เกมให้วางขายเฉพาะของในกระเป๋า)";
+            + " · รวมของในคลัง (แอปเบิกออกมาวางให้) และของที่ล็อกไว้ (แอปปลดล็อกให้ตอนวาง) · ไม่รวมของที่ใส่อยู่และของผูกตัว";
         foreach (var i in rows) PnlMkHeld.Children.Add(HeldRow(i));
         if (rows.Count == 0) PnlMkHeld.Children.Add(MkText(h.Items.Count == 0 ? "ไม่มีของที่วางขายได้ในกระเป๋า" : "ไม่มีของที่ตรงกับที่ค้น", 13, "Muted", margin: new Thickness(0, 6, 0, 0)));
     }
@@ -108,15 +181,21 @@ public partial class MainWindow
     Control HeldRow(MarketHeld i)
     {
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = MkText(i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""), 14.5, "Ink", bold: true);
+        var name = MkText(i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""), 15.5, "Ink", bold: true);
         if (TryBrush(i.Color) is { } nb && i.K == "item") name.Foreground = nb;
+        name.TextWrapping = TextWrapping.Wrap;
         text.Children.Add(name);
         var sub = new[] { i.Kind, i.Score is { } sc ? $"คะแนน {sc}" + (i.Band != null ? $" {i.Band}" : "") + (i.Stars > 0 ? " " + new string('★', i.Stars) : "") : null,
             i.Options.Count > 0 ? string.Join(" · ", i.Options.Select(o => o.Text)) : null }.Where(s => !string.IsNullOrEmpty(s));
-        text.Children.Add(MkText(string.Join(" · ", sub), 12.5, "Muted"));
-        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        right.Children.Add(MkText(i.Single ? "1 ชิ้น" : $"มี {i.Count:N0}", 14, "Ink", bold: true, right: true));
-        if (_mkQueue.Get(i.Ref) is { } q) right.Children.Add(MkText($"ในคิว ชิ้นละ {q.Price:N0}", 12.5, "InfoText", right: true));
+        var subText = MkText(string.Join(" · ", sub), 13.5, "Muted");
+        subText.TextWrapping = TextWrapping.Wrap;
+        text.Children.Add(subText);
+        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 4, 0), MinWidth = 96 };
+        right.Children.Add(MkText(i.Single ? "1 ชิ้น" : $"มี {i.Count:N0}", 15.5, "Ink", bold: true, right: true));
+        var where = i.Single ? (i.InStore ? "ในคลัง" : null) : i.StoreCount <= 0 ? null : i.StoreCount >= i.Count ? "ในคลัง" : $"คลัง {i.StoreCount:N0}";
+        if (where != null) right.Children.Add(MkText(where, 13, "Muted", right: true));
+        if (i.Locked) right.Children.Add(MkText("🔒 ล็อกอยู่", 13, "Muted", right: true));
+        if (_mkQueue.Get(i.Ref) is { } q) right.Children.Add(MkText($"ในคิว ชิ้นละ {q.Price:N0}", 13, "InfoText", right: true));
         DockPanel.SetDock(right, Dock.Right);
         bool sel = _mkSel?.Ref == i.Ref;
         var b = new Border { Child = new DockPanel { Children = { right, MkIcon(i.Key), text } }, Padding = new Thickness(6, 7, 6, 7), Cursor = new Cursor(StandardCursorType.Hand),

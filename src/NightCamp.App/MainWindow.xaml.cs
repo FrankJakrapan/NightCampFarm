@@ -549,6 +549,8 @@ public partial class MainWindow : Window
         CbKeepBoss.IsChecked = s.KeepBossItems;
         CbSellOffClass.IsChecked = s.SellOffClassWeapons;
         CbSellWrongElem.IsChecked = s.SellWrongElementWeapons;
+        CbKeepBestWeapon.IsChecked = s.KeepBestWeaponOnly;
+        CbSellWeaponsStore.IsChecked = s.SellWeaponsFromStore;
         Pick(CbElement, s.KeepWeaponElement);
         Pick(CbArmorRows, Math.Clamp(s.KeepArmorMinRows, 0, 5).ToString());
         CbKeepLuck.IsChecked = s.KeepLuckTop;
@@ -878,6 +880,8 @@ public partial class MainWindow : Window
             s.KeepWeaponTypes = [.. _keepWtypes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key)];
             s.KeepItems = [.. _keepItems];
             s.SellWrongElementWeapons = CbSellWrongElem.IsChecked == true;
+            s.KeepBestWeaponOnly = CbKeepBestWeapon.IsChecked == true;
+            s.SellWeaponsFromStore = CbSellWeaponsStore.IsChecked == true;
             s.KeepWeaponElement = Tag(CbElement);
             s.KeepArmorMinRows = int.Parse(Tag(CbArmorRows));
             s.KeepLuckTop = CbKeepLuck.IsChecked == true;

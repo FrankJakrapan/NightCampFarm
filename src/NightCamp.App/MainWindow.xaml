@@ -1379,6 +1379,18 @@
                                                                         <TextBlock Text="อาชีพเราใส่ไม่ได้" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <CheckBox x:Name="CbKeepBestWeapon" Style="{StaticResource Switch}" AutomationProperties.Name="เก็บอาวุธชื่อละชิ้น (ชิ้นที่ดีที่สุด)" Margin="0,14,0,0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="เก็บอาวุธชื่อละชิ้น (ชิ้นที่ดีที่สุด)" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ชื่อซ้ำกัน เก็บชิ้นคะแนนสูงสุดไว้ ที่เหลือขาย · ทับกฎเก็บอาวุธอื่นทั้งหมด · อาวุธบอส ชิ้นที่ใส่อยู่ และชิ้นที่ล็อกในเกม ไม่ขาย" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                                <CheckBox x:Name="CbSellWeaponsStore" Style="{StaticResource Switch}" AutomationProperties.Name="ขายอาวุธในคลังด้วย" Margin="0,14,0,0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ขายอาวุธในคลังด้วย" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ปิด = ขายเฉพาะอาวุธในกระเป๋า · เปิด = อาวุธในคลังที่เข้ากฎขาย แอปเบิกออกมาขายตอนกลับแคมป์" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                                 <TextBlock Text="ชนิดอาวุธที่ไม่ขายเลย" Style="{StaticResource FLabel}" Margin="0,16,0,2"/>
                                                                 <TextBlock Text="ติ๊ก = เก็บไว้ทุกระดับ ไม่ว่ากฎอื่นจะว่าอย่างไร" Style="{StaticResource Label}" FontSize="13" Margin="0,0,0,6"/>
                                                                 <WrapPanel x:Name="WrapKeepWtypes"/>
@@ -1952,6 +1964,7 @@
                                     <Border x:Name="BoxBagMat" Style="{StaticResource ChipBox}" Margin="0,0,10,8"><WrapPanel x:Name="ChipBagMat"/></Border>
                                 </WrapPanel>
                                 <WrapPanel>
+                                    <ComboBox x:Name="CbBagWear" Width="170" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ชนิดอุปกรณ์สวมใส่"/>
                                     <ComboBox x:Name="CbBagWeapon" Width="124" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ประเภทอาวุธ"/>
                                     <ComboBox x:Name="CbBagElement" Width="118" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ธาตุ"/>
                                     <ComboBox x:Name="CbBagStars" Width="140" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ระดับดาวของคะแนน"/>
@@ -2111,6 +2124,7 @@
                             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <RadioButton x:Name="RbMarketBrowse" GroupName="MarketMode" Content="🔍 ดูของในตลาด" IsChecked="True" Style="{StaticResource ChipBtn}" Checked="MarketMode_Checked"/>
                                 <RadioButton x:Name="RbMarketSell" GroupName="MarketMode" Content="🏷 วางขายของฉัน" Style="{StaticResource ChipBtn}" Checked="MarketMode_Checked"/>
+                                <RadioButton x:Name="RbMarketMine" GroupName="MarketMode" Content="📋 ที่ฉันวางขายอยู่" Style="{StaticResource ChipBtn}" Checked="MarketMode_Checked"/>
                             </WrapPanel>
                             <Grid>
                             <DockPanel x:Name="PnlMarketBrowse">
@@ -2157,10 +2171,12 @@
                             <DockPanel x:Name="PnlMarketSell" Visibility="Collapsed">
                                 <WrapPanel DockPanel.Dock="Top">
                                     <Button x:Name="BtnMkHeldRead" Content="🎒 อ่านของในกระเป๋า" Click="MkHeldRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,8,8"/>
-                                    <ComboBox x:Name="CbMkHeldKind" Width="120" Margin="0,0,8,8" SelectionChanged="MkHeldFilter_Changed" AutomationProperties.Name="ชนิดของ">
+                                    <ComboBox x:Name="CbMkHeldKind" Width="130" Margin="0,0,8,8" SelectionChanged="MkHeldFilter_Changed" AutomationProperties.Name="ชนิดของ">
                                         <ComboBoxItem Tag="" Content="ทุกชนิด" IsSelected="True"/>
                                         <ComboBoxItem Tag="item" Content="อุปกรณ์"/>
-                                        <ComboBoxItem Tag="mat" Content="วัสดุ แฟชั่น"/>
+                                        <ComboBoxItem Tag="card" Content="การ์ด"/>
+                                        <ComboBoxItem Tag="look" Content="แว่น แฟชั่น"/>
+                                        <ComboBoxItem Tag="mat" Content="วัสดุ"/>
                                         <ComboBoxItem Tag="rune" Content="รูน"/>
                                         <ComboBoxItem Tag="pot" Content="ยา"/>
                                     </ComboBox>
@@ -2178,13 +2194,27 @@
                                             <TextBlock x:Name="TxtMkQueueHead" Text="คิววางขาย" Foreground="{DynamicResource Ink}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                         </DockPanel>
                                         <TextBlock x:Name="TxtMkQueueState" DockPanel.Dock="Top" Style="{StaticResource Label}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,4"/>
-                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                             <StackPanel x:Name="PnlMkQueue"/>
                                         </ScrollViewer>
                                     </DockPanel>
                                 </Border>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel x:Name="PnlMkHeld"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                            <DockPanel x:Name="PnlMarketMine" Visibility="Collapsed">
+                                <WrapPanel DockPanel.Dock="Top">
+                                    <Button x:Name="BtnMkMineRead" Content="↻ อ่านรายการของฉัน" Click="MkMineRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,8,8"/>
+                                    <ComboBox x:Name="CbMkMineState" Width="130" Margin="0,0,8,8" SelectionChanged="MkMineFilter_Changed" AutomationProperties.Name="สถานะรายการ">
+                                        <ComboBoxItem Tag="" Content="ทั้งหมด" IsSelected="True"/>
+                                        <ComboBoxItem Tag="open" Content="วางอยู่"/>
+                                        <ComboBoxItem Tag="sold" Content="ขายแล้ว"/>
+                                    </ComboBox>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtMkMineState" DockPanel.Dock="Top" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,6" Text="กด อ่านรายการของฉัน เพื่อดูของที่วางขายไว้ในตลาดกลาง (อ่านได้ทุกที่ ยกเว้นในดันเจี้ยนรายวัน)"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="PnlMkMine"/>
                                 </ScrollViewer>
                             </DockPanel>
                             </Grid>

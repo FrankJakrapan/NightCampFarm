@@ -61,6 +61,7 @@ public sealed partial class Engine
             });
             if (State.FarmingMap != null)
                 EndFarm("ปิดแอประหว่างฟาร์ม");
+            _reloadAfterReopen = true;
         }
         else
         {
@@ -243,6 +244,7 @@ public sealed partial class Engine
         if (obs.Screen == GameScreen.InGame && IsCamp(obs.MapName)) { _campWarpBlockedUntil = null; _campWarpFails = 0; }
         if (await MaybeRecoverPageAsync(obs, now, ct) is { } rp) return rp;
         if (await MaybeFixDeafGameAsync(obs, now, ct) is { } dg) return dg;
+        if (await MaybeReloadAfterReopenAsync(obs, ct) is { } ro) return ro;
         bool walkArrived = State.WalkTo is { } wtn && (obs.MapName == wtn || State.WalkToId != null && obs.MapId == State.WalkToId);
         if (State.WalkTo is { } wt0 && (walkArrived || State.WalkSinceUtc is not { } ws0 || now - ws0 > TimeSpan.FromMinutes(30)))
         {
@@ -1147,6 +1149,24 @@ public sealed partial class Engine
         return Report(o, $"เกมไม่ทำตามคำสั่ง {n} ครั้งใน 30 นาที · {cmd.Title}" + (r.Ok ? "" : $" (ไม่สำเร็จ: {r.Detail})"), cmd);
     }
 
+    bool _reloadAfterReopen;
+
+    /// <summary>
+    /// เปิดแอปใหม่ทั้งที่หน้าเกมเปิดค้างอยู่: หลายครั้งเกมไม่ทำตามคำสั่งต่อ (เดินไปหาลุงโกโก้ไม่ถึง เปิด AUTO ไม่ติด ตายวน)
+    /// จนกว่าจะรีโหลดหน้าเกม · รีโหลดให้ครั้งเดียวตั้งแต่แรก ตอนตัวละครอยู่แคมป์หรือตายแล้ว (อยู่แมปฟาร์ม = รอจนกลับแคมป์)
+    /// </summary>
+    async Task<TickReport?> MaybeReloadAfterReopenAsync(Observation o, CancellationToken ct)
+    {
+        if (!_reloadAfterReopen || ObserveOnly || o.Screen != GameScreen.InGame) return null;
+        if (!IsCamp(o.MapName) && !o.IsDead) return null;
+        _reloadAfterReopen = false;
+        if (State.Pending is { } p) { State.Attempts.Remove(p.Key); State.Pending = null; }
+        var cmd = new ReloadPageCmd();
+        var r = await _game.ExecuteAsync(cmd, ct);
+        _log.Write("page_recover", new { screen = o.Screen.ToString(), reason = "เปิดแอปใหม่ รีโหลดหน้าเกมก่อนทำต่อ", action = cmd.Title, ok = r.Ok, detail = r.Detail });
+        return Report(o, "เปิดแอปใหม่ · รีโหลดหน้าเกมก่อนทำต่อ (กันเกมไม่ทำตามคำสั่ง)" + (r.Ok ? "" : $" (ไม่สำเร็จ: {r.Detail})"), cmd);
+    }
+
     double? IdleWait(DateTimeOffset now, int graceSeconds)
     {
         State.IdleSinceUtc ??= now;
@@ -1479,6 +1499,8 @@ public sealed partial class Engine
             KeepLuckTop = _s.KeepLuckTop,
             KeepGearKinds = _s.GearKeepKinds(),
             KeepWeaponTypes = [.. _s.KeepWeaponTypes],
+            KeepBestWeaponOnly = _s.KeepBestWeaponOnly,
+            SellWeaponsFromStore = _s.SellWeaponsFromStore,
             KeepItemIds = [.. _s.KeepItems.Select(k => k.Id)],
             DepositKeptGear = _s.DepositKeptGear,
             DepositCards = _s.DepositCards ?? _s.DepositKeptGear,

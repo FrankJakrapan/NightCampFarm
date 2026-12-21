@@ -312,6 +312,10 @@ public sealed class ShopPlan
     public bool KeepLuckTop { get; init; }
     /// <summary>"ชนิด|ระดับ" ของอุปกรณ์ที่ไม่ขายเลย (เช่น "hat|legend")</summary>
     public List<string> KeepGearKinds { get; init; } = [];
+    /// <summary>อาวุธชื่อเดียวกันเก็บชิ้นที่ดีที่สุดชิ้นเดียว ที่เหลือขาย (อาวุธบอสไม่ขายเลย)</summary>
+    public bool KeepBestWeaponOnly { get; init; }
+    /// <summary>อาวุธในคลังที่เข้ากฎขายด้วย: เบิกออกมาขาย</summary>
+    public bool SellWeaponsFromStore { get; init; }
     /// <summary>ชนิดอาวุธ (wtype) ที่ไม่ขายเลย เช่น "katana"</summary>
     public List<string> KeepWeaponTypes { get; init; } = [];
     /// <summary>รหัสอุปกรณ์ (NC.ITEMS) ที่เลือกเก็บไว้ทีละชนิด ไม่ขายเลย</summary>
