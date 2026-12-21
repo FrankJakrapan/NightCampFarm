@@ -284,6 +284,16 @@ public sealed partial class CdpGame
         return null;
     }
 
+    MarketPostResult? _shopPosted;
+
+    /// <summary>รอบไปร้าน: วางขายคิวตลาดกลางที่ถึงรอบให้ด้วย (ผลแนบไปกับผลของรอบนี้)</summary>
+    async Task<CommandResult> ShopTripAndPost(ShopPlan plan, CancellationToken ct)
+    {
+        _shopPosted = null;
+        var r = await ShopTrip(plan, ct);
+        return _shopPosted is { } p ? r with { MarketPost = p } : r;
+    }
+
     async Task<CommandResult> ShopTrip(ShopPlan plan, CancellationToken ct)
     {
         if (await ReachCamp(plan.Camp, ct) is { } fail) return fail;
@@ -293,6 +303,8 @@ public sealed partial class CdpGame
         var repair = plan.RepairEveryTrip ? await RepairIfWorn(100, ct)
             : plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
         if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
+        // คิววางขายในตลาดกลาง: วางก่อนขายของให้ร้าน
+        if (plan.MarketOrders.Count > 0) _shopPosted = await PostMarket(plan.MarketOrders, ct);
         // ของที่ผู้ใช้เลือกไว้ขายเอง: ขายก่อนตัวกรองอัตโนมัติ
         var picked = plan.Picks.Count > 0 ? (await SellPicks(plan.Picks, ct)).sale : null;
         if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)") with { PickSale = picked };
@@ -449,6 +461,8 @@ public sealed partial class CdpGame
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
             // ชิ้นที่เลือกเก็บไว้ในแท็บ ของที่เก็บไว้ = ไม่ขายเลย
             if (cfg.keepIds.includes(String(it.id))) continue;
+            // รอวางขายในตลาดกลาง (คิววางขาย) = ไม่ขายให้ร้าน
+            if (cfg.keepUs.includes(u)) continue;
             const d = I[it.id]; if (!d || bossGear(d)) continue;
             // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
             if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
@@ -486,7 +500,7 @@ public sealed partial class CdpGame
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
-            keepWtypes = plan.KeepWeaponTypes, keepIds = plan.KeepItemIds,
+            keepWtypes = plan.KeepWeaponTypes, keepIds = plan.KeepItemIds, keepUs = plan.KeepUids.Select(x => x.ToString()).ToList(),
             mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
         });
         var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);

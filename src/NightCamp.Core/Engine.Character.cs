@@ -85,6 +85,7 @@ public sealed partial class Engine
         _fightHoldSince = null; _fightHoldId = null; _fightHoldWarned = false;
         _mainLevelHoldUntil = null; _hopWaitNote = null; _fieldWarpNoGoldUntil = null;
         _sellRetryAt = default; _sellFails = 0;
+        _marketRetryAt = default; _marketNow = false; // คิววางขายแยกตามตัวละครเอง (MarketQueue.Owner)
         _mapNow = null; _mapSince = default;
         _campWarpBlockedUntil = null; _campWarpFails = 0; _campWarpWhy = "";
         _walkHomeMap = null; _walkHomeAt = default;

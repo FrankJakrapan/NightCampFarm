@@ -18,12 +18,12 @@ public sealed record ItemStat(string Label, string Value, string? Range)
     }
 }
 
-/// <summary>ออปหนึ่งแถว · Tier 0 ธรรมดา 1 ดี 2 เทพ 3 ดารา</summary>
-public sealed record ItemOption(string Name, string? Sub, double Value, int Tier, string? TierName, string? Color)
+/// <summary>ออปหนึ่งแถว · Tier 0 ธรรมดา 1 ดี 2 เทพ 3 ดารา · Full = ข้อความทั้งแถวตามที่เกมเขียนเอง (เช่น ตี 2% ร่ายฟ้าผ่า) ใช้แทน ชื่อ +ค่า</summary>
+public sealed record ItemOption(string Name, string? Sub, double Value, int Tier, string? TierName, string? Color, string? Full = null)
 {
     [JsonIgnore] public string FullName => string.IsNullOrEmpty(Sub) ? Name : $"{Name} {Sub}";
     /// <summary>ชื่อพร้อมค่า · ออปที่เกมตั้งชื่อให้ลงท้ายด้วยเครื่องหมายลบ (ความแค้น −) ไม่ใส่ + ซ้ำ</summary>
-    [JsonIgnore] public string Text => FullName.EndsWith('−') || FullName.EndsWith('-') ? $"{FullName}{Value:0.##}" : $"{FullName} +{Value:0.##}";
+    [JsonIgnore] public string Text => Full ?? (FullName.EndsWith('−') || FullName.EndsWith('-') ? $"{FullName}{Value:0.##}" : $"{FullName} +{Value:0.##}");
 }
 
 /// <summary>ราคาที่ผู้เล่นซื้อขายกันจริงในตลาดกลางช่วงไม่กี่วันล่าสุด (ทุกคะแนน ทุกออปของชื่อนี้รวมกัน)</summary>

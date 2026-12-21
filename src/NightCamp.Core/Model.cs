@@ -284,10 +284,17 @@ public sealed record SellPicksCmd(MapRef Camp, IReadOnlyList<SellPick> Picks) : 
 /// <summary>ไปยืนข้างลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของในคลังและกระเป๋า (ไม่ซื้อ ไม่ขาย ไม่ฝาก)</summary>
 public sealed record CheckStoreCmd(MapRef Camp) : GameCommand("ไปหาลุงโกโก้เพื่อตรวจของในคลัง");
 
+/// <summary>ไปยืนที่ร้านลุงโกโก้ แล้ววางขายของในคิวตลาดกลาง (ไม่ซื้อ ไม่ขายให้ร้าน)</summary>
+public sealed record MarketPostCmd(MapRef Camp, IReadOnlyList<MarketOrder> Orders) : GameCommand($"วางขายในตลาดกลาง {Orders.Count} รายการ");
+
 public sealed class ShopPlan
 {
     /// <summary>ของที่ผู้ใช้เลือกไว้ขาย: ขายให้ก่อน ไม่ขึ้นกับตัวกรองการขาย</summary>
     public IReadOnlyList<SellPick> Picks { get; init; } = [];
+    /// <summary>คิววางขายในตลาดกลาง: ถึงร้านลุงโกโก้แล้ววางก่อนขายของให้ร้าน</summary>
+    public IReadOnlyList<MarketOrder> MarketOrders { get; init; } = [];
+    /// <summary>อุปกรณ์รายชิ้น (เลขประจำชิ้น) ที่ห้ามขายให้ร้าน เพราะรอวางขายในตลาดกลาง</summary>
+    public List<long> KeepUids { get; init; } = [];
     public MapRef Camp { get; init; } = new();
     /// <summary>รหัสยาในร้าน (red, red_m, red_l, blue_l...) → ซื้อให้ครบกี่ขวด</summary>
     public Dictionary<string, int> Buy { get; init; } = [];
@@ -372,6 +379,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public bool Walking { get; init; }
     /// <summary>ผลการขายของในลิสต์ที่ผู้ใช้เลือก</summary>
     public PickSale? PickSale { get; init; }
+    /// <summary>ผลการวางขายในตลาดกลาง</summary>
+    public MarketPostResult? MarketPost { get; init; }
     /// <summary>ของที่อ่านได้ตอนยืนตรวจคลัง</summary>
     public BagSnapshot? Bag { get; init; }
     /// <summary>ไปร้านไม่สำเร็จเพราะกลับไม่ถึงแคมป์ (ยังยืนอยู่ในแมปมอน)</summary>
