@@ -58,6 +58,10 @@ public sealed record BagItem
     public string? Luck { get; init; }
     public List<ItemStat> Stats { get; init; } = [];
     public List<ItemOption> Options { get; init; } = [];
+    /// <summary>ชิ้นนี้มีออปได้สูงสุดกี่แถว (เกม: GEAR.MAX_ROWS = 4) · 0 = ชิ้นที่ไม่มีออป (ของชุด/ชิ้นเก่า)</summary>
+    public int OptMax { get; init; }
+    /// <summary>จำนวนออปแบบ 1/4 · ชิ้นที่ไม่มีช่องออป = ""</summary>
+    public string OptCount => OptMax > 0 ? $"{Options.Count}/{OptMax}" : Options.Count > 0 ? Options.Count.ToString() : "";
     /// <summary>ราคาที่ลุงโกโก้รับซื้อ</summary>
     public long Price { get; init; }
     /// <summary>อาชีพเราใส่ได้ไหม (ดูจากชนิดอาวุธ)</summary>

@@ -2035,6 +2035,7 @@
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
                                                         <TextBlock Text="{Binding Kind}" Style="{StaticResource Label}" FontSize="12.5"/>
+                                                        <Button Content="รายละเอียด ›" Click="BagDetail_Click" Style="{StaticResource LinkBtn}" HorizontalAlignment="Left" FontSize="12" Margin="0,1,0,0" ToolTip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                                 <TextBlock Grid.Column="2" Text="{Binding Where}" FontSize="13.5" VerticalAlignment="Center"/>
@@ -2054,16 +2055,19 @@
                                                     </ItemsControl>
                                                     <TextBlock Text="{Binding Luck}" Style="{StaticResource Label}" FontSize="12"/>
                                                 </StackPanel>
-                                                <ItemsControl Grid.Column="5" ItemsSource="{Binding Options}" Focusable="False" VerticalAlignment="Center" Margin="0,0,6,0">
-                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border BorderBrush="{Binding Brush}" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="0,2,5,2">
-                                                                <TextBlock FontSize="13" Foreground="{Binding Brush}" TextWrapping="Wrap"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Tier, Mode=OneWay}" FontSize="11.5" Foreground="{DynamicResource Muted}"/></TextBlock>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                <StackPanel Grid.Column="5" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                    <TextBlock Text="{Binding OptCount}" Style="{StaticResource Label}" FontSize="12" Margin="0,0,0,1"/>
+                                                    <ItemsControl ItemsSource="{Binding Options}" Focusable="False">
+                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border BorderBrush="{Binding Brush}" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="0,2,5,2">
+                                                                    <TextBlock FontSize="13" Foreground="{Binding Brush}" TextWrapping="Wrap"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Tier, Mode=OneWay}" FontSize="11.5" Foreground="{DynamicResource Muted}"/></TextBlock>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
                                                 <StackPanel Grid.Column="6" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Price}" FontSize="14" TextAlignment="Right"/>
                                                     <TextBlock Text="{Binding PriceSub}" Style="{StaticResource Label}" FontSize="12" TextAlignment="Right"/>
