@@ -1765,7 +1765,10 @@
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
                                                         <TextBlock Text="{Binding Kind}" Classes="label" FontSize="12.5"/>
-                                                        <Button Content="รายละเอียด ›" Click="BagDetail_Click" Classes="linkbtn" HorizontalAlignment="Left" FontSize="12" Margin="0,1,0,0" ToolTip.Tip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                            <Button Content="รายละเอียด ›" Click="BagDetail_Click" Classes="linkbtn" FontSize="12" ToolTip.Tip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
+                                                            <Button Content="{Binding KeepText}" Click="BagKeep_Click" Classes="linkbtn" FontSize="12" Margin="14,0,0,0" ToolTip.Tip="{Binding KeepTip}" IsVisible="{Binding CanKeep}"/>
+                                                        </StackPanel>
                                                     </StackPanel>
                                                 </DockPanel>
                                                 <TextBlock Grid.Column="2" Text="{Binding Where}" FontSize="13.5" VerticalAlignment="Center"/>

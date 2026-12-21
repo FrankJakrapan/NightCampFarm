@@ -45,7 +45,7 @@ public partial class MainWindow
         public sealed record Stat(string Label, string Value, string Range);
         public long U { get; init; }
         /// <summary>ใส่ลิสต์ขายได้ · null = ขายไม่ได้</summary>
-        public SellPick? Sell { get; init; }
+        public SellPick? Sell { get; set; }
         ImageSource? _icon;
         public ImageSource? Icon { get => _icon; set { _icon = value; PropertyChanged?.Invoke(this, new(nameof(Icon))); } }
         public string MarketKey { get; init; } = "";
@@ -76,10 +76,10 @@ public partial class MainWindow
         public string Market { get; init; } = "";
         public string MarketSub { get; init; } = "";
         public string? MarketTip { get; init; }
-        public string Advice { get; init; } = "";
-        public Brush? AdviceBrush { get; init; }
+        public string Advice { get; set; } = "";
+        public Brush? AdviceBrush { get; set; }
         public string Blocked { get; set; } = "";
-        public string? Why { get; init; }
+        public string? Why { get; set; }
         public bool CanPick => Sell != null && !Sold;
         /// <summary>เพิ่งขายออกไป: แถวยังอยู่ที่เดิม (กำลังเลื่อนดูอยู่จะได้ไม่กระโดด) จนกว่าจะเปลี่ยนตัวกรองหรือตรวจใหม่</summary>
         public bool Sold { get; private set; }
@@ -89,6 +89,19 @@ public partial class MainWindow
             PropertyChanged?.Invoke(this, new(null));
         }
         public string PickName => "เลือกขาย " + Name;
+        /// <summary>ปุ่ม 📌 ในแถว: เพิ่ม/เอาออกจากลิสต์ของที่เก็บไว้ (ทั้งชนิด ทุกชิ้นที่เป็นของชนิดเดียวกัน)</summary>
+        public bool CanKeep { get; init; }
+        public bool KeepOn { get; set; }
+        /// <summary>กด 📌 แล้ว: เอาค่าจากแถวที่คิดใหม่มาใส่แถวเดิม (รายการไม่กระโดดกลับไปบนสุด)</summary>
+        public void TakeKeep(BagRow from)
+        {
+            (Sell, KeepOn, Advice, AdviceBrush, Why, _picked) = (from.Sell, from.KeepOn, from.Advice, from.AdviceBrush, from.Why, from.Picked);
+            PropertyChanged?.Invoke(this, new(null));
+        }
+        public string KeepText => KeepOn ? "📌 เก็บไว้แล้ว" : "📌 ไม่ขาย";
+        public string KeepTip => KeepOn
+            ? "อยู่ในลิสต์ของที่เก็บไว้: แอปไม่ขายของชนิดนี้เลย (ทั้งตอนกลับแคมป์และตอนเลือกขายเอง) · กดเพื่อเอาออกจากลิสต์"
+            : "ไม่ขายของชนิดนี้: เพิ่มเข้าลิสต์ของที่เก็บไว้ (ทุกชิ้นที่เป็นของชนิดเดียวกัน) แอปจะไม่ขายเลยไม่ว่ากฎอื่นจะว่าอย่างไร";
         bool _picked;
         public bool Picked { get => _picked; set { _picked = value; PropertyChanged?.Invoke(this, new(nameof(Picked))); } }
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -610,9 +623,11 @@ public partial class MainWindow
         double tax = _bag!.MarketTax;
         var (advice, text, why) = ItemJudge.Judge(i, m, tax);
         bool locked = i.Worn || i.InSet || i.NoSale;
+        bool keep = KeptGear(i.Id);
         return new BagRow
         {
-            U = i.U, MarketKey = i.MarketKey, BaseName = i.Name, Icon = IconOf(i.MarketKey), Sell = i.Blocked == null ? Pick(i) : null,
+            U = i.U, MarketKey = i.MarketKey, BaseName = i.Name, Icon = IconOf(i.MarketKey), Sell = i.Blocked == null && !keep ? Pick(i) : null,
+            CanKeep = i.Id.Length > 0 && !i.NoSale, KeepOn = keep,
             Name = i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""),
             NameBrush = GameColor(i.RarityColor, "Ink"),
             Kind = string.Join(" · ", new[] { i.WTypeName ?? i.SlotName, i.ElementName, i.RarityName, i.Level > 0 ? $"Lv {i.Level}" : null, i.Usable ? null : "อาชีพเราใส่ไม่ได้" }.Where(x => !string.IsNullOrEmpty(x))),
@@ -630,10 +645,10 @@ public partial class MainWindow
             Ask = AskText(i.MarketKey),
             MarketSub = MarketSub(m),
             MarketTip = MarketTip(i.MarketKey, m, tax),
-            Advice = locked ? i.Blocked! : text,
-            AdviceBrush = Ui(locked ? "Muted" : advice switch { ItemAdvice.Keep => "GoodText", ItemAdvice.Sell => "BadText", ItemAdvice.Market => "InfoText", _ => "Ink" }),
+            Advice = locked ? i.Blocked! : keep ? "📌 เก็บไว้ ไม่ขาย" : text,
+            AdviceBrush = Ui(locked ? "Muted" : keep ? "GoodText" : advice switch { ItemAdvice.Keep => "GoodText", ItemAdvice.Sell => "BadText", ItemAdvice.Market => "InfoText", _ => "Ink" }),
             Blocked = locked ? "" : i.Kept ? "🔒 ล็อกอยู่" : _sellList.NoteOf(i.U) ?? "",
-            Why = i.Kept ? why + "\nล็อกอยู่ในเกม ปลดล็อกในเกมก่อนถึงจะเลือกขายได้" : why,
+            Why = (i.Kept ? why + "\nล็อกอยู่ในเกม ปลดล็อกในเกมก่อนถึงจะเลือกขายได้" : why) + (keep ? KeptNote : ""),
             Picked = _sellList.Has(i.U),
         };
     }
@@ -692,16 +707,18 @@ public partial class MainWindow
         var m = _market.GetValueOrDefault(x.MarketKey);
         var net = ItemJudge.MarketNet(m, _bag!.MarketTax) ?? 0;
         bool better = m is { Sales: >= ItemJudge.MinSales } && x.CanSell && net >= Math.Max(1, x.Price) * 5;
+        bool keep = KeptMat(x.Id);
         return new BagRow
         {
-            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 ? Pick(x) : null, Picked = _sellList.Has(x.U), Mat = x,
+            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 && !keep ? Pick(x) : null,
+            CanKeep = x.Id.Length > 0 && x.CanSell, KeepOn = keep, Picked = _sellList.Has(x.U), Mat = x,
             Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ", Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",
             PriceSub = x.CanSell && x.Count > 1 ? $"รวม {x.Quote:N0}" : "",
-            Advice = better ? "น่าลงตลาด" : "", AdviceBrush = Ui("InfoText"),
+            Advice = keep ? "📌 เก็บไว้ ไม่ขาย" : better ? "น่าลงตลาด" : "", AdviceBrush = Ui(keep ? "GoodText" : "InfoText"),
             Blocked = x.Locked ? "🔒 ล็อกอยู่" : _sellList.NoteOf(x.U) ?? "",
-            Why = x.Locked ? "เกมล็อกของชนิดนี้ไว้ ปลดล็อกในเกมก่อนถึงจะเลือกขายได้" : better ? $"ขายเองในตลาดกลางเหลือชิ้นละราว {net:N0} หลังหักภาษี" : null,
+            Why = (x.Locked ? "เกมล็อกของชนิดนี้ไว้ ปลดล็อกในเกมก่อนถึงจะเลือกขายได้" : better ? $"ขายเองในตลาดกลางเหลือชิ้นละราว {net:N0} หลังหักภาษี" : null) + (keep ? KeptNote : ""),
             Market = m == null ? "–" : m.Median.ToString("N0"),
             Ask = AskText(x.MarketKey),
             MarketSub = MarketSub(m),
