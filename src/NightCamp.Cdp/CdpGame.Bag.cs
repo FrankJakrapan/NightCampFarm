@@ -34,6 +34,7 @@ public sealed partial class CdpGame
               Stats: tryOr(() => R.lines(it, c), []).map(l => ({ Label: String(l.label), Value: String(l.value).replace(/^\+/, ''), Range: l.range ? String(l.range) : null })),
               Options: (c.rows || []).map(r => { const O = W.OPT[r.k] || {}, T = W.TIER[r.tier] || {};
                 return { Name: String(O.th || r.k), Sub: sub(r), Value: +tryOr(() => NC.optRowValue(r), r.v) || 0, Tier: r.tier | 0, TierName: T.th || null, Color: T.color || null }; }),
+              OptMax: it.inst && !it.ngSet ? (W.MAX_ROWS | 0) : 0,
               Price: Math.round(tryOr(() => W.sellPrice(c), 0)), Usable: !wp || mine.has(it.wtype),
               Worn: why === 'worn', InSet: why === 'set', NoSale: why === 'nosale', Kept: why === 'kept' }; };
           // หมวดใช้ตัวแบ่งแท็บกระเป๋าของเกมเอง · เกมเปลี่ยนจนเรียกไม่ได้ = แยกขยะกับของมีค่าจากข้อมูลชิ้น ที่เหลือเป็นวัสดุ

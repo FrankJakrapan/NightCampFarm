@@ -32,6 +32,15 @@ public sealed class SellListTests : IDisposable
     // ---------- กรองและเรียง ----------
 
     [Fact]
+    public void OptCount_ShowsUsedOfMax()
+    {
+        var o = new ItemOption("คริติคอล", null, 3, 1, "ดี", null);
+        Assert.Equal("1/4", (Item(1, "มีด") with { Options = [o], OptMax = 4 }).OptCount);
+        Assert.Equal("0/4", (Item(2, "มีด") with { OptMax = 4 }).OptCount);
+        Assert.Equal("", Item(3, "ชุดเก่า").OptCount); // ชิ้นที่ไม่มีช่องออป
+    }
+
+    [Fact]
     public void Filter_ByPlaceKindWeaponElementAndText()
     {
         var items = new[]

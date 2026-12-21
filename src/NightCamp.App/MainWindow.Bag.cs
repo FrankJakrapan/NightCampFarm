@@ -65,6 +65,11 @@ public partial class MainWindow
         public string Luck { get; init; } = "";
         public List<Stat> Stats { get; init; } = [];
         public List<Opt> Options { get; init; } = [];
+        /// <summary>หัวคอลัมน์ออปของแถว เช่น "ออป 1/4" · ไม่มีช่องออป = ""</summary>
+        public string OptCount { get; init; } = "";
+        /// <summary>ชิ้นต้นทาง (อุปกรณ์ / วัสดุ) ไว้เปิดหน้ารายละเอียด</summary>
+        public BagItem? Item { get; init; }
+        public BagMaterial? Mat { get; init; }
         public string Price { get; init; } = "";
         public string PriceSub { get; init; } = "";
         public string Ask { get; init; } = "";
@@ -612,6 +617,7 @@ public partial class MainWindow
             Stats = i.Stats.Select(s => new BagRow.Stat(s.Label, s.Value, s.Range is { } r ? $" ({r})" : "")).ToList(),
             Luck = i.Luck is { } l ? "โชค " + l : "",
             Options = i.Options.Select(o => new BagRow.Opt(o.Text, o.TierName ?? "", GameColor(o.Color, "Ink"))).ToList(),
+            OptCount = i.OptCount.Length > 0 ? "ออป " + i.OptCount : "", Item = i,
             Price = i.NoSale ? "–" : i.Price.ToString("N0"),
             Market = m == null ? "–" : m.Median.ToString("N0"),
             Ask = AskText(i.MarketKey),
@@ -625,6 +631,48 @@ public partial class MainWindow
         };
     }
 
+    /// <summary>ปุ่ม "รายละเอียด ›" ในแถวของกระเป๋า: ค่าทุกอย่างของชิ้นนั้น รวมออปทุกแถวและช่องออปที่ยังว่าง</summary>
+    void BagDetail_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not BagRow row) return;
+        AppDialog.Show(this, BagDetail(row), row.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    static string BagDetail(BagRow r)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(r.Kind);
+        if (r.Item is { } i)
+        {
+            sb.AppendLine($"อยู่ที่{r.Where}" + (i.Blocked is { } bl ? $" · {bl}" : ""));
+            sb.AppendLine();
+            sb.AppendLine($"คะแนนชิ้น {r.Score} {r.Stars} {r.Band}".TrimEnd() + (r.Luck.Length > 0 ? $" · {r.Luck}" : ""));
+            if (i.Stats.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("ค่าสถานะ (ช่วงที่สุ่มได้)");
+                foreach (var s in i.Stats) sb.AppendLine($"• {s.Label} {s.Value}" + (s.Range is { } rg ? $" ({rg})" : ""));
+            }
+            sb.AppendLine();
+            sb.AppendLine(i.OptMax > 0 ? $"ออป {i.Options.Count}/{i.OptMax}" : "ออป");
+            foreach (var o in i.Options) sb.AppendLine($"• {o.Text}" + (o.TierName is { } t ? $" ({t})" : ""));
+            if (i.OptMax > i.Options.Count) sb.AppendLine($"• ยังว่าง {i.OptMax - i.Options.Count} ช่อง");
+            if (i.OptMax == 0 && i.Options.Count == 0) sb.AppendLine("• ชิ้นนี้ไม่มีช่องออป");
+        }
+        else if (r.Mat is { } x)
+            sb.AppendLine($"อยู่ที่{r.Where} · มี {x.Count:N0} ชิ้น" + (x.Locked ? " · 🔒 ล็อกอยู่" : ""));
+        sb.AppendLine();
+        sb.AppendLine($"ลุงโกโก้รับซื้อ {r.Price}" + (r.PriceSub.Length > 0 ? $" ({r.PriceSub})" : ""));
+        sb.AppendLine($"ตลาดกลาง: ถูกสุดที่วางอยู่ {r.Ask} · ราคากลางที่ซื้อขายจริง {r.Market}" + (r.MarketSub.Length > 0 ? $" ({r.MarketSub})" : ""));
+        if (r.Advice.Length > 0 || r.Why is { Length: > 0 })
+        {
+            sb.AppendLine();
+            if (r.Advice.Length > 0) sb.AppendLine($"ประเมิน: {r.Advice}");
+            if (r.Why is { Length: > 0 } why) sb.AppendLine(why);
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     BagRow Row(BagMaterial x)
     {
         var m = _market.GetValueOrDefault(x.MarketKey);
@@ -632,7 +680,7 @@ public partial class MainWindow
         bool better = m is { Sales: >= ItemJudge.MinSales } && x.CanSell && net >= Math.Max(1, x.Price) * 5;
         return new BagRow
         {
-            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 ? Pick(x) : null, Picked = _sellList.Has(x.U),
+            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 ? Pick(x) : null, Picked = _sellList.Has(x.U), Mat = x,
             Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ", Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",
