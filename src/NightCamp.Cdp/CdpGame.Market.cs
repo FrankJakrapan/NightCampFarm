@@ -121,15 +121,30 @@ public sealed partial class CdpGame
 
     /// <summary>ของในกระเป๋าที่หน้าวางขายของเกมให้เลือก (NC.PremiumOnline.held ชุดเดียวกับเกม) · ไม่รวมของที่ใส่อยู่ ล็อก ผูกตัว และของในคลัง</summary>
     const string MarketHeldJs = "(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, PO = window.NC && NC.PremiumOnline, C = window.NC && NC.CMarket; if (!p || !PO || !PO.held || !C || !NC.GEAR) return '';" + """
-          const W = NC.GEAR, I = NC.ITEMS || {}, tryOr = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }, seen = new Set(), out = [];
-          for (const tab of ['item', 'mat', 'pot', 'rune']) for (const t of tryOr(() => PO.held(p, tab), [])) {
-            const single = t.k === 'item' || t.k === 'rune', ref = single ? t.k + ':' + t.id + ':' + t.u : t.k + ':' + t.id; if (seen.has(ref) || !(t.n > 0)) continue; seen.add(ref);
+          const W = NC.GEAR, I = NC.ITEMS || {}, M = NC.MATERIALS || {}, tryOr = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }, seen = new Set(), out = [];
+          const kept = c => !!(W.kept && W.kept(c)), matLock = id => !!(NC.invLocked && NC.invLocked(id));
+          // ชิ้นที่เซิร์ฟเวอร์ไม่ให้ย้าย (ผูกบัญชี/ผูกตัว/ของเริ่มเกม/ใส่อยู่/ชุดสลับ) ขายไม่ได้จริง · ชิ้นที่ผู้เล่นล็อกเอง (kept) แอปปลดล็อกให้ก่อนวาง
+          const okGear = c => !c.bd && !c.lk && !(NC.isBound && NC.isBound(c.id)) && !(NC.isKitPiece && NC.isKitPiece(c.id)) && !(NC.isHeroBound && NC.isHeroBound(c.id));
+          const worn = W.wornUids ? W.wornUids(p) : new Set(), sets = new Set();
+          for (const s of Array.isArray(p.wsets) ? p.wsets : []) if (s) { if (s.copy) sets.add(s.copy); }
+          const lockedBag = W.bag(p).filter(c => kept(c) && okGear(c) && !worn.has(c.u) && !sets.has(c.u)).map(c => ({ k: 'item', id: c.id, u: c.u, n: 1, copy: c }));
+          const storeGear = (W.store ? W.store(p) : []).filter(okGear).map(c => ({ k: 'item', id: c.id, u: c.u, n: 1, copy: c, store: true }));
+          const src = [];
+          for (const tab of ['item', 'mat', 'pot', 'rune']) for (const t of tryOr(() => PO.held(p, tab), [])) src.push(t);
+          for (const t of [...lockedBag, ...storeGear]) src.push(t);
+          // วัสดุ (รวมการ์ดและแว่น/แฟชั่น): นับรวมของในกระเป๋ากับในคลัง · ชนิดที่ล็อกไว้ก็นับ แอปปลดล็อกให้ก่อนวาง
+          const mats = {}, matIn = (o, store) => { for (const id in o || {}) if (o[id] > 0 && !(M[id] || {}).bound && !(M[id] || {}).noTrade) { const m = mats[id] || (mats[id] = { bag: 0, store: 0 }); m[store ? 'store' : 'bag'] += o[id] | 0; } };
+          matIn(p.mats, false); matIn(p.matStore, true);
+          const push = (t, extra) => { const single = t.k === 'item' || t.k === 'rune', ref = single ? t.k + ':' + t.id + ':' + t.u : t.k + ':' + t.id; if (seen.has(ref) || !(t.n > 0)) return; seen.add(ref);
             const c = t.copy || null, it = c && I[c.id], sc = c && c.sc != null ? c.sc : null, b = sc != null ? tryOr(() => NC.ItemScore.band(sc), null) : null, rar = it ? (NC.RARITY || {})[it.rarity] || {} : {};
-            out.push({ K: t.k, Id: t.id, U: single ? +t.u || 0 : 0, Name: String(tryOr(() => C.nameOf(t.k, t.id), t.id) || t.id), Kind: [tryOr(() => C.kindWord(t.k, t.id), ''), t.rune && NC.RunePouch && NC.RunePouch.rollWords ? tryOr(() => NC.RunePouch.rollWords(t.rune.kind, t.rune.tier, t.rune.qb, t.rune.qd), '') : ''].filter(Boolean).join(' · '),
+            out.push(Object.assign({ K: t.k, Id: t.id, U: single ? +t.u || 0 : 0, Name: String(tryOr(() => C.nameOf(t.k, t.id), t.id) || t.id), Kind: [tryOr(() => C.kindWord(t.k, t.id), ''), t.rune && NC.RunePouch && NC.RunePouch.rollWords ? tryOr(() => NC.RunePouch.rollWords(t.rune.kind, t.rune.tier, t.rune.qb, t.rune.qd), '') : ''].filter(Boolean).join(' · '),
               Count: single ? 1 : t.n | 0, Score: sc != null ? Math.round(sc) : null, Band: b && b.th || null, Stars: b ? b.stars | 0 : 0, Refine: c ? c.ref | 0 : 0, Color: rar.color || null,
+              InStore: !!t.store, Locked: t.k === 'item' ? !!(c && kept(c)) : t.k === 'mat' ? matLock(t.id) : false,
               Options: ((c && c.rows) || []).map(r => { const O = W.OPT[r.k] || {}, T = W.TIER[r.tier] || {};
                 return { Name: String(O.th || r.k), Sub: null, Value: +tryOr(() => NC.optRowValue(r), r.v) || 0, Tier: r.tier | 0, TierName: T.th || null, Color: T.color || null,
-                  Full: NC.rowText ? String(tryOr(() => NC.rowText(r), '') || '').replace(/^\s*◆\s*/, '') || null : null }; }) }); }
+                  Full: NC.rowText ? String(tryOr(() => NC.rowText(r), '') || '').replace(/^\s*◆\s*/, '') || null : null }; }) }, extra || {})); };
+          for (const t of src) { if (t.k === 'mat') continue; push(t); }
+          for (const id of Object.keys(mats).sort()) { const m = mats[id]; push({ k: 'mat', id, n: m.bag + m.store }, { StoreCount: m.store }); }
           return JSON.stringify({ Character: String(p.name || ''), Items: out }); })()
         """;
 
@@ -154,6 +169,39 @@ public sealed partial class CdpGame
           const L = r.ev.listings, rows = Array.isArray(L) ? L : (L && (L.list || L.cards)) || [];
           return JSON.stringify({ limit, open: rows.filter(l => l.state === 'open').length }); })
         """;
+
+    /// <summary>รายการที่เราวางขายไว้ทั้งหมด (หน้า ของฉัน ของเกม) · ถามได้ทุกที่ ยกเว้นในดันเจี้ยนรายวัน</summary>
+    const string MarketMineJs = "(async () => {" + MarketCtlJs + """
+          let why = await ready(p && p.name);
+          // เปิดตลาดครั้งแรกของหน้าเกม: เกมต่อตลาดช้ากว่าคำสั่ง start รอสักครู่แล้วถามใหม่
+          for (let i = 0; i < 3 && why === 'ตลาดกลางยังไม่พร้อม'; i++) { await sleep(1500); why = await ready(p && p.name); }
+          if (why) return JSON.stringify({ why });
+          let r = await ask({ kind: 'mine', currency: 'all' });
+          for (let i = 0; i < 2 && r.error && /ถี่/.test(r.error); i++) { await sleep(2500); r = await ask({ kind: 'mine', currency: 'all' }); }
+          if (r.error) return JSON.stringify({ why: r.error });
+          const C = NC.CMarket || {}, G = NC.GEAR, I = NC.ITEMS || {}, tryOr = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
+          const iso = ms => new Date(ms || 0).toISOString(), L = r.ev.listings, rows = Array.isArray(L) ? L : (L && (L.list || L.cards)) || [];
+          const Items = rows.map(l => { const c = l.copy || null, it = c && I[c.id], sc = l.sc != null ? l.sc : c && c.sc != null ? c.sc : null;
+            const b = sc != null ? tryOr(() => NC.ItemScore.band(sc), null) : null, rar = it ? (NC.RARITY || {})[it.rarity] || {} : {}, t = l.rune;
+            return { Id: String(l.id), K: String(l.k || ''), ItemId: String(l.itemId || ''), Name: String(tryOr(() => C.nameOf(l.k, l.itemId), l.itemId) || l.itemId),
+              Kind: [tryOr(() => C.kindWord(l.k, l.itemId), ''), t && NC.RunePouch && NC.RunePouch.rollWords ? tryOr(() => NC.RunePouch.rollWords(t.kind, t.tier, t.qb, t.qd), '') : ''].filter(Boolean).join(' · '),
+              Price: Math.round(l.price) || 0, Count: l.n | 0, CountStart: (l.n0 || l.n) | 0, Sales: l.sales | 0, State: String(l.state || ''), At: iso(l.at), Expires: iso(l.expires),
+              TaxPct: +l.taxPct || 0, Deposit: Math.round(l.deposit) || 0, Score: sc != null ? Math.round(sc) : null, Band: b && b.th || null, Stars: b ? b.stars | 0 : 0, Refine: c ? c.ref | 0 : 0, Color: rar.color || null,
+              Options: ((c && c.rows) || []).map(r => { const O = (G && G.OPT[r.k]) || {}, T = (G && G.TIER[r.tier]) || {};
+                return { Name: String(O.th || r.k), Sub: null, Value: +tryOr(() => NC.optRowValue(r), r.v) || 0, Tier: r.tier | 0, TierName: T.th || null, Color: T.color || null,
+                  Full: NC.rowText ? String(tryOr(() => NC.rowText(r), '') || '').replace(/^\s*◆\s*/, '') || null : null }; }) }; });
+          return JSON.stringify({ Character: String(p.name || ''), Items }); })()
+        """;
+
+    /// <summary>อ่านรายการที่เราวางขายไว้ · why = เหตุที่อ่านไม่ได้ (เช่นอยู่ในดันเจี้ยนรายวัน) · ทั้งคู่ null = ยังไม่ได้อยู่ในเกม</summary>
+    public async Task<(MyListingsSnapshot? snap, string? why)> ReadMyListingsAsync(CancellationToken ct)
+    {
+        var js = await EvalAsync<string>(MarketMineJs, ct, awaitPromise: true);
+        if (string.IsNullOrEmpty(js)) return (null, null);
+        var e = JsonDocument.Parse(js).RootElement;
+        if (e.TryGetProperty("why", out var w)) return (null, w.GetString() ?? "ตลาดกลางไม่ตอบ");
+        return (new MyListingsSnapshot(e.GetProperty("Character").GetString() ?? "", e.GetProperty("Items").Deserialize<List<MyListing>>(MarketJson) ?? [], DateTimeOffset.UtcNow), null);
+    }
 
     /// <summary>
     /// วางขายหนึ่งรายการด้วยขั้นตอนเดียวกับที่หน้าวางขายของเกมกด: ขอราคา (เซิร์ฟเวอร์คิดภาษีและมัดจำ) → กดวางขาย → กดยืนยัน แล้วรอใบรับ
@@ -219,6 +267,14 @@ public sealed partial class CdpGame
 
         // อุปกรณ์ที่ถูกฝากคลังไประหว่างรอ: เบิกกลับมาก่อน (วางขายได้เฉพาะของในกระเป๋า)
         var stored = await EvalAsync<List<long>>($"((us) => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && NC.GEAR ? NC.GEAR.store(p).filter(c => us.includes(c.u)).map(c => c.u) : []; }})({JsonSerializer.Serialize(orders.Where(o => o.K == "item").Select(o => o.U))})", ct) ?? [];
+        // ชิ้นที่ล็อกไว้ในเกม (ผู้ใช้เลือกขายเอง): ปลดล็อกก่อน ทั้งอุปกรณ์และวัสดุ ด้วยคำสั่งปลดล็อกของเกม
+        var unlocked = await EvalAsync<int>($$"""
+            ((us, ms) => { const g = window.__nc && window.__nc.game, p = g && g.player, W = NC.GEAR, K = NC.GearKeep; if (!p || !W || !K || !K.many) return 0;
+              const all = [...W.bag(p), ...(W.store ? W.store(p) : [])], u2 = all.filter(c => us.includes(c.u) && W.kept(c)).map(c => c.u);
+              const m2 = ms.filter(id => NC.invLocked && NC.invLocked(id)); if (!u2.length && !m2.length) return 0;
+              return K.many(g, u2, m2, false) === false ? 0 : u2.length + m2.length; })({{JsonSerializer.Serialize(orders.Where(o => o.K == "item").Select(o => o.U))}}, {{JsonSerializer.Serialize(orders.Where(o => o.K == "mat").Select(o => o.Id))}})
+            """, ct);
+        if (unlocked > 0) await Wait(1500, ct);
         if (stored.Count > 0) { await Withdraw(stored, ct); await Wait(800, ct); }
         // วัสดุ: ในกระเป๋ามีไม่ครบที่ตั้งไว้ เบิกส่วนที่ขาดจากคลัง (เท่าที่มี)
         foreach (var o in orders.Where(o => o.K == "mat"))

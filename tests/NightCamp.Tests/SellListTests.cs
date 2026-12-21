@@ -32,6 +32,14 @@ public sealed class SellListTests : IDisposable
     // ---------- กรองและเรียง ----------
 
     [Fact]
+    public void Filter_Wear_IsEverythingButWeapons()
+    {
+        BagItem[] items = [Item(1, "ปืน") with { Slot = "weapon" }, Item(2, "เสื้อ") with { Slot = "top" }, Item(3, "แหวน") with { Slot = "acc" }];
+        Assert.Equal([2, 3], new BagFilter { Slot = BagFilter.Wear }.Apply(items).Select(i => i.U).Order().ToArray());
+        Assert.Equal([3], new BagFilter { Slot = "acc" }.Apply(items).Select(i => i.U).ToArray());
+    }
+
+    [Fact]
     public void OptCount_ShowsUsedOfMax()
     {
         var o = new ItemOption("คริติคอล", null, 3, 1, "ดี", null);

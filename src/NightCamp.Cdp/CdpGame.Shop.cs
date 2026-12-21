@@ -455,10 +455,34 @@ public sealed partial class CdpGame
           for (const sp in (LD.species || {})) for (const x of LD.species[sp] || []) normalGear.add(x[0]);
           for (const t of [LD.bosses, LD.world]) for (const sp in (t || {})) for (const x of [].concat(t[sp] || [])) bossDrop.add(Array.isArray(x) ? x[0] : x);
           const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.values(N.BOSS_GEAR_NEW || {})]);
-          const bossGear = (d) => !!cfg.boss && !normalGear.has(d.id)
+          const isBoss = (d) => !normalGear.has(d.id)
             && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id) || bossDrop.has(d.id));
+          const bossGear = (d) => !!cfg.boss && isBoss(d);
+          // อาวุธ: ตัดสินจากข้อมูลชิ้น (ไม่ใช้แถวในร้าน) ทั้งในกระเป๋าและคลัง · sellW = เลขชิ้นที่ขาย
+          const WG = N.GEAR, sellW = new Set(), stash = [];
+          const keepW = (c, d) => cfg.keepIds.includes(String(c.id)) || cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common')) || cfg.keepWtypes.includes(d.wtype);
+          const ruleSell = (d) => !mine.has(d.wtype) ? !!cfg.offClass : !!cfg.wrongElem && (d.element || 'neutral') !== cfg.elem;
+          {
+            const guard = GUARD;
+            const all = [...WG.bag(pl).map(c => [c, false]), ...WG.store(pl).map(c => [c, true])].filter(x => (I[x[0].id] || {}).slot === 'weapon');
+            // ชิ้นที่ห้ามแตะ: ใส่อยู่/ชุดสลับ/ขายไม่ได้/ล็อกในเกม และรอวางขายในตลาดกลาง
+            const safe = (c) => !!guard(c) || cfg.keepUs.includes(String(c.u));
+            const byId = new Map();
+            for (const [c, inStore] of all) { const d = I[c.id];
+              if (safe(c) || bossGear(d)) continue;
+              if (!keepW(c, d) && ruleSell(d)) { sellW.add(String(c.u)); if (inStore) stash.push(c.u); continue; }
+              // ชื่อละชิ้น: อาวุธบอสเก็บทุกชิ้น
+              if (cfg.bestW && !isBoss(d)) (byId.get(c.id) || byId.set(c.id, []).get(c.id)).push([c, inStore]); }
+            // ชิ้นที่ดีที่สุดของแต่ละชื่อ = คะแนนชิ้นสูงสุด (เท่ากันดูขั้นตีบวก แล้วจำนวนออป) · ชิ้นที่ใส่อยู่ไม่ขายอยู่แล้ว ไม่นับแข่ง
+            const rank = (c) => [c.sc == null ? -1 : +c.sc, c.ref | 0, (c.rows || []).length];
+            const better = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i]; return a.u < b.u; };
+            for (const list of byId.values()) {
+              let top = list[0][0]; for (const [c] of list) if (better(c, top)) top = c;
+              for (const [c, inStore] of list) if (c !== top) { sellW.add(String(c.u)); if (inStore) stash.push(c.u); } }
+          }
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
+            if ((I[it.id] || {}).slot === 'weapon') { if (sellW.has(u)) gear.push(u); continue; }
             // ชิ้นที่เลือกเก็บไว้ในแท็บ ของที่เก็บไว้ = ไม่ขายเลย
             if (cfg.keepIds.includes(String(it.id))) continue;
             // รอวางขายในตลาดกลาง (คิววางขาย) = ไม่ขายให้ร้าน
@@ -467,13 +491,7 @@ public sealed partial class CdpGame
             // ชนิด|ระดับ ที่ตั้งให้เก็บ (ตารางในหน้าตัวกรองการขาย) = ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร
             if (cfg.keepKinds.includes(d.slot + '|' + (d.rarity || 'common'))) continue;
             // ชนิดอาวุธที่ตั้งให้เก็บ (เช่น คาตานะ โนดาจิ) = ไม่ขายเลย ทุกระดับ
-            if (d.slot === 'weapon' && cfg.keepWtypes.includes(d.wtype)) continue;
             const row = (b.closest('.it') || b.parentElement).innerText || '';
-            if (d.slot === 'weapon') {
-              if (!mine.has(d.wtype)) { if (cfg.offClass) gear.push(u); continue; }
-              if (cfg.wrongElem && (d.element || 'neutral') !== cfg.elem) gear.push(u);
-              continue;
-            }
             const rows = +((row.match(/ออปชัน\s*(\d+)/) || [])[1] || 0);
             if (cfg.keepLuck && /โชค\s*ท็อป/.test(row)) continue;
             if (rows < cfg.armorRows) gear.push(u);
@@ -484,7 +502,7 @@ public sealed partial class CdpGame
             if (/^m:mat_(opt_stone|drill_stone|polish)(_|$)/.test(k) || bossMat.has(k.slice(2))) continue;
             if (cfg.keep.includes(k.slice(2))) continue; mats.push(k);
           }
-          return JSON.stringify({ gear, mats });
+          return JSON.stringify({ gear, mats, store: cfg.fromStore ? stash : [] });
         })
         """;
 
@@ -502,8 +520,9 @@ public sealed partial class CdpGame
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
             keepWtypes = plan.KeepWeaponTypes, keepIds = plan.KeepItemIds, keepUs = plan.KeepUids.Select(x => x.ToString()).ToList(),
             mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
+            bestW = plan.KeepBestWeaponOnly, fromStore = plan.SellWeaponsFromStore,
         });
-        var js = await EvalAsync<string>($"{SellPlanJs}({cfg})", ct);
+        var js = await EvalAsync<string>($"{SellPlanJs.Replace("GUARD", GuardFnJs)}({cfg})", ct);
         if (string.IsNullOrEmpty(js)) return (0, 0, []);
         var doc = JsonDocument.Parse(js).RootElement;
         int g = 0, m = 0;
@@ -535,7 +554,37 @@ public sealed partial class CdpGame
             if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) m++;
             else unsold.Add(k[2..]);
         }
+        // อาวุธในคลังที่เข้ากฎขาย: เบิกออกมาขายทีละเท่าที่กระเป๋ามีที่ (ขายของในกระเป๋าไปก่อนแล้ว)
+        var stash = doc.GetProperty("store").EnumerateArray().Select(e => e.GetInt64()).ToList();
+        if (stash.Count > 0) g += await SellFromStore(stash, ct);
         return (g, m, unsold);
+    }
+
+    /// <summary>เบิกอาวุธเหล่านี้จากคลังมาขายให้ลุงโกโก้ (ยืนข้างลุงอยู่แล้ว) · เบิกมาแล้วขายไม่ออก ฝากคืนคลัง · คืนจำนวนที่ขายได้</summary>
+    async Task<int> SellFromStore(List<long> us, CancellationToken ct)
+    {
+        int sold = 0;
+        var back = new List<long>();
+        for (int round = 0; round < 20 && us.Count > 0; round++)
+        {
+            await CloseWindows(ct);
+            var got = await Withdraw(us, ct);
+            if (got.Count == 0) break; // กระเป๋าเต็ม หรือเบิกไม่ได้
+            us.RemoveAll(got.Contains);
+            await Wait(1500, ct);
+            if (!await OpenSellTab(ct)) { back.AddRange(got); break; }
+            foreach (var u in got)
+            {
+                var sel = $"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]";
+                if (!await ClickScroll(sel, ct)) { back.Add(u); continue; }
+                await Wait(350, ct);
+                if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) sold++;
+                else back.Add(u);
+            }
+        }
+        if (back.Count > 0) { await CloseWindows(ct); await Wait(1500, ct); await DepositGear(ct, back); }
+        await OpenSellTab(ct); // ขั้นต่อไปของรอบร้าน (ขายใบชุบ ซื้อยา) ใช้หน้าต่างร้าน
+        return sold;
     }
 
     async Task<int?> SellAllMaterialsIfSafe(List<string> wanted, CancellationToken ct)

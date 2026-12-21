@@ -493,13 +493,18 @@ public partial class MainWindow
         var place = new BagFilter { Where = BagPlace };
         var here = b.Unworn.Where(i => place.InPlace(i.InStore) && (_bagWhere != PickPlace || _sellList.Has(i.U))).ToList();
         var mats = BagMaterial.Groups.Select(g => (Tag: MaterialSlot + g.Key, g.Name, N: b.Materials.Count(m => m.Group == g.Key && place.InPlace(m.InStore) && (_bagWhere != PickPlace || _sellList.Has(m.U))))).Where(g => g.N > 0).ToList();
-        var slots = here.GroupBy(i => (i.Slot, i.SlotName)).OrderByDescending(g => g.Key.Slot == "weapon").ThenByDescending(g => g.Count()).ToList();
+        // หมวดใหญ่: อาวุธ / อุปกรณ์สวมใส่ (เสื้อ กางเกง หมวก ประดับ ...) · ชนิดย่อยของสวมใส่เลือกในช่องข้างล่าง
+        int nWeapon = here.Count(i => i.IsWeapon), nWear = here.Count - nWeapon;
+        var wears = here.Where(i => !i.IsWeapon).GroupBy(i => (i.Slot, i.SlotName)).OrderByDescending(g => g.Count()).ToList();
+        var slots = new List<(string Tag, string Text)>();
+        if (nWeapon > 0) slots.Add(("weapon", $"อาวุธ {nWeapon}"));
+        if (nWear > 0) slots.Add((BagFilter.Wear, $"อุปกรณ์สวมใส่ {nWear}"));
         var weapons = here.Where(i => i.IsWeapon).GroupBy(i => (i.WType, i.WTypeName)).OrderByDescending(g => g.Count()).ToList();
-        if (MaterialGroup != null ? mats.All(g => g.Tag != _bagSlot) : _bagSlot != "" && slots.All(g => g.Key.Slot != _bagSlot)) _bagSlot = "";
+        if (MaterialGroup != null ? mats.All(g => g.Tag != _bagSlot) : _bagSlot != "" && slots.All(g => g.Tag != _bagSlot)) _bagSlot = "";
         int Total(BagFilter.Place p) { var f = new BagFilter { Where = p }; return b.Unworn.Count(i => f.InPlace(i.InStore)) + b.Materials.Count(m => f.InPlace(m.InStore)); }
         Chips(ChipBagWhere, "BagWhere", _bagWhere, [("", $"ทั้งหมด {Total(BagFilter.Place.All)}"), ("bag", $"ในกระเป๋า {Total(BagFilter.Place.Bag)}"), ("store", $"ในคลัง {Total(BagFilter.Place.Store)}"),
             (PickPlace, $"ลิสต์ที่จะขาย {b.Unworn.Count(i => _sellList.Has(i.U)) + b.Materials.Count(m => _sellList.Has(m.U))}")], v => _bagWhere = v);
-        Chips(ChipBagSlot, "BagSlot", _bagSlot, slots.Select(g => (g.Key.Slot, $"{g.Key.SlotName} {g.Count()}")).Prepend(("", _bagWhere == PickPlace ? "ทั้งหมด" : $"อุปกรณ์ทั้งหมด {here.Count}")), v => _bagSlot = v);
+        Chips(ChipBagSlot, "BagSlot", _bagSlot, slots.Prepend(("", _bagWhere == PickPlace ? "ทั้งหมด" : $"อุปกรณ์ทั้งหมด {here.Count}")), v => _bagSlot = v);
         Chips(ChipBagMat, "BagSlot", _bagSlot, mats.Select(g => (g.Tag, $"{g.Name} {g.N}")), v => _bagSlot = v);
         BoxBagMat.Visibility = mats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -515,6 +520,8 @@ public partial class MainWindow
         CbBagWeapon.Visibility = CbBagElement.Visibility = anyWeapon && weapons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!anyWeapon) { CbBagWeapon.SelectedIndex = CbBagElement.SelectedIndex = -1; }
         CbBagStars.Visibility = CbBagUsable.Visibility = CbBagNotOurs.Visibility = CbBagHide.Visibility = MaterialGroup != null ? Visibility.Collapsed : Visibility.Visible;
+        CbBagWear.Visibility = _bagSlot == BagFilter.Wear ? Visibility.Visible : Visibility.Collapsed;
+        Fill(CbBagWear, wears.Select(g => (g.Key.Slot, $"{g.Key.SlotName} {g.Count()}")).Prepend(("", "สวมใส่ทุกชนิด")));
         Fill(CbBagWeapon, weapons.Select(g => (g.Key.WType ?? "", $"{g.Key.WTypeName} {g.Count()}")).Prepend(("", "ทุกอาวุธ")));
         Fill(CbBagElement, b.Unworn.Where(i => i.Element != null).GroupBy(i => (El: i.Element!, Name: i.ElementName ?? i.Element!)).OrderByDescending(g => g.Count())
             .Select(g => (g.Key.El, $"{g.Key.Name} {g.Count()}")).Prepend(("", "ทุกธาตุ")));
@@ -537,7 +544,7 @@ public partial class MainWindow
         if (_bag is not { } b) { TxtBagEmpty.Text = "ยังไม่ได้ตรวจสอบของ"; return; }
         var filter = new BagFilter
         {
-            Where = BagPlace, Slot = _bagSlot, WType = Tag(CbBagWeapon), Element = Tag(CbBagElement), Stars = int.TryParse(Tag(CbBagStars), out var st) ? st : 0,
+            Where = BagPlace, Slot = _bagSlot == BagFilter.Wear && Tag(CbBagWear) is { Length: > 0 } wear ? wear : _bagSlot, WType = Tag(CbBagWeapon), Element = Tag(CbBagElement), Stars = int.TryParse(Tag(CbBagStars), out var st) ? st : 0,
             Text = TbBagSearch.Text, UsableOnly = CbBagUsable.IsChecked == true, HideUsable = CbBagNotOurs.IsChecked == true, HideBlocked = CbBagHide.IsChecked == true, Sort = Tag(CbBagSort), Descending = _bagDesc,
         };
         List<BagRow> rows;
@@ -660,7 +667,14 @@ public partial class MainWindow
             if (i.OptMax == 0 && i.Options.Count == 0) sb.AppendLine("• ชิ้นนี้ไม่มีช่องออป");
         }
         else if (r.Mat is { } x)
+        {
             sb.AppendLine($"อยู่ที่{r.Where} · มี {x.Count:N0} ชิ้น" + (x.Locked ? " · 🔒 ล็อกอยู่" : ""));
+            if (x.Detail.Count > 0)
+            {
+                sb.AppendLine();
+                foreach (var d in x.Detail) sb.AppendLine("• " + d);
+            }
+        }
         sb.AppendLine();
         sb.AppendLine($"ลุงโกโก้รับซื้อ {r.Price}" + (r.PriceSub.Length > 0 ? $" ({r.PriceSub})" : ""));
         sb.AppendLine($"ตลาดกลาง: ถูกสุดที่วางอยู่ {r.Ask} · ราคากลางที่ซื้อขายจริง {r.Market}" + (r.MarketSub.Length > 0 ? $" ({r.MarketSub})" : ""));

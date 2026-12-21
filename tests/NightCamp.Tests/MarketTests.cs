@@ -205,3 +205,35 @@ public sealed class MarketQueueTests : IDisposable
         Assert.Contains("mat_bone", trip.KeepMaterialIds);
     }
 }
+
+public class MyListingTests
+{
+    [Fact]
+    public void SoldAndOpen_TextAndNetAfterTax()
+    {
+        var sold = new MyListing { K = "rune", ItemId = "r1", Price = 100_000, Count = 0, CountStart = 1, Sales = 1, State = "sold", TaxPct = 10 };
+        var part = new MyListing { K = "mat", ItemId = "m1", Price = 1_000, Count = 3, CountStart = 5, State = "open", TaxPct = 15 };
+        var open = new MyListing { K = "item", ItemId = "i1", Price = 50_000, Count = 1, CountStart = 1, State = "open", TaxPct = 10 };
+        Assert.Equal("ขายหมดแล้ว", sold.StateText);
+        Assert.Equal(90_000, sold.Net);
+        Assert.Equal("วางอยู่ · ขายไป 2/5", part.StateText);
+        Assert.Equal(1_700, part.Net);
+        Assert.Equal("วางอยู่", open.StateText);
+        Assert.Equal("item:i1", open.Key);
+        var snap = new MyListingsSnapshot("Hero", [sold, part, open], DateTimeOffset.UnixEpoch);
+        Assert.Equal(3_000 + 50_000, snap.OpenValue);
+        Assert.Equal(91_700, snap.SoldNet);
+    }
+}
+
+public class MarketHeldGroupTests
+{
+    [Theory]
+    [InlineData("mat", "bl_card_rat", "card")]
+    [InlineData("mat", "fc_cyber_glasses", "look")]
+    [InlineData("mat", "mat_bone", "mat")]
+    [InlineData("item", "katana_1", "item")]
+    [InlineData("rune", "r_crit", "rune")]
+    public void CardsAndLooks_HaveTheirOwnGroup(string k, string id, string group) =>
+        Assert.Equal(group, new MarketHeld { K = k, Id = id }.Group);
+}

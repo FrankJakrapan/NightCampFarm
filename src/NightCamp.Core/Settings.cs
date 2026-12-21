@@ -207,6 +207,11 @@ public sealed class AppSettings
     /// null = ยังไม่เคยตั้ง: เก็บชุดระดับตำนานทุกชนิดตาม KeepLegendArmor เดิม
     /// </summary>
     public List<string>? KeepGearKinds { get; set; }
+    /// <summary>อาวุธชื่อเดียวกันเก็บไว้ชิ้นเดียว (คะแนนชิ้นสูงสุด) ที่เหลือขาย ทับกฎเก็บอื่นของอาวุธ
+    /// ไม่ขายเลย: ชิ้นที่ใส่อยู่/อยู่ในชุดสลับ อาวุธบอส ชิ้นที่ล็อกในเกม และชิ้นที่รอวางขายในตลาดกลาง</summary>
+    public bool KeepBestWeaponOnly { get; set; }
+    /// <summary>ขายอาวุธที่อยู่ในคลังด้วย (ตามกฎอาวุธทั้งหมด) · เบิกจากคลังมาขายตอนกลับแคมป์ · false = ขายเฉพาะในกระเป๋า</summary>
+    public bool SellWeaponsFromStore { get; set; }
     /// <summary>ชนิดอาวุธในเกม (wtype) ที่ไม่ขายเลย ทุกระดับ ทุกสาย ทุกธาตุ เช่น "katana" "nodachi"</summary>
     public List<string> KeepWeaponTypes { get; set; } = [];
     /// <summary>อุปกรณ์ที่เลือกเก็บไว้ทีละชนิด (ค้นชื่อในแท็บ ของที่เก็บไว้) ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร</summary>

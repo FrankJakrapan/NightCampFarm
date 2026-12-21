@@ -19,6 +19,9 @@ public sealed partial class CdpGame
           return c => worn.has(c.u) ? 'worn' : su.has(c.u) || (si.has(c.id) && !wornIds.has(c.id)) ? 'set' : W.noSale(c) ? 'nosale' : W.kept(c) ? 'kept' : ''; })();
         """;
 
+    /// <summary>ตัวเดียวกับ GuardJs แต่เป็นนิพจน์ (ไม่มี const guard =) ไว้แทนค่าในสคริปต์อื่น</summary>
+    static readonly string GuardFnJs = GuardJs.Trim().Replace("const guard = ", "").TrimEnd(';');
+
     const string ReadBagJs = "(() => { const g = window.__nc && window.__nc.game, p = g && g.player; if (!p || !window.NC || !NC.GEAR || !NC.GEAR.store || !Array.isArray(p.bag)) return '';" + GuardJs + """
           const W = NC.GEAR, I = NC.ITEMS, R = NC.ItemRoll || {}, tryOr = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
           const mine = new Set(NC.jobWeaponTypes(p.job)), ranks = Object.keys(NC.RARITY || {}), th = (o, k) => o && o[k] && (typeof o[k] === 'string' ? o[k] : o[k].th || o[k].name);
@@ -40,7 +43,15 @@ public sealed partial class CdpGame
           // หมวดใช้ตัวแบ่งแท็บกระเป๋าของเกมเอง · เกมเปลี่ยนจนเรียกไม่ได้ = แยกขยะกับของมีค่าจากข้อมูลชิ้น ที่เหลือเป็นวัสดุ
           const M = NC.MATERIALS || {}, S = NC.SQ || {}, group = id => /^fc_/.test(id) ? 'fashion'
             : tryOr(() => S.bagKindOf ? S.bagKindOf(id) : /^mat_/.test(id) && !M[id].keep ? (M[id].vp || M[id].rare ? 'worth' : 'junk') : '', '') || (tryOr(() => S.bagUsable(id), false) ? 'use' : 'mat');
-          const mats = (o, store) => Object.entries(o || {}).filter(x => x[1] > 0).map(([id, n]) => ({ Id: id, Name: String((M[id] || {}).name || id),
+          // การ์ดวิชา: สกิลที่ได้ (ชื่อ ทำอะไร คูลดาวน์) พาสซีฟที่ติดมา (ทำงานเมื่อไร) และค่าติดตัว · ข้อมูลจากสมุดวิชามอนของเกม (BL.arts)
+          const A = (NC.BL || {}).arts, cardLines = t => tryOr(() => { if (!A || !A.artOf) return [];
+              const a = A.artOf(t) || {}, row = tryOr(() => A.apRow(t), []) || [], w = tryOr(() => A.apWords(t), []) || [], out = [];
+              if (a.n) out.push('สกิล: ' + a.n + (a.cd ? ' (คูลดาวน์ ' + a.cd + ' วิ)' : '') + (a.d ? ' · ' + a.d : ''));
+              row.forEach((r, i) => { const ws = (w[i] || []).filter(Boolean); if (!ws.length) return;
+                out.push(r[0] === 'A' ? 'ติดตัว: ' + ws.join(' · ') : 'พาสซีฟ: ' + ws[0] + (ws.length > 1 ? ' → ' + ws.slice(1).join(' · ') : '')); });
+              if (a.mon) out.push('ได้จาก ' + a.mon + (a.lv ? ' (Lv ' + a.lv + ')' : ''));
+              return out; }, []);
+          const mats = (o, store) => Object.entries(o || {}).filter(x => x[1] > 0).map(([id, n]) => ({ Id: id, Name: String((M[id] || {}).name || id), Detail: /^bl_card_/.test(id) ? cardLines(id.slice(8)) : [],
             CanSell: tryOr(() => NC.QUIBag.canSellMat(id), false), Locked: !(M[id] || {}).noNpc && tryOr(() => NC.invLocked(id), false), Quote: Math.round(tryOr(() => NC.QUIBag.quoteMat(id, n, p), 0)),
             Kind: (M[id] || {}).kindTh || null, Group: group(id), Count: n, InStore: store, Price: (M[id] || {}).noNpc ? 0 : Math.round((M[id] || {}).price || 0) }));
           const bag = W.bag(p), store = W.store(p);

@@ -87,6 +87,8 @@ public sealed record BagMaterial(string Id, string Name, string? Kind, long Coun
     public bool Locked { get; init; }
     /// <summary>ขายหมดกองนี้วันนี้ได้เท่าไร (ขายชนิดเดิมมาก ๆ ในวันเดียวราคาตก)</summary>
     public long Quote { get; init; }
+    /// <summary>รายละเอียดเพิ่ม เช่น การ์ดวิชา: สกิล พาสซีฟ ค่าติดตัว (บรรทัดละข้อ)</summary>
+    public List<string> Detail { get; init; } = [];
 
     /// <summary>เลขประจำแถวในลิสต์ขาย: ติดลบเสมอ ไม่ชนกับเลขชิ้นของอุปกรณ์ · ชนิดเดียวกันในกระเป๋ากับในคลังคนละเลข</summary>
     [JsonIgnore]
@@ -156,7 +158,9 @@ public sealed record BagFilter
 {
     public enum Place { All, Bag, Store }
     public Place Where { get; init; }
+    /// <summary>ช่องใส่ในเกม (weapon top pants hat acc ...) · Wear = อุปกรณ์สวมใส่ทุกชนิด (ทุกอย่างที่ไม่ใช่อาวุธ)</summary>
     public string Slot { get; init; } = "";
+    public const string Wear = "wear";
     public string WType { get; init; } = "";
     public string Element { get; init; } = "";
     public int Stars { get; init; }
@@ -173,7 +177,7 @@ public sealed record BagFilter
 
     public bool Match(BagItem i) =>
         InPlace(i.InStore)
-        && (Slot == "" || i.Slot == Slot)
+        && (Slot == "" || (Slot == Wear ? !i.IsWeapon : i.Slot == Slot))
         && (WType == "" || i.WType == WType)
         && (Element == "" || i.Element == Element)
         && (Stars == 0 || i.Stars == Stars)

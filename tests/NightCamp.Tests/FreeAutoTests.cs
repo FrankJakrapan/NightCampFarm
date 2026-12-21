@@ -107,6 +107,7 @@ public sealed class FreeAutoTests : IDisposable
         _s.KeepGearKinds = ["acc|epic"];
         _s.KeepWeaponTypes = ["katana", "nodachi"];
         _s.KeepItems = [new("robe_grasshopper", "ชุดมาสคอตตั๊กแตน")];
+        _s.KeepBestWeaponOnly = true; _s.SellWeaponsFromStore = true;
         _s.CharacterName = "Rush Bullet"; _s.CharacterSlot = 0;
         _w.PageLoadedAt = _clock.UtcNow - TimeSpan.FromHours(6);
         var (e, log) = NewEngine();
@@ -121,6 +122,7 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(["acc|epic"], trip.KeepGearKinds);
         Assert.Equal(["katana", "nodachi"], trip.KeepWeaponTypes);
         Assert.Equal(["robe_grasshopper"], trip.KeepItemIds);
+        Assert.True(trip.KeepBestWeaponOnly && trip.SellWeaponsFromStore);
         Assert.Equal(on ? 1 : 0, _w.BrowserRestarts);
         Assert.Equal(on ? 1 : 0, Events("browser_restart").Count);
         Assert.Equal(FakeWorld.Main, _w.Map);
@@ -153,6 +155,7 @@ public sealed class FreeAutoTests : IDisposable
         var trip = Assert.Single(_w.ShopTrips);
         Assert.Equal(_s.BuyRedTo, trip.Buy["red_l"]); // no VIT known -> plan defaults to large bottles
         Assert.True(trip.SellOffClassWeapons && trip.SellWrongElementWeapons && trip.KeepWeaponElement == "fire");
+        Assert.False(trip.KeepBestWeaponOnly || trip.SellWeaponsFromStore); // ปิดไว้ตั้งต้น
         Assert.DoesNotContain(_w.Commands, c => c.cmd is BuySuppliesCmd); // Premium not used
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.True(_w.AutoOn);
@@ -427,6 +430,29 @@ public sealed class FreeAutoTests : IDisposable
         log.Dispose();
         Assert.Equal(1, _w.Reloads);
         Assert.Contains(Events("page_recover"), x => x["reason"]!.ToString().Contains("เกมไม่ทำตามคำสั่ง"));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+    }
+
+    [Fact]
+    public async Task AppReopenedAtCamp_ReloadsPageOnce_ThenFarms()
+    {
+        // เปิดแอปใหม่ทั้งที่หน้าเกมเปิดค้าง: เกมไม่ทำตามคำสั่งจนกว่าจะรีโหลด (จอ 1 ตาย 10 ครั้ง จอ 2 ตาย 3 ครั้งก่อนระบบเดิมรีโหลดให้)
+        _s.AutoPickMap = false;
+        StartAtCamp();
+        var (e1, log1) = NewEngine();
+        await Run(e1, TimeSpan.FromMinutes(10));
+        log1.Dispose();
+        Assert.Equal(0, _w.Reloads); // เปิดครั้งแรก ไม่รีโหลด
+        StartAtCamp();
+        _w.AutoBlocked = true;
+        _w.ReloadFixesAuto = true;
+        var (e2, log2) = NewEngine();
+        await Run(e2, TimeSpan.FromMinutes(10));
+        log2.Dispose();
+        Assert.Equal(1, _w.Reloads);
+        Assert.Contains(Events("page_recover"), x => x["reason"]!.ToString().Contains("เปิดแอปใหม่"));
+        Assert.Empty(Events("dead"));
         Assert.Equal(FakeWorld.Main, _w.Map);
         Assert.True(_w.AutoOn);
     }
