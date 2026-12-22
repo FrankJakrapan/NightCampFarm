@@ -14,6 +14,8 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 25
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -52,6 +54,7 @@ jobs:
 
   release:
     needs: [macos]
+    if: ${{ always() }}
     runs-on: windows-latest
     env:
       TAG: ${{ github.ref_name }}        # ชื่อแท็ก เช่น v1.6.5 (ส่งผ่าน env ไม่แปะลงสคริปต์ตรง ๆ)
@@ -93,6 +96,8 @@ jobs:
         run: pwsh installer/release.ps1 -NoGit -SkipTests -Out "$env:RUNNER_TEMP/out"
 
       - uses: actions/download-artifact@v4
+        if: ${{ needs.macos.result == 'success' }}
+        continue-on-error: true
         with:
           name: macos-packages
           path: ${{ runner.temp }}/macos-out
@@ -101,7 +106,10 @@ jobs:
         run: |
           $dir = Get-ChildItem "$env:RUNNER_TEMP/out" -Directory | Select-Object -First 1
           $exe = Join-Path $dir.FullName "NightCampFarm-Setup-v$env:VER.exe"
-          $macs = @(Get-ChildItem "$env:RUNNER_TEMP/macos-out" -Filter "NightCampFarm-macOS-*-v$env:VER.zip" | ForEach-Object { $_.FullName })
+          $macs = @()
+          if (Test-Path "$env:RUNNER_TEMP/macos-out") {
+            $macs = @(Get-ChildItem "$env:RUNNER_TEMP/macos-out" -Filter "NightCampFarm-macOS-*-v$env:VER.zip" | ForEach-Object { $_.FullName })
+          }
           $assets = @($exe) + $macs
           $note = @(Get-Content "installer/patchnotes/$env:VER.md" -Encoding UTF8)
           $body = Join-Path $env:RUNNER_TEMP 'notes.md'
