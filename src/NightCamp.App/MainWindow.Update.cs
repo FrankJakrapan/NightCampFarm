@@ -27,7 +27,9 @@ public partial class MainWindow
 
     void SetupUpdates()
     {
-        TxtVersion.Text = $"ใช้อยู่: {AppVersion.ToString(3)}";
+        var ver = AppVersion.ToString(3);
+        TxtVersion.Text = $"ใช้อยู่: {ver}";
+        BtnVersion.Content = $"v{ver}";
         var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
         timer.Tick += async (_, _) => await CheckUpdateAsync(asked: false);
         Loaded += async (_, _) =>
@@ -51,20 +53,37 @@ public partial class MainWindow
     async Task CheckUpdateAsync(bool asked)
     {
         if (_updating) return;
+        var ver = AppVersion.ToString(3);
+        if (asked) BtnVersion.IsEnabled = false;
         try
         {
-            if (asked) TxtUpdateCheck.Text = "กำลังเช็ก...";
+            if (asked)
+            {
+                TxtUpdateCheck.Text = "กำลังเช็ก...";
+                BtnVersion.Content = $"v{ver} · กำลังเช็ก...";
+            }
             var rel = await Updates.LatestAsync(_updHttp, CancellationToken.None);
             if (_updating) return;
             bool newer = rel != null && Updates.IsNewer(rel.Version, AppVersion);
             TxtUpdateCheck.Text = newer ? $"มีเวอร์ชัน {rel!.Version} ให้อัปเดต ดูที่แถบบนสุด" : $"เป็นเวอร์ชันล่าสุดแล้ว (เช็กเมื่อ {DateTime.Now:HH:mm} น.)";
+            BtnVersion.Content = newer ? $"v{ver} · มี v{rel!.Version} ⬆" : $"v{ver} ✓";
+            BtnVersion.ToolTip = TxtUpdateCheck.Text;
             if (!newer || (!asked && rel!.Version == _newRelease?.Version)) return; // กดไว้ทีหลังแล้ว ไม่เด้งซ้ำจนกว่าจะเปิดแอปใหม่
             _newRelease = rel;
             OfferUpdate();
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            if (asked) TxtUpdateCheck.Text = "เช็กไม่ได้ ลองเช็กอินเทอร์เน็ตแล้วกดใหม่";
+            if (asked)
+            {
+                TxtUpdateCheck.Text = "เช็กไม่ได้ ลองเช็กอินเทอร์เน็ตแล้วกดใหม่";
+                BtnVersion.Content = $"v{ver} !";
+                BtnVersion.ToolTip = TxtUpdateCheck.Text;
+            }
+        }
+        finally
+        {
+            if (asked) BtnVersion.IsEnabled = true;
         }
     }
 

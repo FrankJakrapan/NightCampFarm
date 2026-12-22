@@ -440,6 +440,8 @@
                             <RadioButton x:Name="BtnThemeDark" GroupName="Theme" Content="🌙 มืด" AutomationProperties.Name="มืด" Checked="ThemeDark_Click" Style="{StaticResource SegBtn}"/>
                         </StackPanel>
                     </Border>
+                    <Button x:Name="BtnVersion" Content="v0.0.0" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="10,0,0,0" VerticalAlignment="Center"
+                            ToolTip="คลิกเพื่อเช็กเวอร์ชันล่าสุดและอัปเดต" AutomationProperties.Name="เช็กเวอร์ชันและอัปเดต"/>
                 </StackPanel>
                 <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                     <Border x:Name="Pill" Background="#4A4D55" CornerRadius="14" Padding="14,6" Margin="0,0,14,0" VerticalAlignment="Center">
@@ -1805,8 +1807,7 @@
                                                             <StackPanel>
                                                                 <TextBlock Text="⬆  เวอร์ชันของแอป" Style="{StaticResource CardTitle}"/>
                                                                 <TextBlock x:Name="TxtVersion" TextWrapping="Wrap"/>
-                                                                <TextBlock x:Name="TxtUpdateCheck" Text="แอปเช็กให้ตอนเปิดและทุก 6 ชั่วโมง มีของใหม่จะขึ้นที่แถบบนสุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                                                                <Button Content="🔄 เช็กเวอร์ชันใหม่" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="12,5" HorizontalAlignment="Left"/>
+                                                                <TextBlock x:Name="TxtUpdateCheck" Text="แอปเช็กให้ตอนเปิดและทุก 6 ชั่วโมง · กดปุ่มเลขเวอร์ชันด้านบนเพื่อเช็กและอัปเดต" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">

@@ -832,6 +832,26 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task LifeFarm_TravelFailure_SkipsBlockedSpotAndFallsBackToNext()
+    {
+        _s.AutoPickMap = false;
+        _s.LifeFarmOn = true;
+        _s.LifeFarmSkill = "mine";
+        _w.FailTravelTo.Add("ถ้ำแร่ลึก");
+        _w.LifeSpots =
+        [
+            new LifeSpot("deep_cave", "ถ้ำแร่ลึก", "เหมือง", "mine", 10, 100, 4, true),
+            new LifeSpot("homefarm", FakeWorld.LifeFarm, "แคมป์", "mine", 2, 20, 3, false),
+        ];
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        for (int i = 0; i < 12 && _w.Map != FakeWorld.LifeFarm; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal(FakeWorld.LifeFarm, _w.Map);
+        Assert.Equal("mine", _w.LifeJob);
+        log.Dispose();
+    }
+
+    [Fact]
     public async Task Season_LifeStep_AppStopOrPause_ReleasesInGameWorker()
     {
         _s.AutoPickMap = false;
