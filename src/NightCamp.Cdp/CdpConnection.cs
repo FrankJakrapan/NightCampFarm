@@ -110,10 +110,12 @@ public static class EdgeLauncher
     /// <summary>เบราว์เซอร์ที่ใช้เปิดเกม: "chrome" (Chrome/Chromium) หรือ "edge" (อย่างอื่นทั้งหมด)</summary>
     public static string KindOf(string? path)
     {
-        var name = Path.GetFileName(path ?? "");
+        var name = Path.GetFileName((path ?? "").Replace('\\', '/'));
         return name.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("Google Chrome", StringComparison.OrdinalIgnoreCase)
             || name.Equals("google-chrome", StringComparison.OrdinalIgnoreCase)
             || name.Equals("google-chrome-stable", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("Chromium", StringComparison.OrdinalIgnoreCase)
             || name.Equals("chromium", StringComparison.OrdinalIgnoreCase)
             || name.Equals("chromium-browser", StringComparison.OrdinalIgnoreCase)
             ? "chrome" : "edge";
@@ -146,10 +148,19 @@ public static class EdgeLauncher
         }
         if (OperatingSystem.IsMacOS())
         {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string[] mac = kind == "chrome"
-                ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"]
-                : ["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
-            return mac.FirstOrDefault(File.Exists) ?? OnPath(kind == "chrome" ? "google-chrome" : "microsoft-edge");
+                ? [
+                    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                    Path.Combine(home, "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                    Path.Combine(home, "Applications/Chromium.app/Contents/MacOS/Chromium"),
+                ]
+                : [
+                    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                    Path.Combine(home, "Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+                ];
+            return mac.FirstOrDefault(File.Exists) ?? (kind == "chrome" ? OnPath("google-chrome", "chromium") : OnPath("microsoft-edge"));
         }
         // Linux: หาใน PATH ก่อน แล้วค่อยดูที่ติดตั้งแบบแพ็กเกจ
         return kind == "chrome"
@@ -196,8 +207,9 @@ public static class EdgeLauncher
     /// <summary>โฟลเดอร์โปรไฟล์จากคำสั่งที่เปิดเบราว์เซอร์ (--user-data-dir) · null = ไม่ได้ระบุ</summary>
     public static string? ProfileOf(string? commandLine)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(commandLine ?? "", "\"--user-data-dir=(?<p>[^\"]*)\"|--user-data-dir=\"(?<p>[^\"]*)\"|--user-data-dir=(?<p>\\S+)");
-        return m.Success && m.Groups["p"].Value is { Length: > 0 } p ? p : null;
+        var m = System.Text.RegularExpressions.Regex.Match(commandLine ?? "",
+            "\"--user-data-dir=(?<p>[^\"]*)\"|--user-data-dir=\"(?<p>[^\"]*)\"|--user-data-dir='(?<p>[^']*)'|--user-data-dir=(?<p>.+?)(?=\\s+--|$)");
+        return m.Success && m.Groups["p"].Value.Trim() is { Length: > 0 } p ? p : null;
     }
 
     public static bool SameFolder(string a, string b)

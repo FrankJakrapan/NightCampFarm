@@ -42,6 +42,25 @@
 | `chars\` | ข้อมูลของตัวละครอื่นที่เคยเล่น แยกโฟลเดอร์ละตัว แอปสลับให้เองตอนเปลี่ยนตัว |
 | `logs\` | บันทึกเหตุการณ์ |
 
+## รันบน macOS
+ต้องติดตั้ง **Google Chrome** หรือ **Microsoft Edge** ไว้ในเครื่อง:
+
+- **แบบโหลดไฟล์สำเร็จรูปจากหน้า Releases:**
+  - เครื่องชิป Apple Silicon (M1 / M2 / M3 / M4): โหลด `NightCampFarm-macOS-arm64-v<เวอร์ชัน>.zip`
+  - เครื่องชิป Intel: โหลด `NightCampFarm-macOS-x64-v<เวอร์ชัน>.zip`
+  - แตกไฟล์แล้วลาก `NightCampFarm.app` ไปไว้ใน `/Applications` (หรือโฟลเดอร์ที่ต้องการ)
+  - เปิดครั้งแรกถ้า macOS เตือน Gatekeeper ให้รันคำสั่งนี้ใน Terminal ครั้งเดียว:
+    ```bash
+    xattr -cr /Applications/NightCampFarm.app
+    ```
+  - ข้อมูลการตั้งค่าและล็อกอิน (`data`) จะถูกเก็บแยกไว้ที่ `~/Library/Application Support/NightCampFarm/data` อัตโนมัติ (ถ้าก๊อปแอปเป็นชื่ออื่น เช่น `NightCampFarm 2.app` จะได้โฟลเดอร์ข้อมูลแยกอีกไอดีให้เอง) · บันทึกการตั้งค่าใช้ `⌘ Cmd + S` หรือ `Ctrl + S` ได้ทั้งคู่ · ระหว่างฟาร์มแอปเรียก `caffeinate` กันเครื่องหลับให้เอง
+
+- **แบบรันจากโค้ด (ต้องมี .NET 10 SDK):**
+  ```bash
+  dotnet run --project src/NightCamp.Desktop
+  bash installer/pack-macos.sh osx-arm64   # สร้าง NightCampFarm.app.zip ในเครื่อง
+  ```
+
 ## รันบน Linux
 ต้องมี .NET 10 SDK และเบราว์เซอร์ Chrome/Chromium (หรือ Microsoft Edge) ติดตั้งอยู่ เช่น `chromium-browser`, `chromium`, `google-chrome` · แอปจะหาเบราว์เซอร์ใน `PATH` หรือตำแหน่งติดตั้งปกติให้เอง
 
@@ -51,7 +70,7 @@ dotnet run --project src/NightCamp.Desktop -- --play  # เปิดหน้า
 dotnet run --project src/NightCamp.Desktop -- --start # เริ่มฟาร์มทันทีหลังตั้งค่าแล้ว
 ```
 
-หน้าจอหลักใช้ Avalonia จึงใช้ได้ทั้ง Linux และ Windows และใช้โฟลเดอร์ `data` ชุดเดียวกับเวอร์ชัน Windows (ย้าย `settings.json` / `bag.json` / โปรไฟล์เบราว์เซอร์มาด้วยกันได้) · คีย์ลัดหยุดฉุกเฉิน `Ctrl+Alt+S` ใช้ได้เฉพาะ Windows บน Linux ใช้ปุ่ม **■ หยุด**
+หน้าจอหลักใช้ Avalonia จึงใช้ได้ทั้ง macOS, Linux และ Windows และใช้โครงสร้างโฟลเดอร์ `data` ชุดเดียวกัน · คีย์ลัดหยุดฉุกเฉิน `Ctrl+Alt+S` ใช้ได้เฉพาะ Windows บน macOS/Linux ใช้ปุ่ม **■ หยุด**
 
 ## สำหรับคนพัฒนา
 ต้องมี .NET 10 SDK
@@ -59,15 +78,15 @@ dotnet run --project src/NightCamp.Desktop -- --start # เริ่มฟาร
 | โฟลเดอร์ | หน้าที่ |
 |---|---|
 | `src/NightCamp.Core` | ตัวตัดสินใจ (Engine) การตั้งค่า และกฎต่าง ๆ ไม่แตะเบราว์เซอร์ |
-| `src/NightCamp.Cdp` | อ่านและกดเกมผ่าน Chrome DevTools (รองรับ Chrome/Chromium บน Windows, Linux, macOS) |
+| `src/NightCamp.Cdp` | อ่านและกดเกมผ่าน Chrome DevTools (รองรับ Chrome/Chromium/Edge บน Windows, macOS, Linux) |
 | `src/NightCamp.App` | หน้าจอ WPF สำหรับ Windows |
-| `src/NightCamp.Desktop` | หน้าจอ Avalonia ใช้ได้ทั้ง Linux และ Windows |
+| `src/NightCamp.Desktop` | หน้าจอ Avalonia ใช้ได้ทั้ง macOS, Linux และ Windows |
 | `tests/NightCamp.Tests` | เทส รวมการจำลองเกมทั้งคืน (`FakeWorld`) |
 
 ```powershell
 dotnet build src/NightCamp.App        # Windows
-dotnet build src/NightCamp.Desktop    # Linux / Windows
-dotnet test tests/NightCamp.Tests     # บน Linux ใช้เทสนี้ (ทั้ง solution มีโปรเจกต์ WPF)
+dotnet build src/NightCamp.Desktop    # macOS / Linux / Windows
+dotnet test tests/NightCamp.Tests     # บน macOS / Linux ใช้เทสนี้ (ทั้ง solution มีโปรเจกต์ WPF)
 ```
 
 ออกเวอร์ชัน: [RELEASING.md](RELEASING.md)

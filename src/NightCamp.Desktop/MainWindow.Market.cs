@@ -92,17 +92,36 @@ public partial class MainWindow
 
     Control MarketCardRow(MarketCard c, DateTimeOffset now)
     {
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(MkText(c.Name, 14.5, "Ink", bold: true));
+        var icon = MkIcon(c.Key);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var title = MkText(c.Name, 14.5, "Ink", bold: true);
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.Children.Add(title);
         var sub = c.Kind + $" · ผู้ขาย {c.Sellers} คน" + (c.ScoreMax is { } sc ? $" · คะแนนสูงสุด {sc}" : "")
             + (c.LastAt is { } at ? $" · ลงล่าสุด {MarketText.Span(now - at)}ที่แล้ว" : "");
         text.Children.Add(MkText(sub, 12.5, "Muted"));
-        var price = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        price.Children.Add(MkText("ถูกสุด " + MarketText.Price(c.Cheapest, c.Currency), 14.5, "Ink", bold: true, right: true));
-        price.Children.Add(MkText($"{c.Count:N0} ชิ้น · {c.Listings:N0} รายการ", 12.5, "Muted", right: true));
-        DockPanel.SetDock(price, Dock.Right);
-        var row = new DockPanel { Children = { price, MkIcon(c.Key), text } };
-        var b = new Border { Child = row, Padding = new Thickness(6, 7, 6, 7), Cursor = new Cursor(StandardCursorType.Hand), Background = Brushes.Transparent,
+
+        var price = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 140 };
+        var pTop = MkText("ถูกสุด " + MarketText.Price(c.Cheapest, c.Currency), 14.5, "Ink", bold: true, right: true);
+        pTop.TextWrapping = TextWrapping.NoWrap;
+        var pSub = MkText($"{c.Count:N0} ชิ้น · {c.Listings:N0} รายการ", 12.5, "Muted", right: true);
+        pSub.TextWrapping = TextWrapping.NoWrap;
+        price.Children.Add(pTop);
+        price.Children.Add(pSub);
+
+        var row = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(icon, 0);
+        Grid.SetColumn(text, 1);
+        Grid.SetColumn(price, 2);
+        row.Children.Add(icon);
+        row.Children.Add(text);
+        row.Children.Add(price);
+
+        var b = new Border { Child = row, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 7, 10, 7), Cursor = new Cursor(StandardCursorType.Hand), Background = Brushes.Transparent,
             BorderThickness = new Thickness(0, 0, 0, 1), Focusable = true };
         b.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
         b.PointerEntered += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "NavHover");
@@ -202,13 +221,16 @@ public partial class MainWindow
 
     Control MarketListingRow(MarketListing l, int rank, DateTimeOffset now)
     {
-        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 0, 0, 0) };
-        right.Children.Add(MkText($"ลงขายมา {MarketText.Span(l.Age(now))}", 13, "Ink", right: true));
+        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 140 };
+        var rAge = MkText($"ลงขายมา {MarketText.Span(l.Age(now))}", 13, "Ink", right: true);
+        rAge.TextWrapping = TextWrapping.NoWrap;
         var left = l.Left(now);
-        right.Children.Add(MkText(left > TimeSpan.Zero ? $"หมดอายุอีก {MarketText.Span(left)}" : "หมดอายุแล้ว", 12.5, left < TimeSpan.FromDays(1) ? "DirtyText" : "Muted", right: true));
-        DockPanel.SetDock(right, Dock.Right);
+        var rLeft = MkText(left > TimeSpan.Zero ? $"หมดอายุอีก {MarketText.Span(left)}" : "หมดอายุแล้ว", 12.5, left < TimeSpan.FromDays(1) ? "DirtyText" : "Muted", right: true);
+        rLeft.TextWrapping = TextWrapping.NoWrap;
+        right.Children.Add(rAge);
+        right.Children.Add(rLeft);
 
-        var main = new StackPanel();
+        var main = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         var head = new WrapPanel();
         head.Children.Add(MkText($"{rank}.  ", 13, "Muted", margin: new Thickness(0, 3, 0, 0)));
         head.Children.Add(MkText(MarketText.Price(l.Price, l.Currency) + (l.CountStart > 1 || l.Count > 1 ? " /ชิ้น" : ""), 16, "Ink", bold: true));
@@ -233,8 +255,14 @@ public partial class MainWindow
             }
             main.Children.Add(opts);
         }
-        var row = new DockPanel { Children = { right, main } };
-        var border = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 8, 4, 8), Child = row };
+        var row = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(main, 0);
+        Grid.SetColumn(right, 1);
+        row.Children.Add(main);
+        row.Children.Add(right);
+        var border = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 8, 8, 8), Child = row };
         border.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
         if (l.Mine) border.SetResourceReference(Border.BackgroundProperty, "NavHover");
         return border;

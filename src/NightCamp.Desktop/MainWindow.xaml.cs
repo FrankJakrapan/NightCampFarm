@@ -21,16 +21,37 @@ public partial class MainWindow : Window
 {
     internal object Res(object key) => this.TryGetResource(key, null, out var v) && v != null ? v : throw new KeyNotFoundException("Resource not found: " + key);
 
-    // ข้อมูลอยู่ในโฟลเดอร์ data ข้างไฟล์ .exe: เปิดแอปจากที่ไหนก็เห็นไฟล์ชุดเดียวกัน
-    // (AppData\Local ถูก Windows แยกเก็บเมื่อแอปถูกเปิดจากโปรแกรมแบบ Store ทำให้หาไฟล์ไม่เจอ)
-    internal static readonly string Root = Path.Combine(AppContext.BaseDirectory, "data");
+    // ข้อมูลอยู่ในโฟลเดอร์ data ข้างไฟล์โปรแกรม (ยกเว้น macOS ที่รันจากใน .app bundle จะเก็บใน ~/Library/Application Support/NightCampFarm เพื่อไม่ให้ติด Gatekeeper/App Translocation)
+    internal static readonly string Root = ResolveRoot();
     internal static readonly string SettingsPath = Path.Combine(Root, "settings.json");
+
+    static string ResolveRoot()
+    {
+        var baseDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        if (OperatingSystem.IsMacOS())
+        {
+            const string marker = ".app/Contents/MacOS";
+            var idx = baseDir.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx > 0)
+            {
+                var appPath = baseDir[..(idx + 4)];
+                var appName = Path.GetFileNameWithoutExtension(appPath);
+                var folder = string.IsNullOrWhiteSpace(appName) || appName.Equals("NightCampFarm", StringComparison.OrdinalIgnoreCase) || appName.Equals("Night Camp Farm", StringComparison.OrdinalIgnoreCase)
+                    ? "NightCampFarm"
+                    : "NightCampFarm-" + string.Concat(appName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", folder, "data");
+            }
+        }
+        return Path.Combine(AppContext.BaseDirectory, "data");
+    }
 
     internal static string DefaultBrowserPath()
     {
         var kind = EdgeLauncher.FindBrowser("edge") != null ? "edge" : "chrome";
         return EdgeLauncher.FindBrowser(kind)
-            ?? (OperatingSystem.IsWindows() ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" : "/usr/bin/chromium-browser");
+            ?? (OperatingSystem.IsWindows() ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+                : OperatingSystem.IsMacOS() ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+                : "/usr/bin/chromium-browser");
     }
     /// <summary>ไอคอน "เล่น Night Camp" สร้างการตั้งค่าก่อนเปิดแอปครั้งแรก: ไฟล์นี้บอกว่ายังต้องโชว์กล่องต้อนรับ</summary>
     internal static readonly string FirstRunMarker = Path.Combine(Root, "first-run");
@@ -47,11 +68,38 @@ public partial class MainWindow : Window
 
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
     const uint EsContinuous = 0x80000000, EsSystemRequired = 0x1, EsDisplayRequired = 0x2;
+    static Process? _caffeinate;
     static void KeepAwake(bool on)
     {
-        if (!OperatingSystem.IsWindows()) return;
-        try { SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | EsDisplayRequired : EsContinuous); }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        if (OperatingSystem.IsWindows())
+        {
+            try { SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | EsDisplayRequired : EsContinuous); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+            return;
+        }
+        if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                if (on)
+                {
+                    if (_caffeinate is { HasExited: false }) return;
+                    _caffeinate?.Dispose();
+                    var psi = new ProcessStartInfo("/usr/bin/caffeinate") { UseShellExecute = false, CreateNoWindow = true };
+                    psi.ArgumentList.Add("-di");
+                    psi.ArgumentList.Add("-w");
+                    psi.ArgumentList.Add(Environment.ProcessId.ToString());
+                    _caffeinate = Process.Start(psi);
+                }
+                else if (_caffeinate != null)
+                {
+                    try { if (!_caffeinate.HasExited) _caffeinate.Kill(); } catch { }
+                    _caffeinate.Dispose();
+                    _caffeinate = null;
+                }
+            }
+            catch (Exception) { }
+        }
     }
 
 
@@ -1543,7 +1591,8 @@ public partial class MainWindow : Window
 
     void SaveShortcut(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.S || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || !SaveBar.IsVisible) return;
+        bool saveMod = e.KeyModifiers.HasFlag(KeyModifiers.Control) || (OperatingSystem.IsMacOS() && e.KeyModifiers.HasFlag(KeyModifiers.Meta));
+        if (e.Key != Key.S || !saveMod || !SaveBar.IsVisible) return;
         e.Handled = true;
         SaveSettings_Click(this, e);
     }
@@ -1830,14 +1879,16 @@ public partial class MainWindow : Window
         [
             ("ค่ายาและไอเทมร้านลุงโกโก้", n.ShopPotionsSpent),
             ("ค่าซ่อมอุปกรณ์", n.RepairSpent),
-            ("ค่าวาร์ป / เมล็ด / ตลาด / อื่น ๆ", n.OtherSpent),
+            ("ค่าวาร์ป", n.WarpSpent),
+            ("ซื้อของอาชีพเสริม", n.LifeBuySpent),
+            ("ค่าใช้จ่ายอื่น ๆ", n.OtherSpent),
         ]);
     }
 
     static TextBlock Text(string text, string brush, double size = 14, bool data = false, FontWeight? weight = null)
     {
         var tb = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = weight ?? FontWeight.Normal };
-        if (data) tb.FontFamily = new FontFamily("Bahnschrift, Leelawadee UI");
+        if (data) tb.FontFamily = new FontFamily("Bahnschrift, SF Pro Text, Thonburi, Leelawadee UI, sans-serif");
         tb.SetResourceReference(TextBlock.ForegroundProperty, brush);
         return tb;
     }

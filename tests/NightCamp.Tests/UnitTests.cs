@@ -245,8 +245,39 @@ public sealed class StoreAndLogTests
         Assert.Equal(64_000, sum.GoldGained);
         Assert.Equal(80_595, sum.Sold);
         Assert.Equal(16_760, sum.ShopPotionsSpent);
+        Assert.Equal(80_760, sum.GoldEarned);   // un-netted: 80,595 sold + 165 drop/other
+        Assert.Equal(16_760, sum.GoldSpent);    // un-netted: 16,760 potions/items
+        Assert.Equal(165, sum.DropOrOtherGold);
         Assert.Equal(2, sum.ShopTrips);
         Assert.Contains("สุทธิ +64,000", sum.ToThaiText(TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void Summary_SeparatesWarpAndPickSold_AndIgnoresZeroGoldGlitch()
+    {
+        static JsonObject P(string t, long gold) =>
+            new() { ["t"] = $"2026-12-12T{t}:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 50, ["exp"] = 10.0, ["gold"] = gold };
+        var ev = new[]
+        {
+            P("01:00", 100_000),
+            P("01:05", 0), // transient HUD read glitch during loading
+            new JsonObject { ["t"] = "2026-12-12T01:10:00Z", ["sid"] = "s", ["type"] = "warp", ["to"] = "แมปหลัก", ["cost"] = 500 },
+            new JsonObject { ["t"] = "2026-12-12T01:20:00Z", ["sid"] = "s", ["type"] = "sell_picks", ["sold"] = 2, ["gold"] = 12_000 },
+            new JsonObject { ["t"] = "2026-12-12T01:30:00Z", ["sid"] = "s", ["type"] = "shop_trip", ["sold"] = 30_000, ["paid_potions"] = 5_000, ["paid_repair"] = 1_500 },
+            P("01:40", 137_000), // rawDelta = +37,000; knownNet = (30,000 + 12,000) - (5,000 + 1,500 + 500) = +35,000 -> drop/other = +2,000
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(44_000, sum.GoldEarned);       // 30,000 + 12,000 + 2,000
+        Assert.Equal(7_000, sum.GoldSpent);         // 5,000 + 1,500 + 500
+        Assert.Equal(37_000, sum.GoldGained);       // 137,000 - 100,000
+        Assert.Equal(30_000, sum.Sold);
+        Assert.Equal(12_000, sum.PickSold);
+        Assert.Equal(2_000, sum.DropOrOtherGold);
+        Assert.Equal(5_000, sum.ShopPotionsSpent);
+        Assert.Equal(1_500, sum.RepairSpent);
+        Assert.Equal(500, sum.WarpSpent);
+        Assert.Equal(0, sum.OtherSpent);
+        Assert.Contains("ค่าวาร์ป -500", sum.ToThaiText(TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -294,4 +325,28 @@ public sealed class ServerMaintenanceTests
     const string CardsOursDown = "ใหม่ Nightfall ลื่นไหล 79 ms ยังไม่เคยเข้า ใหม่ เล่นล่าสุด Stardust ปิดปรับปรุง Z3nz Lv 1 · อีก 2 ตัว แนะนำ Sunflare ลื่นไหล 75 ms";
     [Fact] public void Cards_NextServerDown_OursOpen() => Assert.False(CdpGame.ServerUnderMaintenance(CardsOursOpen, "Stardust"));
     [Fact] public void Cards_OursDown() => Assert.True(CdpGame.ServerUnderMaintenance(CardsOursDown, "Stardust"));
+}
+
+public sealed class MacBrowserLauncherTests
+{
+    [Theory]
+    [InlineData("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "chrome")]
+    [InlineData("/Applications/Chromium.app/Contents/MacOS/Chromium", "chrome")]
+    [InlineData("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "edge")]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome")]
+    [InlineData("/usr/bin/google-chrome-stable", "chrome")]
+    public void KindOf_DetectsMacAndOtherBrowsers(string path, string expected) =>
+        Assert.Equal(expected, EdgeLauncher.KindOf(path));
+
+    [Fact]
+    public void ProfileOf_HandlesMacPathsWithSpaces_UnquotedAndQuoted()
+    {
+        const string macPath = "/Users/dev/Library/Application Support/NightCampFarm/data/ChromeProfile";
+        var unquoted = $"\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --remote-debugging-port=9340 --user-data-dir={macPath} --no-first-run --lang=th";
+        var quoted = $"--remote-debugging-port=9340 \"--user-data-dir={macPath}\" --no-first-run";
+        var tail = $"--remote-debugging-port=9340 --user-data-dir={macPath}";
+        Assert.Equal(macPath, EdgeLauncher.ProfileOf(unquoted));
+        Assert.Equal(macPath, EdgeLauncher.ProfileOf(quoted));
+        Assert.Equal(macPath, EdgeLauncher.ProfileOf(tail));
+    }
 }

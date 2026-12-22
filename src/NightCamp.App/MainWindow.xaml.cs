@@ -1813,7 +1813,9 @@ public partial class MainWindow : Window
         [
             ("ค่ายาและไอเทมร้านลุงโกโก้", n.ShopPotionsSpent),
             ("ค่าซ่อมอุปกรณ์", n.RepairSpent),
-            ("ค่าวาร์ป / เมล็ด / ตลาด / อื่น ๆ", n.OtherSpent),
+            ("ค่าวาร์ป", n.WarpSpent),
+            ("ซื้อของอาชีพเสริม", n.LifeBuySpent),
+            ("ค่าใช้จ่ายอื่น ๆ", n.OtherSpent),
         ]);
     }
 

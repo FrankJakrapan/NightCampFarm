@@ -1,4 +1,4 @@
-# CD: push แท็ก v<เลข> → เครื่องของ GitHub เทส, build ตัวติดตั้ง แล้วทำหน้า Release ให้เอง
+# CD: push แท็ก v<เลข> → เครื่องของ GitHub เทส, build ตัวติดตั้ง Windows + แอป macOS (.app) แล้วทำหน้า Release ให้เอง
 #   แท็กจริง   v1.6.5        = ต้องอยู่บน master · เป็น Release ล่าสุด (แอปของทุกคนจะเจออัปเดต)
 #   แท็กทดลอง v1.6.5-test1  = อยู่ branch ไหนก็ได้ · เป็น pre-release (แอปไม่นับเป็นอัปเดต) ใช้ซ้อม workflow
 # ปกติแท็กจริงมาจาก `release.ps1 -Publish` หลังเจ้าของบอกว่า "ผ่าน" เท่านั้น
@@ -12,7 +12,46 @@ permissions:
   contents: write   # ให้ GITHUB_TOKEN สร้างหน้า Release และแนบไฟล์ได้
 
 jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: เช็กแท็กกับเลขเวอร์ชัน
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props -Encoding UTF8
+          $ver = @($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+          $pre = $env:TAG -ne "v$ver"
+          if ($pre -and -not $env:TAG.StartsWith("v$ver-")) { throw "แท็ก $env:TAG ไม่ตรงกับ <Version>$ver</Version> ใน Directory.Build.props" }
+          if (-not $pre) {
+            git merge-base --is-ancestor HEAD origin/master
+            if ($LASTEXITCODE) { throw "แท็กจริง $env:TAG ต้องอยู่บน master (แท็กทดลองใช้ v$ver-test1)" }
+          }
+          if (-not (Test-Path "installer/patchnotes/$ver.md")) { throw "ไม่มี installer/patchnotes/$ver.md" }
+          "VER=$ver" >> $env:GITHUB_ENV
+
+      - name: build แอป macOS (Apple Silicon arm64 + Intel x64)
+        run: |
+          bash installer/pack-macos.sh osx-arm64 "$VER" "$RUNNER_TEMP/macos-out"
+          bash installer/pack-macos.sh osx-x64 "$VER" "$RUNNER_TEMP/macos-out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-packages
+          path: ${{ runner.temp }}/macos-out/NightCampFarm-macOS-*-v*.zip
+          if-no-files-found: error
+
   release:
+    needs: [macos]
     runs-on: windows-latest
     env:
       TAG: ${{ github.ref_name }}        # ชื่อแท็ก เช่น v1.6.5 (ส่งผ่าน env ไม่แปะลงสคริปต์ตรง ๆ)
@@ -50,20 +89,27 @@ jobs:
       - name: ติดตั้ง Inno Setup
         run: choco install innosetup -y --no-progress
 
-      - name: build ตัวติดตั้ง
+      - name: build ตัวติดตั้ง Windows
         run: pwsh installer/release.ps1 -NoGit -SkipTests -Out "$env:RUNNER_TEMP/out"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-packages
+          path: ${{ runner.temp }}/macos-out
 
       - name: ทำหน้า Release
         run: |
           $dir = Get-ChildItem "$env:RUNNER_TEMP/out" -Directory | Select-Object -First 1
           $exe = Join-Path $dir.FullName "NightCampFarm-Setup-v$env:VER.exe"
+          $macs = @(Get-ChildItem "$env:RUNNER_TEMP/macos-out" -Filter "NightCampFarm-macOS-*-v$env:VER.zip" | ForEach-Object { $_.FullName })
+          $assets = @($exe) + $macs
           $note = @(Get-Content "installer/patchnotes/$env:VER.md" -Encoding UTF8)
           $body = Join-Path $env:RUNNER_TEMP 'notes.md'
           [IO.File]::WriteAllText($body, (($note | Select-Object -Skip 1) -join "`n").Trim() + "`n", [Text.UTF8Encoding]::new($false))
           $title = "$env:TAG - $($note[0].Trim())"
           if ($env:PRE -eq 'True') {
-            gh release create $env:TAG $exe --title "$title (ทดลอง)" --notes-file $body --prerelease
+            gh release create $env:TAG @assets --title "$title (ทดลอง)" --notes-file $body --prerelease
           } else {
-            gh release create $env:TAG $exe --title $title --notes-file $body --latest
+            gh release create $env:TAG @assets --title $title --notes-file $body --latest
           }
           if ($LASTEXITCODE) { throw 'ทำหน้า Release ไม่ผ่าน' }
