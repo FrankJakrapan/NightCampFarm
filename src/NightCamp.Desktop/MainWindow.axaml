@@ -109,17 +109,17 @@
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{DynamicResource CardBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="16"/>
-            <Setter Property="Margin" Value="0,0,0,12"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
             <Setter Property="BorderThickness" Value="2"/>
         </Style>
         <Style Selector="Border.setcard">
             <Setter Property="Background" Value="{DynamicResource CardBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="18,16"/>
-            <Setter Property="Margin" Value="0,0,0,14"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,11"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
             <Setter Property="BorderThickness" Value="2"/>
         </Style>
         <Style Selector="Border.chipbox">
@@ -242,20 +242,20 @@
             </DockPanel>
         </Border>
 
-        <!-- แถบบันทึก: ใช้ร่วมกันของ ตั้งค่า และ Season · แท็บอื่นเห็นเมื่อมีค่าที่ยังไม่ได้บันทึก -->
-        <Border x:Name="SaveBar" DockPanel.Dock="Bottom" Classes="card" Padding="16,10" Margin="12,0,12,12" IsVisible="False">
-            <DockPanel>
-                <Button x:Name="BtnSave" DockPanel.Dock="Left" Content="💾 บันทึกการตั้งค่า" Click="SaveSettings_Click" Classes="btn" Background="{DynamicResource Accent}" ToolTip.Tip="Ctrl+S"/>
-                <Button x:Name="BtnDiscard" DockPanel.Dock="Left" Content="ยกเลิกการแก้ไข" Click="DiscardSettings_Click" Classes="btn2" IsVisible="False" ToolTip.Tip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
-                <StackPanel VerticalAlignment="Center" Margin="6,0,0,0">
-                    <TextBlock x:Name="TxtDirty" Text="● มีการแก้ไขที่ยังไม่ได้บันทึก" Foreground="{DynamicResource DirtyText}" FontWeight="SemiBold" IsVisible="False" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="TxtSaved" FontWeight="SemiBold" TextWrapping="Wrap">
-                    </TextBlock>
+        <!-- แถบบันทึกย้ายไปอยู่ขวาบนระดับเดียวกับแถบเมนูแล้ว -->
+        <Grid Margin="8,6,8,8">
+            <Border x:Name="SaveBar" ZIndex="10" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1.5"
+                    CornerRadius="9" Padding="8,4" Margin="0,1,2,0" IsVisible="False">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtDirty" Text="● ยังไม่บันทึก" Foreground="{DynamicResource DirtyText}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="False"/>
+                    <TextBlock x:Name="TxtSaved" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnDiscard" Content="ยกเลิก" Click="DiscardSettings_Click" Classes="btn2" Padding="10,4" FontSize="13" Margin="0,0,6,0" IsVisible="False" ToolTip.Tip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
+                    <Button x:Name="BtnSave" Content="💾 บันทึก" Click="SaveSettings_Click" Classes="btn" Background="{DynamicResource Accent}" Padding="12,4" FontSize="13" Margin="0" ToolTip.Tip="บันทึกการตั้งค่า (Ctrl+S)"/>
                 </StackPanel>
-            </DockPanel>
-        </Border>
+            </Border>
 
-        <TabControl x:Name="Tabs" Margin="12" Background="Transparent" BorderThickness="0" SelectionChanged="Tabs_Changed">
+            <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" SelectionChanged="Tabs_Changed">
             <!-- ================= DASHBOARD ================= -->
             <TabItem Header="แดชบอร์ด">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0">
@@ -1696,6 +1696,7 @@
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                    <Button x:Name="BtnToggleBagFilter" Content="🔽 ซ่อนตัวกรอง" Click="ToggleBagFilter_Click" Classes="btn2" Padding="10,6" Margin="0,0,8,0" ToolTip.Tip="ซ่อนหรือแสดงแถบตัวกรอง"/>
                                     <Button Content="? อธิบาย" Click="Help_Click" Tag="bag" Classes="helpbtn" Margin="0,0,8,0"/>
                                     <Button x:Name="BtnBagRead" Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Classes="btn" Background="{DynamicResource Accent}" Padding="14,7" Margin="0" ToolTip.Tip="เปิดกระเป๋าในเกมแล้วอ่านของทุกชิ้น ไม่ต้องกลับแคมป์"/>
                                     <Button x:Name="BtnStoreRead" Content="📦 ตรวจคลัง" Click="StoreRead_Click" Classes="btn2" Padding="14,7" Margin="8,0,0,0" ToolTip.Tip="พาตัวละครไปหาลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของทุกชิ้น"/>
@@ -1957,52 +1958,49 @@
 
             <!-- ================= BOSS HUNT ================= -->
             <TabItem x:Name="TabBoss" Header="ล่าบอส">
-                <DockPanel x:Name="BossContent" Margin="4,10,4,4">
-                    <Border DockPanel.Dock="Top" Classes="card">
+                <DockPanel x:Name="BossContent" Margin="2,6,2,2">
+                    <Border DockPanel.Dock="Top" Classes="card" Padding="12,8" Margin="0,0,0,8">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="boss" Classes="helpbtn" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                            <Button DockPanel.Dock="Right" Content="🔃 อ่านตารางบอสจากเกม" Click="BossRefresh_Click" Classes="btn2" Margin="0" VerticalAlignment="Center"/>
-                            <StackPanel>
-                                <CheckBox x:Name="CbBossHunt" Classes="switch" Margin="0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnToggleBossFilter" Content="🔍 ค้นหา" Click="ToggleBossFilter_Click" Classes="btn2" Padding="10,5" Margin="0,0,6,0" ToolTip.Tip="ซ่อนหรือแสดงช่องค้นหาบอส"/>
+                                <Button Content="🔃 อ่านตารางบอส" Click="BossRefresh_Click" Classes="btn2" Padding="10,5" Margin="0"/>
+                                <Button Content="? อธิบาย" Click="Help_Click" Tag="boss" Classes="helpbtn" Margin="6,0,0,0"/>
+                            </StackPanel>
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="CbBossHunt" Classes="switch" Margin="0,0,12,0" VerticalAlignment="Center">
                                     <TextBlock Text="ล่าบอส" Classes="h"/>
                                 </CheckBox>
-                                <TextBlock x:Name="TxtBossNow" Classes="label" Margin="58,4,12,0"/>
-                                <StackPanel Orientation="Horizontal" Margin="58,6,12,0">
-                                    <TextBlock Text="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย" Classes="label" VerticalAlignment="Center" Margin="0"/>
-                                    <TextBox Text="" x:Name="TbBossWarpGap" Width="60" Margin="8,0,6,0"
-                                             ToolTip.Tip="ถึงแมปแล้วแอปอ่านข้อมูลมอนก่อน ไม่เจอบอสค่อยวาร์ปต่อ · กันวาร์ปรัว ๆ ดูผิดปกติ (0–300 วิ)"/>
-                                    <TextBlock Text="วิ" Classes="unit" VerticalAlignment="Center"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="58,8,12,0">
-                                    <CheckBox x:Name="CbBossHours" Content="ล่าเฉพาะช่วงเวลา" VerticalAlignment="Center" Margin="0"
-                                              ToolTip.Tip="นอกช่วงนี้ไม่ไปหาบอส ฟาร์มแมปหลักอย่างเดียว (กำลังล่าอยู่ตอนหมดช่วง = กลับไปฟาร์ม) · ใช้เวลาเครื่อง · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน เช่น 08:00 ถึง 00:00"/>
-                                    <TextBox Text="" x:Name="TbBossFrom" Width="70" Margin="10,0,6,0" ToolTip.Tip="เริ่มล่า (ชั่วโมง:นาที เช่น 08:00)"/>
-                                    <TextBlock Text="ถึง" Classes="label" VerticalAlignment="Center" Margin="0"/>
-                                    <TextBox Text="" x:Name="TbBossTo" Width="70" Margin="6,0,6,0" ToolTip.Tip="หยุดล่า (ชั่วโมง:นาที เช่น 00:00 = เที่ยงคืน)"/>
-                                    <TextBlock Text="น." Classes="unit" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </StackPanel>
+                                <TextBlock x:Name="TxtBossNow" Classes="label" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <TextBlock Text="วาร์ปห่างกัน" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox Text="" x:Name="TbBossWarpGap" Width="54" Margin="0,0,4,0" VerticalAlignment="Center"
+                                         ToolTip.Tip="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย (0–300 วิ)"/>
+                                <TextBlock Text="วิ" Classes="unit" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <CheckBox x:Name="CbBossHours" Content="ช่วงเวลา" VerticalAlignment="Center" Margin="0,0,6,0"
+                                          ToolTip.Tip="นอกช่วงนี้ไม่ไปหาบอส ฟาร์มแมปหลักอย่างเดียว · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน เช่น 08:00 ถึง 00:00"/>
+                                <TextBox Text="" x:Name="TbBossFrom" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="เริ่มล่า (เช่น 08:00)"/>
+                                <TextBlock Text="–" Classes="label" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBox Text="" x:Name="TbBossTo" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
+                                <TextBlock Text="น." Classes="unit" VerticalAlignment="Center"/>
+                            </WrapPanel>
                         </DockPanel>
                     </Border>
-                    <TextBlock DockPanel.Dock="Bottom" Classes="label" Margin="4,8,4,0"
-                               Text="ไม่มีบอสที่เลือกเกิดอยู่ = ฟาร์มแมปหลัก · บอสเกิดเมื่อไหร่ไปตีเอง (ยังไม่เคยไปแมปนั้นก็วาร์ปจุดใกล้สุดแล้วเดิน) · เห็นบอสแล้วเดินตรงไปหา ไม่แวะตีมอนข้างทาง · บอส &quot;ย่าน&quot; ไล่ดูทุกแมปในย่าน · ตายไว 5 ครั้งติดกัน (ภายใน 1 นาทีหลังไปถึง) หรือตายรวม 8 ครั้งในรอบเดียว หรือบอสถูกล้ม/หาไม่เจอ = ข้ามตัวนั้นถึงรอบเกิดหน้า"/>
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Classes="card" Margin="0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Classes="card" Margin="0" Padding="12,10">
                             <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <DockPanel x:Name="PnlBossFilter" DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <TextBox Text="" x:Name="TbBossFind" DockPanel.Dock="Right" Width="210" TextChanged="BossFind_Changed" ToolTip.Tip="ค้นหาชื่อบอสหรือแมป"/>
                                     <TextBlock DockPanel.Dock="Right" Text="ค้นหา" Classes="label" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Classes="h"/>
                                 </DockPanel>
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,8,0"/></ScrollViewer>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>
                         </Border>
-                        <Border Grid.Column="2" Classes="card" Margin="0">
+                        <Border Grid.Column="2" Classes="card" Margin="0" Padding="12,10">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="ลำดับที่จะล่า" Classes="h"/>
-                                <TextBlock DockPanel.Dock="Top" Text="ไล่จากบนลงล่าง: ตัวบนสุดที่เกิดอยู่ได้ไปก่อน" Classes="label" Margin="0,2,0,10"/>
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossPicked" Margin="0,0,8,0"/></ScrollViewer>
+                                <TextBlock DockPanel.Dock="Top" Text="ไล่จากบนลงล่าง: ตัวบนสุดที่เกิดอยู่ได้ไปก่อน" Classes="label" Margin="0,2,0,8"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossPicked" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>
                         </Border>
                     </Grid>
@@ -2766,5 +2764,6 @@
                 </DockPanel>
             </TabItem>
         </TabControl>
+        </Grid>
     </DockPanel>
 </Window>

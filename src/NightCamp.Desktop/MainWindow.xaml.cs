@@ -1518,6 +1518,20 @@ public partial class MainWindow : Window
         if (SeasonScroll != null) SeasonScroll.Offset = new Vector(0, 0);
     }
 
+    void ToggleBagFilter_Click(object? sender, RoutedEventArgs e)
+    {
+        bool show = !PnlBagFilter.IsVisible;
+        PnlBagFilter.IsVisible = show;
+        BtnToggleBagFilter.Content = show ? "🔽 ซ่อนตัวกรอง" : "🔼 แสดงตัวกรอง";
+    }
+
+    void ToggleBossFilter_Click(object? sender, RoutedEventArgs e)
+    {
+        bool show = !PnlBossFilter.IsVisible;
+        PnlBossFilter.IsVisible = show;
+        BtnToggleBossFilter.Content = show ? "🔍 ซ่อนค้นหา" : "🔍 ค้นหา";
+    }
+
     void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) ShowSaveBar(); }
 
     /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
