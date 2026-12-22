@@ -480,8 +480,9 @@ public sealed partial class CdpGame
                     if (M.dailyDun || daily.has(id)) continue;
                     if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
                     let path = null; try { path = id === g.mapId ? [id] : (NC.MapRoute && NC.MapRoute.pathTo ? NC.MapRoute.pathTo(g.mapId, id) : [id]); } catch (e) {}
-                    if (!path) continue;
-                    const way = [...path, id];
+                    const hasWarp = !!(NC.MapWin && NC.MapWin.kit && NC.MapWin.kit.warpOf && NC.MapWin.kit.warpOf(id));
+                    if (!path && !hasWarp) continue;
+                    const way = path ? [...path, id] : [id];
                     const needMine = Math.max(0, ...way.map(k => (NC.MAPS[k] || {}).mineLv || 0));
                     if (needMine > mineLv) continue;
                     if (QN && QN.shut && way.some(k => { try { return QN.shut(k); } catch (e) { return false; } })) continue;
@@ -504,7 +505,7 @@ public sealed partial class CdpGame
                         try { const a = f(fakeGame); if (Array.isArray(a)) for (const n of a) if (n) raw.push(n); } catch (e) {}
                       }
                     }
-                    for (const prop of ['ores', 'trees', 'nodes', 'fish', 'spots']) {
+                    for (const prop of ['ores', 'trees', 'nodes', 'fish', 'spots', 'rocks', 'veins', 'herbs', 'crops']) {
                       if (Array.isArray(M[prop])) for (const n of M[prop]) if (n) raw.push(n);
                     }
                     if (!raw.length && Array.isArray(M.ponds) && M.ponds.length) raw.push({ skill: 'fish', lv: 1, exp: 10 });

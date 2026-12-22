@@ -2445,6 +2445,7 @@ public sealed partial class Engine
 
     public const string LifeFarmId = "homefarm";
     DateTimeOffset? _lifeWarpAt;
+    readonly Dictionary<string, DateTimeOffset> _lifeSpotSkip = [];
 
     bool AtLifeFarm(Observation o) => State.LifeJob != null && (o.MapId ?? _obsMapId) == (State.LifeMapId ?? LifeFarmId);
 
@@ -2474,7 +2475,7 @@ public sealed partial class Engine
     }
 
     LifeSpot? BestLifeSpot(string skill) => State.LifeSpots?
-        .Where(x => x.Skill == skill)
+        .Where(x => x.Skill == skill && !(_lifeSpotSkip.TryGetValue(x.MapId, out var until) && _clock.UtcNow < until))
         .OrderByDescending(x => x.Exp)
         .ThenByDescending(x => x.MaxLv)
         .ThenByDescending(x => x.Nodes)
@@ -2575,10 +2576,18 @@ public sealed partial class Engine
                 var dest = new MapRef { Region = spot!.Region, Name = targetName, Id = targetId };
                 var tc = new TravelCmd(dest, AllowWarp: true, null, null);
                 var tr = await _game.ExecuteAsync(tc, ct);
+                if (!tr.Ok)
+                {
+                    // วาร์ปไม่สำเร็จ (เช่น ดันเจี้ยนไม่มีหมุดวาร์ป): ลองเดินจากจุดนี้แทน · ไม่ได้อีก = ข้ามแมปนี้ 5 นาทีไปแมปถัดไป
+                    var walkCmd = new TravelCmd(dest, AllowWarp: false, null, null);
+                    var wr = await _game.ExecuteAsync(walkCmd, ct);
+                    if (wr.Ok) { tc = walkCmd; tr = wr; }
+                    else _lifeSpotSkip[targetId] = now + TimeSpan.FromMinutes(5);
+                }
                 _log.Write("season_life", new { action = "travel_spot", job = want, to = targetName, id = targetId, ok = tr.Ok, walking = tr.Walking, detail = tr.Detail });
                 if (tr.Ok && string.IsNullOrEmpty(tr.LandedMap))
-                    State.Pending = new PendingStep { Key = "travel", Title = $"ไป{targetName}", Expect = ExpectKind.MapIs, Arg = targetName, IssuedUtc = now, ExpectByUtc = now + TimeSpan.FromMinutes(tr.Walking ? 5 : 1), Attempt = 1 };
-                return Report(o, $"{head} · {(tr.Ok ? $"ไป{targetName}" : $"ไป{targetName}ไม่สำเร็จ")}" + (string.IsNullOrEmpty(tr.Detail) ? "" : $" ({tr.Detail})"), tc);
+                    State.Pending = new PendingStep { Key = "life-travel", Title = $"ไป{targetName}", Expect = ExpectKind.MapIs, Arg = targetName, IssuedUtc = now, ExpectByUtc = now + TimeSpan.FromMinutes(tr.Walking ? 5 : 1), Attempt = 1 };
+                return Report(o, $"{head} · {(tr.Ok ? $"ไป{targetName}" : $"ไป{targetName}ไม่สำเร็จ (ข้ามไปจุดอื่น)")}" + (string.IsNullOrEmpty(tr.Detail) ? "" : $" ({tr.Detail})"), tc);
             }
         }
         if (State.LifeJob != want)
@@ -2639,6 +2648,7 @@ public sealed partial class Engine
     {
         var was = State.LifeJob;
         State.LifeJob = null;
+        State.LifeMapId = null;
         State.LifeSinceUtc = null;
         State.LifeNote = null;
         State.Baseline = null;
@@ -3030,7 +3040,8 @@ public sealed partial class Engine
         ExpectKind.SelectedChanges => o.Screen != GameScreen.CharacterSelect || o.SelectedCharacter != p.Arg,
         ExpectKind.AutoIs => o.Screen == GameScreen.InGame && o.AutoOn == (p.Arg == "true"),
         ExpectKind.MapIs => o.Screen == GameScreen.InGame && (o.MapName == p.Arg || (p.Arg != null && State.WarpLanding.TryGetValue(p.Arg, out var landed) && landed == o.MapName)
-            || (Target.Id != null && p.Arg == Target.Name && o.MapId == Target.Id)),
+            || (Target.Id != null && p.Arg == Target.Name && o.MapId == Target.Id)
+            || (p.Key == "life-travel" && State.LifeMapId != null && o.MapId == State.LifeMapId)),
         ExpectKind.HpAbove => o.Screen != GameScreen.InGame || (o.Hp is { } h && int.TryParse(p.Arg, out var h0) && h > h0 + 20),
         ExpectKind.RedAtLeast => o.RedPotions is { } rp && int.TryParse(p.Arg, out var need) && rp >= need,
         ExpectKind.AtCamp => o.Screen == GameScreen.InGame && IsCamp(o.MapName),

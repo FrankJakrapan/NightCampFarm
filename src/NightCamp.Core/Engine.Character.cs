@@ -98,6 +98,7 @@ public sealed partial class Engine
         _backupRejects.Clear(); _noFieldWarp.Clear();
         _seasonTriedAt = _claimTriedAt = null; _seasonRefresh = true; _claimFailed.Clear();
         _lifeWarpAt = null;
+        _lifeSpotSkip.Clear();
         _avoidBad.Clear(); _avoidNone = null;
     }
 }
