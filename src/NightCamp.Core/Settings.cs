@@ -341,6 +341,14 @@ public sealed class AppSettings
         "farm" => LifeTrainFarm, "mine" => LifeTrainMine, "wood" => LifeTrainWood, "fish" => LifeTrainFish, _ => 0,
     };
 
+    // ---------- ขุดอาชีพเสริมต่อเนื่อง ----------
+    /// <summary>ทำอาชีพเสริมที่เลือกไปเรื่อย ๆ โดยเลือกแมปที่ได้ EXP สูงสุดก่อน (หมดแล้วย้าย CH / ติดคูลดาวน์กลับแมปหลักรอ)</summary>
+    public bool LifeFarmOn { get; set; }
+    /// <summary>อาชีพที่ขุดต่อเนื่อง: mine / wood / fish / farm</summary>
+    public string LifeFarmSkill { get; set; } = "mine";
+    /// <summary>เลเวลเป้าหมายของการขุดอาชีพเสริม (0 = ทำต่อเนื่องไม่จำกัด)</summary>
+    public int LifeFarmTargetLv { get; set; }
+
     /// <summary>เปิดหน้าเกมนานเกิน BrowserRestartHours = ปิด-เปิดเบราว์เซอร์ใหม่ (ทำตอนยืนในแคมป์เท่านั้น) กันหน่วยความจำบวมจนเกมกระตุก/ค้าง</summary>
     public bool BrowserRestartOn { get; set; } = true;
     public int BrowserRestartHours { get; set; } = 5;

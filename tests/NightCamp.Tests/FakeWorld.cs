@@ -365,7 +365,9 @@ public sealed class FakeWorld : IGame
                 BoostHave[c.Kind]--;
                 if (!BoostServerSlow) BoostUntil[c.Kind] = _clock.UtcNow + TimeSpan.FromMinutes(30);
             }),
-            ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel++; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; }),
+            ChangeChannelCmd when Screen == GameScreen.InGame && ChannelHopCooldownSec > 0 =>
+                CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {ChannelHopCooldownSec} วิ)") with { ChannelWaitSeconds = ChannelHopCooldownSec },
+            ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel++; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; LifeDepleted = false; }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { Bag = new BagSnapshot { Character = "h" } },
@@ -383,6 +385,13 @@ public sealed class FakeWorld : IGame
         };
         return Task.FromResult(r);
     }
+
+    public List<LifeSpot>? LifeSpots { get; set; }
+    public bool LifeDepleted { get; set; }
+    public int ChannelHopCooldownSec { get; set; }
+
+    public Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<LifeSpot>?>(LifeSpots);
 
     public Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult(Season);
 
@@ -436,16 +445,21 @@ public sealed class FakeWorld : IGame
     /// <summary>ตัวทำอาชีพเสริม: อยู่แคมป์ = เดินไปฟาร์มหิ่งห้อย (30 วิ) · อยู่ฟาร์ม = ทำ 1 ชิ้นต่อคำสั่ง · ที่อื่น = ให้กลับแคมป์ก่อน</summary>
     CommandResult LifeWork(LifeWorkCmd c)
     {
-        if (Map == Camp)
+        var targetMap = c.MapId is null or "homefarm"
+            ? LifeFarm
+            : LifeSpots?.FirstOrDefault(s => s.MapId == c.MapId)?.MapName ?? LifeFarm;
+        if (targetMap == LifeFarm && Map == Camp)
         {
             AutoOn = false;
             LifeJob = c.Skill;
             if (_arriveAt == null || _arriveMap != LifeFarm) { _arriveAt = _clock.UtcNow + TimeSpan.FromSeconds(30); _arriveMap = LifeFarm; }
             return CommandResult.Success("เดินไปฟาร์มหิ่งห้อย") with { LifeState = "walk" };
         }
-        if (Map != LifeFarm) return CommandResult.Success("กลับแคมป์ก่อน") with { LifeState = "need-camp" };
+        if (Map != targetMap) return CommandResult.Success("กลับแคมป์ก่อน") with { LifeState = "need-camp" };
         LifeJob = c.Skill;
         AutoOn = false;
+        if (LifeDepleted)
+            return CommandResult.Success("รอสายแร่เกิดใหม่") with { LifeState = "wait", LifeLevels = new Dictionary<string, int>(LifeLv), LifeDepleted = true };
         _lifeWorks[c.Skill] = _lifeWorks.GetValueOrDefault(c.Skill) + 1;
         if (_lifeWorks[c.Skill] % 3 == 0) LifeLv[c.Skill] = LifeLv.GetValueOrDefault(c.Skill, 1) + 1;
         var need = c.Skill == "cook" && CookNeed is { } n && LifeLv.GetValueOrDefault(n.Skill) < n.Lv ? n : null;

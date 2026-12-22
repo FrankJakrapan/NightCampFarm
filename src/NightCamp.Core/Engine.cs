@@ -2385,7 +2385,7 @@ public sealed partial class Engine
     public const string LifeFarmId = "homefarm";
     DateTimeOffset? _lifeWarpAt;
 
-    bool AtLifeFarm(Observation o) => State.LifeJob != null && (o.MapId ?? _obsMapId) == LifeFarmId;
+    bool AtLifeFarm(Observation o) => State.LifeJob != null && (o.MapId ?? _obsMapId) == (State.LifeMapId ?? LifeFarmId);
 
     /// <summary>อาชีพเสริมที่ข้อ Season ตอนนี้ต้องการ (null = ไม่ต้องทำ/ให้งานอื่นไปก่อน)</summary>
     string? SeasonLifeWant() =>
@@ -2402,20 +2402,42 @@ public sealed partial class Engine
     string? TrainNext() => !_s.LifeTrainOn ? null
         : SeasonKinds.Trainable.FirstOrDefault(k => _s.LifeTrainTarget(k) > 0 && (LifeLvOf(k) is not { } lv || lv < _s.LifeTrainTarget(k)));
 
-    /// <summary>งานอาชีพเสริมที่ทำตอนนี้: ข้อ Season ก่อน (ติดเลเวล = ฝึกอาชีพนั้นให้ถึงก่อน) แล้วค่อยฝึกตามเป้าที่ตั้ง</summary>
-    (string Job, string Head)? LifeWant(DateTimeOffset now)
+    /// <summary>อาชีพเสริมที่ตั้งให้ขุด/ฟาร์มต่อเนื่อง (ยังไม่ถึงเป้า และไม่ติดคูลดาวน์ย้าย CH) · null = ปิดอยู่/ครบเป้า/รอคูลดาวน์</summary>
+    string? ContinuousLifeSkill(bool ignoreCooldown = false)
+    {
+        if (!_s.LifeFarmOn) return null;
+        var sk = SeasonKinds.Trainable.Contains(_s.LifeFarmSkill) ? _s.LifeFarmSkill : "mine";
+        if (_s.LifeFarmTargetLv > 0 && LifeLvOf(sk) >= _s.LifeFarmTargetLv) return null;
+        if (!ignoreCooldown && State.LifeHopCooldownUntilUtc is { } hc && _clock.UtcNow < hc) return null;
+        return sk;
+    }
+
+    LifeSpot? BestLifeSpot(string skill) => State.LifeSpots?
+        .Where(x => x.Skill == skill)
+        .OrderByDescending(x => x.Exp)
+        .ThenByDescending(x => x.MaxLv)
+        .ThenByDescending(x => x.Nodes)
+        .FirstOrDefault();
+
+    /// <summary>งานอาชีพเสริมที่ทำตอนนี้: ข้อ Season ก่อน (ติดเลเวล = ฝึกอาชีพนั้นให้ถึงก่อน) -> ฝึกตามเป้าที่ตั้ง -> ขุดอาชีพเสริมต่อเนื่อง</summary>
+    (string Job, string Head, bool Continuous)? LifeWant(DateTimeOffset now)
     {
         if (SeasonLifeWant() is { } sw)
         {
             var c = State.Season!.Current!;
             var head = $"Auto Season ข้อ {c.No} {c.Words} ({c.Have:#,0}/{c.Need:#,0})";
             if (SeasonNeed(now) is { } n)
-                return (n.Skill, $"{head} · ติดเลเวล: ฝึก{SeasonKinds.SkillName(n.Skill)} Lv {LifeLvOf(n.Skill)}/{n.Lv} ก่อน ({n.Why})");
-            return (sw, head);
+                return (n.Skill, $"{head} · ติดเลเวล: ฝึก{SeasonKinds.SkillName(n.Skill)} Lv {LifeLvOf(n.Skill)}/{n.Lv} ก่อน ({n.Why})", false);
+            return (sw, head, false);
         }
         if (_boss != null || State.TestQueue != null || State.HaltReason != null) return null;
         if (TrainNext() is { } t)
-            return (t, $"ฝึกอาชีพเสริม: {SeasonKinds.SkillName(t)} Lv {LifeLvOf(t)?.ToString() ?? "?"}/{_s.LifeTrainTarget(t)}");
+            return (t, $"ฝึกอาชีพเสริม: {SeasonKinds.SkillName(t)} Lv {LifeLvOf(t)?.ToString() ?? "?"}/{_s.LifeTrainTarget(t)}", false);
+        if (ContinuousLifeSkill() is { } cf)
+        {
+            var goal = _s.LifeFarmTargetLv > 0 ? $"/{_s.LifeFarmTargetLv}" : "";
+            return (cf, $"ขุดอาชีพเสริม: {SeasonKinds.SkillName(cf)} Lv {LifeLvOf(cf)?.ToString() ?? "?"}{goal}", true);
+        }
         return null;
     }
 
@@ -2426,6 +2448,8 @@ public sealed partial class Engine
             if (State.LifeJob == null) return null;
             var was = State.LifeJob;
             var why = State.Season?.Current is { } nc && SeasonKinds.IsLife(nc.Kind) && nc.Kind != was ? $"ข้อ Season เปลี่ยนเป็น \"{nc.Words}\""
+                : _s.LifeFarmOn && _s.LifeFarmTargetLv > 0 && LifeLvOf(was) >= _s.LifeFarmTargetLv ? $"ขุดอาชีพเสริมครบเป้า Lv {_s.LifeFarmTargetLv} แล้ว"
+                : State.LifeHopCooldownUntilUtc is { } hc && now < hc ? "จุดฟาร์มหมดและติดคูลดาวน์ย้าย CH"
                 : _s.LifeTrainOn && TrainNext() == null && SeasonKinds.Trainable.Contains(was) ? "ฝึกอาชีพเสริมครบเป้าแล้ว"
                 : State.Season?.Current is { } sc && sc.Kind != was ? $"ข้อ Season เปลี่ยนเป็น \"{sc.Words}\"" : "ไม่ต้องทำแล้ว";
             await StopLifeAsync(why, ct);
@@ -2435,34 +2459,76 @@ public sealed partial class Engine
         if (State.LifeJob != null && SellList.When == SellWhen.Now && SellPicksStep(o, now) != null) { await StopLifeAsync("ไปขายของในลิสต์", ct); return null; }
         if (State.LifeJob != null && _storeCheck) { await StopLifeAsync("ไปตรวจของในคลัง", ct); return null; }
         if (State.LifeJob != null && _marketNow && MarketStep(o, now) != null) { await StopLifeAsync("ไปวางขายในตลาดกลาง", ct); return null; }
-        var (want, head) = life;
+        if (State.LifeJob != null && !_s.UsePremiumShop && _s.ShopWeightPercent > 0 && o.Weight is { } wt && o.WeightMax is > 0
+            && 100.0 * wt / o.WeightMax.Value >= _s.ShopWeightPercent
+            && (State.LastShopUtc is not { } lsw || now - lsw >= TimeSpan.FromMinutes(_s.ShopRetryMinutes)))
+        { await StopLifeAsync("กระเป๋าหนัก ไปฝาก/ขายของที่แคมป์", ct); return null; }
+        var (want, head, isContinuous) = life;
         var step = State.Season?.Current?.No;
         // ยังไม่เริ่ม: ซื้อยา/ขายของที่ถึงรอบไปก่อน (ไม่ให้ค้างตอนกลับไปฟาร์ม)
         if (State.LifeJob == null && (_storeCheck || SellPicksStep(o, now) != null || MarketStep(o, now) != null)) return null;
         if (State.LifeJob == null && ShopReason(o) != null
             && (State.LastShopUtc is not { } ls || now - ls >= TimeSpan.FromMinutes(_s.ShopRetryMinutes))) return null;
-        bool atFarm = (o.MapId ?? _obsMapId) == LifeFarmId;
-        if (!atFarm && !IsCamp(o.MapName))
+
+        // ขุดอาชีพเสริมต่อเนื่อง: ดึงข้อมูลจุดฟาร์มทุกแมปแล้วเลือกแมปที่ได้ EXP สูงสุดก่อน
+        LifeSpot? spot = null;
+        if (isContinuous)
         {
-            // อยู่แมปมอน: วาร์ปกลับแคมป์ก่อน (AUTO สู้อยู่จนวาร์ปลง ไม่ปิด AUTO กลางการสู้) แล้วค่อยเดินไปฟาร์มหิ่งห้อย
-            if (_lifeWarpAt is { } lw && now - lw < TimeSpan.FromSeconds(45))
-                return Report(o, $"{head} · รอวาร์ปถึงแคมป์ แล้วเดินไปฟาร์มหิ่งห้อย", null);
-            _lifeWarpAt = now;
-            if (State.FarmingMap != null) EndFarm($"อาชีพเสริม: ไป{SeasonKinds.SkillName(want)}");
-            var wc = new WarpToCampCmd(_s.CampMap);
-            var wr = await _game.ExecuteAsync(wc, ct);
-            _log.Write("season_life", new { action = "warp_camp", job = want, step, map = o.MapName, ok = wr.Ok, detail = wr.Detail });
-            return Report(o, $"{head} · วาร์ปกลับแคมป์ก่อน แล้วเดินไปฟาร์มหิ่งห้อย (AUTO สู้อยู่จนวาร์ปลง)", wc);
+            if (State.LifeSpots == null || State.LifeSpotsUtc is not { } su || now - su > TimeSpan.FromMinutes(10))
+            {
+                if (await _game.ReadLifeSpotsAsync(ct) is { } spots)
+                {
+                    State.LifeSpots = [.. spots];
+                    State.LifeSpotsUtc = now;
+                    _log.Write("life_spots", new { count = spots.Count, skill = want, top = spots.FirstOrDefault(x => x.Skill == want)?.MapName });
+                }
+            }
+            spot = BestLifeSpot(want);
+        }
+        var targetId = spot?.MapId ?? LifeFarmId;
+        var targetName = spot?.MapName ?? "ฟาร์มหิ่งห้อย";
+        State.LifeMapId = targetId;
+
+        bool atTarget = (o.MapId ?? _obsMapId) == targetId || (targetId != LifeFarmId && o.MapName == targetName);
+        if (!atTarget)
+        {
+            if (targetId == LifeFarmId)
+            {
+                if (!IsCamp(o.MapName))
+                {
+                    // อยู่แมปมอน: วาร์ปกลับแคมป์ก่อน (AUTO สู้อยู่จนวาร์ปลง ไม่ปิด AUTO กลางการสู้) แล้วค่อยเดินไปฟาร์มหิ่งห้อย
+                    if (_lifeWarpAt is { } lw && now - lw < TimeSpan.FromSeconds(45))
+                        return Report(o, $"{head} · รอวาร์ปถึงแคมป์ แล้วเดินไปฟาร์มหิ่งห้อย", null);
+                    _lifeWarpAt = now;
+                    if (State.FarmingMap != null) EndFarm($"อาชีพเสริม: ไป{SeasonKinds.SkillName(want)}");
+                    var wc = new WarpToCampCmd(_s.CampMap);
+                    var wr = await _game.ExecuteAsync(wc, ct);
+                    _log.Write("season_life", new { action = "warp_camp", job = want, step, map = o.MapName, ok = wr.Ok, detail = wr.Detail });
+                    return Report(o, $"{head} · วาร์ปกลับแคมป์ก่อน แล้วเดินไปฟาร์มหิ่งห้อย (AUTO สู้อยู่จนวาร์ปลง)", wc);
+                }
+            }
+            else
+            {
+                if (State.LifeJob != null) await StopLifeAsync($"เดินทางไป{targetName}", ct);
+                if (State.FarmingMap != null) EndFarm($"อาชีพเสริม: ไป{targetName}");
+                var dest = new MapRef { Region = spot!.Region, Name = targetName, Id = targetId };
+                var tc = new TravelCmd(dest, AllowWarp: true, null, null);
+                var tr = await _game.ExecuteAsync(tc, ct);
+                _log.Write("season_life", new { action = "travel_spot", job = want, to = targetName, id = targetId, ok = tr.Ok, walking = tr.Walking, detail = tr.Detail });
+                if (tr.Ok && string.IsNullOrEmpty(tr.LandedMap))
+                    State.Pending = new PendingStep { Key = "travel", Title = $"ไป{targetName}", Expect = ExpectKind.MapIs, Arg = targetName, IssuedUtc = now, ExpectByUtc = now + TimeSpan.FromMinutes(tr.Walking ? 5 : 1), Attempt = 1 };
+                return Report(o, $"{head} · {(tr.Ok ? $"ไป{targetName}" : $"ไป{targetName}ไม่สำเร็จ")}" + (string.IsNullOrEmpty(tr.Detail) ? "" : $" ({tr.Detail})"), tc);
+            }
         }
         if (State.LifeJob != want)
         {
             if (State.FarmingMap != null) EndFarm($"อาชีพเสริม: ไป{SeasonKinds.SkillName(want)}");
-            _log.Write("season_life", new { action = "start", job = want, step, have = State.Season?.Current?.Have, need = State.Season?.Current?.Need, train = SeasonLifeWant() != want, map = o.MapName });
+            _log.Write("season_life", new { action = "start", job = want, step, mapId = targetId, mapName = targetName, have = State.Season?.Current?.Have, need = State.Season?.Current?.Need, train = SeasonLifeWant() != want, map = o.MapName });
             State.LifeJob = want;
             State.LifeSinceUtc = now;
             _seasonRefresh = true;
         }
-        var cmd = new LifeWorkCmd(want);
+        var cmd = new LifeWorkCmd(want, targetId);
         var r = await _game.ExecuteAsync(cmd, ct);
         var note = r.Detail ?? "";
         if (note != State.LifeNote && r.LifeState is "error" or "need-camp")
@@ -2471,9 +2537,30 @@ public sealed partial class Engine
         if (r.LifeLevels is { } lvs)
             foreach (var (k, v) in lvs)
             {
-                if (State.LifeLv.TryGetValue(k, out var old) && v > old) _log.Write("life_lv", new { skill = k, lv = v, was = old });
+                if (State.LifeLv.TryGetValue(k, out var old) && v > old)
+                {
+                    _log.Write("life_lv", new { skill = k, lv = v, was = old });
+                    State.LifeSpotsUtc = null;
+                }
                 State.LifeLv[k] = v;
             }
+        // จุดฟาร์มในแมปนี้หมดแล้ว (โหมดขุดอาชีพเสริมต่อเนื่อง): ย้าย CH ถ้าติดคูลดาวน์กลับไปฟาร์มแมปหลักรอ
+        if (isContinuous && r.LifeDepleted && atTarget)
+        {
+            await StopLifeAsync("จุดฟาร์มหมด ย้าย CH", ct);
+            var hopDest = new MapRef { Region = spot?.Region ?? "", Name = targetName, Id = targetId };
+            var hopCmd = new ChangeChannelCmd(hopDest, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300), ForDepleted: true);
+            var hr = await _game.ExecuteAsync(hopCmd, ct);
+            if (hr.Ok)
+            {
+                _log.Write("life_channel_hop", new { job = want, map = targetName, ok = true, detail = hr.Detail });
+                return Report(o, $"{head} · จุดฟาร์มที่{targetName}หมดแล้ว: {hr.Detail}", hopCmd);
+            }
+            var waitSec = hr.ChannelWaitSeconds is > 0 ? hr.ChannelWaitSeconds.Value : 60;
+            State.LifeHopCooldownUntilUtc = now + TimeSpan.FromSeconds(waitSec);
+            _log.Write("life_hop_cooldown", new { job = want, map = targetName, waitSec, detail = hr.Detail });
+            return Report(o, $"{head} · จุดฟาร์มหมดและย้าย CH ไม่ได้ ({hr.Detail}) · กลับไปฟาร์มแมปหลักรอ {waitSec} วิ", hopCmd);
+        }
         // งานของข้อ Season เอง (เช่น ทำอาหาร) บอกว่าติดเลเวลอะไร: รอบหน้าไปฝึกอาชีพนั้นก่อน
         if (r.Ok && want == SeasonLifeWant())
         {
@@ -2518,12 +2605,32 @@ public sealed partial class Engine
             .Select(k => $"{SeasonKinds.SkillName(k)} {LifeLvOf(k)?.ToString() ?? "?"}/{_s.LifeTrainTarget(k)}" + (LifeLvOf(k) >= _s.LifeTrainTarget(k) ? " ✓" : "")).ToList();
         if (goals.Count == 0) return "ยังไม่ได้ตั้งเลเวลเป้า";
         var note = string.IsNullOrEmpty(State.LifeNote) ? "" : $" · {State.LifeNote}";
-        string what = TrainNext() is not { } t ? "ครบเป้าทุกอย่างแล้ว · ฟาร์มปกติ"
+        string what = TrainNext() is not { } t ? (_s.LifeFarmOn ? "ครบเป้าทุกอย่างแล้ว · ต่อด้วยขุดอาชีพเสริม" : "ครบเป้าทุกอย่างแล้ว · ฟาร์มปกติ")
             : SeasonLifeWant() != null ? "รอ Auto Season ทำข้ออาชีพเสริมก่อน"
             : State.LifeJob == t ? $"กำลังฝึก{SeasonKinds.SkillName(t)}ที่ฟาร์มหิ่งห้อย{note}"
             : _boss != null ? $"ล่าบอส {_boss.Name} ก่อน แล้วค่อยไปฝึก"
             : $"กำลังไปฝึก{SeasonKinds.SkillName(t)}ที่ฟาร์มหิ่งห้อย";
         return string.Join(" · ", goals) + "\n" + what;
+    }
+
+    /// <summary>บรรทัดสถานะขุดอาชีพเสริมต่อเนื่องบนแดชบอร์ด (null = ปิดอยู่)</summary>
+    public string? LifeFarmStatus()
+    {
+        if (!_s.LifeFarmOn) return null;
+        var sk = SeasonKinds.Trainable.Contains(_s.LifeFarmSkill) ? _s.LifeFarmSkill : "mine";
+        var lvStr = LifeLvOf(sk)?.ToString() ?? "?";
+        var goalStr = _s.LifeFarmTargetLv > 0 ? $"/{_s.LifeFarmTargetLv}" : " (ต่อเนื่อง)";
+        if (_s.LifeFarmTargetLv > 0 && LifeLvOf(sk) >= _s.LifeFarmTargetLv)
+            return $"{SeasonKinds.SkillName(sk)} Lv {lvStr}{goalStr} ✓\nครบเป้าแล้ว · ฟาร์มปกติ";
+        var spotName = BestLifeSpot(sk)?.MapName ?? "ฟาร์มหิ่งห้อย";
+        var note = string.IsNullOrEmpty(State.LifeNote) ? "" : $" · {State.LifeNote}";
+        string what = SeasonLifeWant() != null ? "รอ Auto Season ทำข้ออาชีพเสริมก่อน"
+            : TrainNext() is { } t ? $"รอฝึก{SeasonKinds.SkillName(t)}ให้ครบเป้าก่อน"
+            : State.LifeHopCooldownUntilUtc is { } hc && _clock.UtcNow < hc ? $"จุดฟาร์มหมด · รอคูลดาวน์ย้าย CH ถึง {ToLocal(hc):HH:mm:ss} (ฟาร์มแมปหลักรอ)"
+            : _boss != null ? $"ล่าบอส {_boss.Name} ก่อน แล้วค่อยไปทำต่อ"
+            : State.LifeJob == sk ? $"กำลัง{SeasonKinds.SkillName(sk)}ที่{spotName}{note}"
+            : $"กำลังไป{SeasonKinds.SkillName(sk)}ที่{spotName}";
+        return $"{SeasonKinds.SkillName(sk)} Lv {lvStr}{goalStr}\n{what}";
     }
 
     /// <summary>บรรทัดสถานะ Auto Season บนแดชบอร์ด (null = ปิดอยู่)</summary>

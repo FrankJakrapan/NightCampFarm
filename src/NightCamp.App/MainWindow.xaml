@@ -2422,6 +2422,38 @@
                                                     </local:ResponsiveColumns>
                                                 </StackPanel>
                                             </Border>
+                                            <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True" Margin="0,12,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="⛏  ขุดอาชีพเสริมต่อเนื่อง" Style="{StaticResource CardTitle}"/>
+                                                    <CheckBox x:Name="CbLifeFarmOn" Style="{StaticResource Switch}" AutomationProperties.Name="เปิดขุดอาชีพเสริมต่อเนื่อง" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="เปิดขุดอาชีพเสริมต่อเนื่อง" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="ดึงจุดฟาร์มทุกแมปที่เลเวลถึง เรียงจาก EXP สูงสุดลงมา · จุดหมดแล้วย้าย CH (ติดคูลดาวน์กลับแมปหลักรอแล้วค่อยไปต่อ)" Style="{StaticResource Label}" FontSize="13"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <Expander Style="{StaticResource Details}" Header="รายละเอียด">
+                                                        <TextBlock Style="{StaticResource Label}" Text="ดึงข้อมูลแมปจากเกมว่าจุดฟาร์มอาชีพเสริมอยู่แมปไหนบ้าง เรียงจาก EXP มากสุดลงมา แล้ววาร์ป/เดินไปด้วยปุ่มของเกม (ไม่ใช้ Premium)&#10;เมื่อจุดฟาร์มในแมปหมด = ย้าย CH · ถ้าติดคูลดาวน์ย้าย CH = กลับไปฟาร์มแมปหลักตามปกติ แล้วครบเวลาค่อยกลับไปฟาร์มอาชีพเสริมต่อ&#10;ลำดับความสำคัญ: Auto Season → ฝึกอาชีพเสริม → ขุดอาชีพเสริม (ตั้งเลเวลเป้า 0 = ทำต่อเนื่องไม่จำกัด)"/>
+                                                    </Expander>
+                                                    <StackPanel Margin="0,12,0,0" IsEnabled="{Binding IsChecked, ElementName=CbLifeFarmOn}">
+                                                        <TextBlock Text="อาชีพที่จะฟาร์ม (เลือกได้ 1 อย่าง)" Style="{StaticResource FLabel}"/>
+                                                        <WrapPanel x:Name="ChipLifeFarmSkill">
+                                                            <RadioButton GroupName="ChipLifeFarmSkill" Tag="mine" Content="⛏ ขุดแร่" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipLifeFarmSkill" Tag="wood" Content="🌲 ตัดไม้" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipLifeFarmSkill" Tag="fish" Content="🎣 ตกปลา" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="ChipLifeFarmSkill" Tag="farm" Content="🥕 ปลูกผัก" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                        <StackPanel Margin="0,12,0,0">
+                                                            <TextBlock Text="ฟามถึงเลเวล (0 = ทำต่อเนื่องไม่จำกัด)" Style="{StaticResource FLabel}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Button Content="−" Tag="TbLifeFarmTargetLv|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เลเวลเป้าขุดอาชีพเสริม"/>
+                                                                <TextBox x:Name="TbLifeFarmTargetLv" Style="{StaticResource StepBox}" AutomationProperties.Name="ฟามถึงเลเวล"/>
+                                                                <Button Content="+" Tag="TbLifeFarmTargetLv|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เลเวลเป้าขุดอาชีพเสริม"/>
+                                                                <TextBlock Text="เลเวล" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
                                     </TabItem>
                                     <TabItem x:Name="SubSeaList" Header="ทุกข้อใน Season Pass" Style="{StaticResource SubTab}">
