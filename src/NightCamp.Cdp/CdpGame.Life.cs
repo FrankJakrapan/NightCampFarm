@@ -18,7 +18,7 @@ public sealed partial class CdpGame
           if (%JOB% === null && !window.__ncLife) return JSON.stringify({ st: 'idle', msg: '' });
           if (!g0 || !p0 || !L || !L.work || !NC.Travel || !NC.partyUpdate) return JSON.stringify({ st: 'none', msg: 'ยังไม่เข้าเกม' });
           const R = window.__ncLife || (window.__ncLife = { job: null, st: 'idle', msg: '' });
-          const JOB = %JOB%, HOME = 'homefarm', TAU = Math.PI * 2;
+          const JOB = %JOB%, TARGET = %TARGET% || 'homefarm', HOME = 'homefarm', TAU = Math.PI * 2;
           const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
           const say = (st, msg) => { R.st = st; R.msg = msg; };
           const tag = (s) => { if (!R.msg.endsWith(s)) R.msg += s; }; // (ต่อท้ายข้อความครั้งเดียว: บางรอบไม่ได้ say ใหม่)
@@ -106,10 +106,12 @@ public sealed partial class CdpGame
             list.sort((a, b) => (b.lv || 1) - (a.lv || 1) || dist(a.x, a.y, p.x, p.y) - dist(b.x, b.y, p.x, p.y));
             const m = list[0];
             if (!m) {
-              // ระหว่างรอเกิดใหม่: ไปดูแปลงผักที่ปลูกค้างไว้ (เก็บ รดน้ำ ไล่อีกา)
-              if (careTick(game, p, false)) { tag(' (ระหว่างรอ' + (skill === 'mine' ? 'แร่' : 'ต้นไม้') + 'เกิด)'); return; }
-              say('wait', skill === 'mine' ? 'รอสายแร่ที่ลานหินเกิดใหม่' : 'รอต้นไม้เกิดใหม่'); return;
+              R.depleted = true;
+              // ระหว่างรอเกิดใหม่: ไปดูแปลงผักที่ปลูกค้างไว้ (เฉพาะฟาร์มหิ่งห้อย)
+              if (game.mapId === HOME && careTick(game, p, false)) { tag(' (ระหว่างรอ' + (skill === 'mine' ? 'แร่' : 'ต้นไม้') + 'เกิด)'); return; }
+              say('wait', skill === 'mine' ? 'รอสายแร่เกิดใหม่' : 'รอต้นไม้เกิดใหม่'); return;
             }
+            R.depleted = false;
             R.node = m;
             if (dist(p.x, p.y, m.x, m.y) < (m.reach || 130) - 10 && !byWarp(game, p.x, p.y)) { say('work', 'เริ่ม' + S.name); return; }
             const sp = standAt(game, p, m);
@@ -417,9 +419,9 @@ public sealed partial class CdpGame
             if ((R.look = (R.look || 0) - dt) > 0) return;
             R.look = 0.3;
             if (R.trip && tripTick(game, p)) return;
-            if (game.mapId !== HOME) {
-              if (game.mapId === 'camp') { if (!NC.Travel.on) NC.Travel.go(game, { map: HOME, x: 1500, y: 1300, r: 160, name: 'ฟาร์มหิ่งห้อย' }); say('walk', 'เดินไปฟาร์มหิ่งห้อย'); }
-              else say('need-camp', 'กลับแคมป์ก่อนแล้วเดินไปฟาร์มหิ่งห้อย');
+            if (game.mapId !== TARGET) {
+              if (TARGET === HOME && game.mapId === 'camp') { if (!NC.Travel.on) NC.Travel.go(game, { map: HOME, x: 1500, y: 1300, r: 160, name: 'ฟาร์มหิ่งห้อย' }); say('walk', 'เดินไปฟาร์มหิ่งห้อย'); }
+              else say(TARGET === HOME ? 'need-camp' : 'need-travel', 'ต้องเดินทางไปแมปเป้าหมาย');
               return;
             }
             if (NC.Auto && NC.Auto.on && !NC.Travel.on && (R.autoT = (R.autoT || 0) - 0.3) <= 0) { R.autoT = 2; NC.Auto.toggle(game); return; }
@@ -439,9 +441,9 @@ public sealed partial class CdpGame
               return r;
             });
           }
-          if (R.job !== JOB) {
+          if (R.job !== JOB || R.target !== TARGET) {
             const g = NC.game, p = g.player;
-            R.job = JOB; R.node = null; R.bad = new Map(); R.plotT = new Map(); R.buys = 0; R.shoreTry = 0; R.err = ''; R.trip = null;
+            R.job = JOB; R.target = TARGET; R.node = null; R.bad = new Map(); R.plotT = new Map(); R.buys = 0; R.shoreTry = 0; R.err = ''; R.trip = null; R.depleted = false;
             up();
             if (p.lifeAct && L.stopWork) L.stopWork(g, p);
             if (p.fishAct && L.stopFishing) L.stopFishing(g, p);
@@ -449,16 +451,107 @@ public sealed partial class CdpGame
             say(JOB ? 'start' : 'idle', JOB ? 'เริ่ม' : 'หยุดแล้ว');
           }
           const p = NC.game.player;
-          return JSON.stringify({ st: R.st, msg: R.msg, err: R.err || '', map: NC.game.mapId,
+          return JSON.stringify({ st: R.st, msg: R.msg, err: R.err || '', map: NC.game.mapId, depleted: !!R.depleted,
             lv: JOB && L.lvOf ? L.lvOf(p, JOB) : 0, travel: !!NC.Travel.on,
             lvs: L.lvOf ? Object.fromEntries(['wood', 'mine', 'fish', 'farm', 'cook'].map((k) => [k, L.lvOf(p, k) | 0])) : null,
             need: R.job === 'cook' && R.need ? R.need : null });
         })()
         """;
 
-    async Task<CommandResult> LifeRun(string? job, CancellationToken ct)
+    public async Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct)
     {
-        var json = await EvalAsync<string>(LifeRunnerJs.Replace("%JOB%", job == null ? "null" : JsonSerializer.Serialize(job)), ct) ?? "";
+        string json;
+        try
+        {
+            json = await EvalAsync<string>("""
+                (() => {
+                  const g = window.__nc && window.__nc.game, p = g && g.player, L = window.NC && NC.Life;
+                  if (!g || !p || !window.NC || !NC.MAPS || !L || !L.SKILLS) return '';
+                  const W = NC.MapWin, QN = NC.QuarryNet;
+                  const RN = Object.fromEntries((NC.WORLD_REGIONS || []).map(r => [r.id, r.name]));
+                  const daily = new Set(Object.values(NC.MAPS).map(m => m && m.dailyDun).filter(Boolean));
+                  let mineLv = 0; try { mineLv = L.lvOf ? L.lvOf(p, 'mine') || 0 : 0; } catch (e) {}
+                  const skills = ['mine', 'wood', 'fish', 'farm'];
+                  const have = Object.fromEntries(skills.map(k => [k, L.lvOf ? (L.lvOf(p, k) || 1) : 1]));
+                  const tier = Object.fromEntries(skills.map(k => [k, L.toolTier && L.SKILLS[k] ? (L.toolTier(p, L.SKILLS[k].tool) || 0) : 99]));
+                  const out = [];
+                  for (const [id, M] of Object.entries(NC.MAPS)) {
+                    if (!M || !M.name || M.pvp || M.gwar) continue;
+                    if (M.dailyDun || daily.has(id)) continue;
+                    if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
+                    let path = null; try { path = id === g.mapId ? [id] : (NC.MapRoute && NC.MapRoute.pathTo ? NC.MapRoute.pathTo(g.mapId, id) : [id]); } catch (e) {}
+                    if (!path) continue;
+                    const way = [...path, id];
+                    const needMine = Math.max(0, ...way.map(k => (NC.MAPS[k] || {}).mineLv || 0));
+                    if (needMine > mineLv) continue;
+                    if (QN && QN.shut && way.some(k => { try { return QN.shut(k); } catch (e) { return false; } })) continue;
+
+                    let info = null; try { info = NC.mapInfo ? NC.mapInfo(id) : null; } catch (e) {}
+                    let lv = info && info.lv;
+                    if (!(lv && lv[1] > 0) && M.lv && !/ไม่มีมอน/.test(M.lvText || '')) {
+                      const ls = (M.spawns || []).map(s => M.lv[s[0]]).filter(x => x && x[1] > 0);
+                      if (ls.length) lv = [Math.min(...ls.map(x => x[0])), Math.max(...ls.map(x => x[1]))];
+                    }
+                    const hasMon = !!(lv && lv[1] > 0);
+                    let reg = null; try { reg = W && W.regOf ? W.regOf(id) : null; } catch (e) {}
+                    const region = RN[reg] || reg || '';
+
+                    // รวบรวม node ทั้งจาก L.finders (จำลอง game ของแมปนั้น) และ array ใน M
+                    const raw = [];
+                    const fakeGame = Object.assign({}, g, { mapId: id, world: M, portals: M.portals || [] });
+                    if (Array.isArray(L.finders)) {
+                      for (const f of L.finders) {
+                        try { const a = f(fakeGame); if (Array.isArray(a)) for (const n of a) if (n) raw.push(n); } catch (e) {}
+                      }
+                    }
+                    for (const prop of ['ores', 'trees', 'nodes', 'fish', 'spots']) {
+                      if (Array.isArray(M[prop])) for (const n of M[prop]) if (n) raw.push(n);
+                    }
+                    if (!raw.length && Array.isArray(M.ponds) && M.ponds.length) raw.push({ skill: 'fish', lv: 1, exp: 10 });
+                    if (!raw.length && Array.isArray(M.lfPlots) && M.lfPlots.length) raw.push({ skill: 'farm', lv: 1, exp: 10 });
+
+                    for (const sk of skills) {
+                      const usable = raw.filter(n => n.skill === sk && have[sk] >= (n.lv || 1) && (!n.tier || tier[sk] >= n.tier));
+                      if (!usable.length) continue;
+                      let maxLv = 1, maxExp = 0;
+                      for (const n of usable) {
+                        const nl = n.lv || 1;
+                        if (nl > maxLv) maxLv = nl;
+                        const ex = typeof n.exp === 'number' ? n.exp : (typeof n.xp === 'number' ? n.xp : nl * 10);
+                        if (ex > maxExp) maxExp = ex;
+                      }
+                      out.push({ id, name: M.name, region, skill: sk, maxLv, exp: maxExp, nodes: usable.length, mon: hasMon });
+                    }
+                  }
+                  out.sort((a, b) => (b.exp - a.exp) || (b.maxLv - a.maxLv) || (b.nodes - a.nodes));
+                  return JSON.stringify(out);
+                })()
+                """, ct) ?? "";
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+        if (json.Length == 0) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var list = new List<LifeSpot>();
+            foreach (var x in d.RootElement.EnumerateArray())
+            {
+                string S(string k) => x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                int I(string k) => x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+                bool B(string k) => x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+                list.Add(new LifeSpot(S("id"), S("name"), S("region"), S("skill"), I("maxLv"), I("exp"), I("nodes"), B("mon")));
+            }
+            return list;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    async Task<CommandResult> LifeRun(string? job, string? mapId, CancellationToken ct)
+    {
+        var js = LifeRunnerJs
+            .Replace("%JOB%", job == null ? "null" : JsonSerializer.Serialize(job))
+            .Replace("%TARGET%", mapId == null ? "null" : JsonSerializer.Serialize(mapId));
+        var json = await EvalAsync<string>(js, ct) ?? "";
         if (string.IsNullOrEmpty(json)) return CommandResult.Fail("อ่านสถานะงานอาชีพเสริมไม่ได้");
         using var d = JsonDocument.Parse(json);
         var r = d.RootElement;
@@ -466,6 +559,7 @@ public sealed partial class CdpGame
         var st = S("st");
         var msg = S("msg") + (S("err") is { Length: > 0 } e ? $" (ข้อผิดพลาด: {e})" : "");
         if (st == "none") return CommandResult.Fail(msg) with { LifeState = st };
+        bool depleted = r.TryGetProperty("depleted", out var dp) && dp.ValueKind == JsonValueKind.True;
         Dictionary<string, int>? lvs = null;
         if (r.TryGetProperty("lvs", out var lv) && lv.ValueKind == JsonValueKind.Object)
         {
@@ -476,9 +570,9 @@ public sealed partial class CdpGame
         if (r.TryGetProperty("need", out var nd) && nd.ValueKind == JsonValueKind.Object
             && nd.TryGetProperty("skill", out var sk) && nd.TryGetProperty("lv", out var nl) && nl.TryGetInt32(out var nlv))
             need = new LifeNeed(sk.GetString() ?? "", nlv, nd.TryGetProperty("why", out var w) ? w.GetString() ?? "" : "");
-        return CommandResult.Success(msg) with { LifeState = st, LifeLevels = lvs, LifeNeed = need };
+        return CommandResult.Success(msg) with { LifeState = st, LifeLevels = lvs, LifeNeed = need, LifeDepleted = depleted };
     }
 
-    Task<CommandResult> LifeWork(LifeWorkCmd c, CancellationToken ct) => LifeRun(c.Skill, ct);
-    Task<CommandResult> LifeStop(CancellationToken ct) => LifeRun(null, ct);
+    Task<CommandResult> LifeWork(LifeWorkCmd c, CancellationToken ct) => LifeRun(c.Skill, c.MapId, ct);
+    Task<CommandResult> LifeStop(CancellationToken ct) => LifeRun(null, null, ct);
 }

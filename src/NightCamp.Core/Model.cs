@@ -210,11 +210,11 @@ public static class SeasonKinds
 }
 
 /// <summary>
-/// ทำอาชีพเสริมที่ฟาร์มหิ่งห้อย (แมปปลอดภัย ไม่มีมอน) แบบผู้เล่นกดเอง ไม่ใช้ AUTO อาชีพเสริมของเกม (ต้องใช้ Premium):
+/// ทำอาชีพเสริม (ฟาร์มหิ่งห้อย หรือแมปจุดฟาร์มที่เลือก) แบบผู้เล่นกดเอง ไม่ใช้ AUTO อาชีพเสริมของเกม (ต้องใช้ Premium):
 /// เดินไปต้นไม้/สายแร่/ริมบ่อ/แปลงผัก กด B แล้วกดตามจังหวะ · สั่งซ้ำทุกรอบตรวจได้ (ตัวทำงานในเกมเดินต่อเอง)
 /// Skill: wood / mine / fish / farm
 /// </summary>
-public sealed record LifeWorkCmd(string Skill) : GameCommand($"ทำอาชีพเสริม: {SeasonKinds.SkillName(Skill)}");
+public sealed record LifeWorkCmd(string Skill, string? MapId = null) : GameCommand($"ทำอาชีพเสริม: {SeasonKinds.SkillName(Skill)}");
 /// <summary>หยุดงานอาชีพเสริม (ปล่อยปุ่ม เลิกตก/เลิกตัด หยุดเดิน)</summary>
 public sealed record LifeStopCmd() : GameCommand("หยุดทำอาชีพเสริม");
 
@@ -266,7 +266,7 @@ public static class BoostCards
 }
 public sealed record UseBoostCmd(string Kind, string ItemId) : GameCommand($"ใช้{BoostCards.NameOf(Kind)} 1 ใบ (ใบเดิมหมดเวลาแล้ว)");
 /// <summary>มีคนอื่นในแมปฟาร์ม: วาร์ปกลับฐาน รอให้พ้นการต่อสู้ แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร (แอปพากลับไปฟาร์มต่อเอง)</summary>
-public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSeconds) : GameCommand($"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH ที่ {FarmMap.Name} ไม่มีคน");
+public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSeconds, bool ForDepleted = false) : GameCommand($"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH ที่ {FarmMap.Name} ไม่มีคน");
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
@@ -354,6 +354,9 @@ public sealed record TravelCmd(MapRef Map, bool AllowWarp, int? MinLevel, int? M
 /// <summary>ติดเลเวลอาชีพเสริม: ต้องฝึก Skill ให้ถึง Lv ก่อน (Why = เอาไปทำอะไร)</summary>
 public sealed record LifeNeed(string Skill, int Lv, string Why);
 
+/// <summary>จุดฟาร์มอาชีพเสริมในแมป (อ่านจากเกม · เรียงตาม EXP ที่ได้)</summary>
+public sealed record LifeSpot(string MapId, string MapName, string Region, string Skill, int MaxLv, int Exp, int Nodes, bool HasMonsters);
+
 public sealed record CommandResult(bool Ok, string? Detail = null)
 {
     /// <summary>วาร์ปแล้วเกมพาไปลงโซนนี้ (ไม่ตรงชื่อแมปที่เลือก เช่นขอบแมป): ถือว่าถึงแมปนั้นแล้ว</summary>
@@ -382,6 +385,10 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public IReadOnlyDictionary<string, int>? LifeLevels { get; init; }
     /// <summary>งานอาชีพเสริม: ทำต่อไม่ได้เพราะเลเวลอาชีพไม่ถึง (เช่น ทำอาหารต้องปลูกสมุนไพรฮีล = ปลูกผัก Lv 10)</summary>
     public LifeNeed? LifeNeed { get; init; }
+    /// <summary>งานอาชีพเสริม: จุดฟาร์มในแมปนี้หมดแล้ว (กำลังรอเกิดใหม่)</summary>
+    public bool LifeDepleted { get; init; }
+    /// <summary>ย้าย CH ไม่ได้เพราะติดคูลดาวน์ (เหลืออีกกี่วินาที)</summary>
+    public int? ChannelWaitSeconds { get; init; }
     public static CommandResult Success(string? detail = null) => new(true, detail);
     public static CommandResult Fail(string detail) => new(false, detail);
 }
@@ -413,6 +420,8 @@ public interface IGame
     Task<IReadOnlyList<MonEntry>?> ReadMonBookAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MonEntry>?>(null);
     /// <summary>Season Pass ของเกม: ทุกข้อพร้อมความคืบหน้า (อ่านอย่างเดียว) · null = อ่านไม่ได้/ไม่มีซีซัน</summary>
     Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult<SeasonInfo?>(null);
+    /// <summary>จุดฟาร์มอาชีพเสริมทุกแมปที่เข้าได้ (อ่านจากข้อมูลแมปในเกม) · null = อ่านไม่ได้</summary>
+    Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<LifeSpot>?>(null);
 }
 
 public interface IClock

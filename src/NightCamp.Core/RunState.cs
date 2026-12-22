@@ -162,6 +162,13 @@ public sealed class RunState
     public Dictionary<string, int> SeasonBossGaveUp { get; set; } = [];
     /// <summary>ข้อที่บอกให้ทำเองไปแล้ว (บอกครั้งเดียวต่อข้อ)</summary>
     public int? SeasonHandToldNo { get; set; }
+    /// <summary>จุดฟาร์มอาชีพเสริมทุกแมปที่อ่านจากเกม</summary>
+    public List<LifeSpot>? LifeSpots { get; set; }
+    public DateTimeOffset? LifeSpotsUtc { get; set; }
+    /// <summary>แมปที่กำลังทำอาชีพเสริมอยู่ (เช่น homefarm หรือแมปขุดแร่)</summary>
+    public string? LifeMapId { get; set; }
+    /// <summary>ติดคูลดาวน์ย้าย CH หลังจุดฟาร์มหมด: กลับไปฟาร์มแมปหลักจนถึงเวลานี้</summary>
+    public DateTimeOffset? LifeHopCooldownUntilUtc { get; set; }
     /// <summary>Auto Season: อาชีพเสริมที่ตัวทำงานในเกมทำอยู่ (wood/mine/fish/farm) · null = ไม่ได้ทำ</summary>
     public string? LifeJob { get; set; }
     public DateTimeOffset? LifeSinceUtc { get; set; }

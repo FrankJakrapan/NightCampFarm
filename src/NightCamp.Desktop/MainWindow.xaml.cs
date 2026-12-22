@@ -50,7 +50,8 @@ public partial class MainWindow : Window
     static void KeepAwake(bool on)
     {
         if (!OperatingSystem.IsWindows()) return;
-        SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | EsDisplayRequired : EsContinuous);
+        try { SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | EsDisplayRequired : EsContinuous); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
     }
 
 
@@ -404,8 +405,9 @@ public partial class MainWindow : Window
             TxtShop.Text = s.LastShopResult ?? "ยังไม่ได้ไปร้านรอบนี้";
             var ss = en.SeasonStatus();
             var lt = en.LifeTrainStatus();
-            BoxSeasonDash.IsVisible = !(ss == null && lt == null);
-            TxtSeasonDash.Text = string.Join("\n", new[] { ss == null ? null : "🎟 Auto Season · " + ss, lt == null ? null : "🌱 ฝึกอาชีพเสริม · " + lt }.Where(x => x != null));
+            var lf = en.LifeFarmStatus();
+            BoxSeasonDash.IsVisible = !(ss == null && lt == null && lf == null);
+            TxtSeasonDash.Text = string.Join("\n", new[] { ss == null ? null : "🎟 Auto Season · " + ss, lt == null ? null : "🌱 ฝึกอาชีพเสริม · " + lt, lf == null ? null : "⛏ ขุดอาชีพเสริม · " + lf }.Where(x => x != null));
             if (s.SeasonUtc != _seasonShownAt) { _seasonShownAt = s.SeasonUtc; RenderSeason(); UpdateNavSummaries(); }
             if (en.CurrentBoss is { } cb)
                 TxtGoal.Text = $"ล่าบอส: {cb.Name} Lv {cb.Lv} ที่ {en.CurrentTarget.Name}" + (cb.Area is { Count: > 0 } ca ? $" (แมป {Math.Min(s.BossAreaIndex + 1, ca.Count)}/{ca.Count} ในย่าน)" : "") + (cb.End is { } be ? $" · หมดรอบ {TimeZoneInfo.ConvertTime(be, tz):HH:mm}" : "");
@@ -481,6 +483,9 @@ public partial class MainWindow : Window
         TbTrainMine.Text = s.LifeTrainMine.ToString();
         TbTrainWood.Text = s.LifeTrainWood.ToString();
         TbTrainFish.Text = s.LifeTrainFish.ToString();
+        CbLifeFarmOn.IsChecked = s.LifeFarmOn;
+        PickChip(ChipLifeFarmSkill, SeasonKinds.Trainable.Contains(s.LifeFarmSkill) ? s.LifeFarmSkill : "mine");
+        TbLifeFarmTargetLv.Text = s.LifeFarmTargetLv.ToString();
         TbEdge.Text = s.EdgePath;
         PickChip(ChipBrowser, EdgeLauncher.KindOf(s.EdgePath));
         foreach (var rb in ChipBrowser.Children.OfType<RadioButton>())
@@ -789,6 +794,9 @@ public partial class MainWindow : Window
             s.LifeTrainMine = I(TbTrainMine.Text, 0, 99);
             s.LifeTrainWood = I(TbTrainWood.Text, 0, 99);
             s.LifeTrainFish = I(TbTrainFish.Text, 0, 99);
+            s.LifeFarmOn = CbLifeFarmOn.IsChecked == true;
+            s.LifeFarmSkill = ChipTag(ChipLifeFarmSkill);
+            s.LifeFarmTargetLv = I(TbLifeFarmTargetLv.Text, 0, 99);
             if (CbMainMap.SelectedItem is not MapItem main) throw new FormatException("ยังไม่ได้เลือกแมปที่จะฟาร์ม");
             // ชั้นดันเจี้ยน/หอคอยไม่มีหมุดบนแผนที่: จำรหัสแมปไว้ เดินทางด้วยระบบเส้นทางของเกม
             s.MainMap = new MapRef { Region = main.Info.Region, Name = main.Info.Name, Id = main.Info.Dungeon ? main.Info.Id : null };
@@ -1570,7 +1578,8 @@ public partial class MainWindow : Window
         NavSystem.Text = (ChipTag(ChipBrowser) == "chrome" ? "Chrome" : "Edge") + $" · {(CbGpu.SelectedItem as ComboBoxItem)?.Content}";
         NavSeason.Text = (CbSeasonOn.IsChecked != true ? "Auto Season ปิดอยู่"
             : SeasonNow() is { Current: { } c } ? $"Auto Season เปิดอยู่ · ข้อ {c.No} {c.Words}" : "Auto Season เปิดอยู่ · รออ่านจากเกม")
-            + (CbLifeTrainOn.IsChecked == true ? " · ฝึกอาชีพเสริม" : "");
+            + (CbLifeTrainOn.IsChecked == true ? " · ฝึกอาชีพเสริม" : "")
+            + (CbLifeFarmOn.IsChecked == true ? " · ขุดอาชีพเสริม" : "");
     }
 
     void SetDirty(bool on)

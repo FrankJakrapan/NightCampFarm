@@ -584,6 +584,137 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task LifeFarm_ContinuousSkill_StaysAtLifeFarm()
+    {
+        _s.AutoPickMap = false;
+        _s.LifeFarmOn = true;
+        _s.LifeFarmSkill = "mine";
+        _w.Map = FakeWorld.Main;
+        _w.AutoOn = true;
+        var (e, log) = NewEngine();
+        for (int i = 0; i < 12 && _w.Map != FakeWorld.LifeFarm; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal("mine", _w.LifeJob);
+        Assert.Contains("ขุดแร่", e.LifeFarmStatus());
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        Assert.Equal("mine", _w.LifeJob);
+        Assert.Equal(FakeWorld.LifeFarm, _w.Map);
+        Assert.True(_w.LifeLv["mine"] > 1);
+    }
+
+    [Fact]
+    public async Task LifeFarm_Priority_SeasonThenTrainThenContinuous()
+    {
+        _s.AutoPickMap = false;
+        _s.SeasonOn = true;
+        _s.LifeTrainOn = true;
+        _s.LifeTrainFarm = 2;
+        _s.LifeTrainMine = 0;
+        _s.LifeTrainWood = 0;
+        _s.LifeTrainFish = 0;
+        _s.LifeFarmOn = true;
+        _s.LifeFarmSkill = "mine";
+        _w.Season = SeasonAt("wood", 3);
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromSeconds(20));
+        Assert.Equal("wood", _w.LifeJob);
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal([2], _w.SeasonClaims);
+        Assert.True(_w.LifeLv["farm"] >= 2);
+        Assert.Equal("mine", _w.LifeJob);
+        Assert.Contains("ขุดแร่", e.LifeFarmStatus());
+        log.Dispose();
+    }
+
+    [Fact]
+    public async Task LifeFarm_HeavyBag_ReturnsToCampThenResumes()
+    {
+        _s.AutoPickMap = false;
+        _s.LifeFarmOn = true;
+        _s.LifeFarmSkill = "mine";
+        _s.ShopWeightPercent = 80;
+        _s.BuyPotions = false;
+        _w.Map = FakeWorld.LifeFarm;
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromSeconds(20));
+        Assert.Equal("mine", _w.LifeJob);
+        _w.Weight = 3000;
+        for (int i = 0; i < 12 && _w.LifeJob != null; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Null(_w.LifeJob);
+        for (int i = 0; i < 12 && _w.ShopTrips.Count == 0; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Single(_w.ShopTrips);
+        for (int i = 0; i < 12 && _w.LifeJob != "mine"; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal("mine", _w.LifeJob);
+        log.Dispose();
+    }
+
+    [Fact]
+    public async Task LifeFarm_PicksHighestExpSpot_HopsChannelWhenDepleted_FallsBackToMainOnCooldown()
+    {
+        _s.AutoPickMap = false;
+        _s.LifeFarmOn = true;
+        _s.LifeFarmSkill = "mine";
+        _s.LifeFarmTargetLv = 0;
+        _w.MapLevels["แมปฟักทอง"] = (1, 10);
+        _w.LifeSpots =
+        [
+            new LifeSpot("homefarm", FakeWorld.LifeFarm, "แคมป์", "mine", 2, 20, 3, false),
+            new LifeSpot("pumpkin", "แมปฟักทอง", "ทุ่ง", "mine", 8, 80, 5, true),
+        ];
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        // 1) เลือกแมปฟักทอง (EXP 80 > 20) แล้วเดินทางไปขุด
+        for (int i = 0; i < 12 && _w.Map != "แมปฟักทอง"; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal("แมปฟักทอง", _w.Map);
+        await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal("mine", _w.LifeJob);
+
+        // 2) จุดฟาร์มหมด -> ย้าย CH (ForDepleted = true)
+        var ch0 = _w.Channel;
+        _w.LifeDepleted = true;
+        await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal(ch0 + 1, _w.Channel);
+        Assert.Contains(_w.Commands, c => c.cmd is ChangeChannelCmd { ForDepleted: true });
+
+        // 3) กลับไปแมปฟักทองใน CH ใหม่ แล้วหมดอีก + ติดคูลดาวน์ย้าย CH -> กลับไปฟาร์มแมปหลักรอ
+        for (int i = 0; i < 12 && _w.Map != "แมปฟักทอง"; i++) await Run(e, TimeSpan.FromSeconds(10));
+        _w.LifeDepleted = true;
+        _w.ChannelHopCooldownSec = 120;
+        await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Null(_w.LifeJob);
+        for (int i = 0; i < 12 && _w.Map != FakeWorld.Main; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+
+        // 4) ครบคูลดาวน์ -> กลับไปขุดที่แมปฟักทองต่อ
+        _w.ChannelHopCooldownSec = 0;
+        _w.LifeDepleted = false;
+        await Run(e, TimeSpan.FromSeconds(130));
+        for (int i = 0; i < 12 && _w.Map != "แมปฟักทอง"; i++) await Run(e, TimeSpan.FromSeconds(10));
+        Assert.Equal("แมปฟักทอง", _w.Map);
+        log.Dispose();
+    }
+
+    [Fact]
+    public async Task LifeFarm_StopsAtTargetLevel_ReturnsToMainMap()
+    {
+        _s.AutoPickMap = false;
+        _s.LifeFarmOn = true;
+        _s.LifeFarmSkill = "mine";
+        _s.LifeFarmTargetLv = 3;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.True(_w.LifeLv["mine"] >= 3);
+        Assert.Null(_w.LifeJob);
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+        Assert.Contains("ครบเป้า", e.LifeFarmStatus());
+        log.Dispose();
+    }
+
+    [Fact]
     public async Task Season_LifeStep_AppStopOrPause_ReleasesInGameWorker()
     {
         _s.AutoPickMap = false;
