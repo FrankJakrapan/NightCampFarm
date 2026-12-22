@@ -573,7 +573,7 @@ public sealed partial class Engine
                 _log.Write("exp_test_map", new { map = m.Name, note = why });
                 State.Attempts.Remove(key);
                 NextTestMap(now);
-                return Report(obs, $"ทดสอบ EXP: ข้าม {m.Name} ({why})", cmd);
+                return Report(obs, $"{TestLabel}: ข้าม {m.Name} ({why})", cmd);
             }
             if (cmd is TravelCmd { } atc && State.Avoid is { } av && atc.Map.Name == av.To.Name
                 && (res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp || State.Attempts.GetValueOrDefault(key) >= _s.MaxAttemptsPerStep))
@@ -613,7 +613,7 @@ public sealed partial class Engine
                 _log.Write("exp_test_map", new { map = tm.Name, note = "ไปไม่ได้", detail = res.Detail });
                 State.Attempts.Remove(key);
                 NextTestMap(now);
-                return Report(obs, $"ทดสอบ EXP: ไป {tm.Name} ไม่ได้ ({res.Detail}) · ข้ามไปแมปถัดไป", cmd);
+                return Report(obs, $"{TestLabel}: ไป {tm.Name} ไม่ได้ ({res.Detail}) · ข้ามไปแมปถัดไป", cmd);
             }
             // ล่าบอส: ไปแมปบอสไม่ได้ครบทุกครั้งที่ลอง = ข้ามบอสตัวนี้รอบนี้แล้วกลับไปฟาร์มเลย
             // (เคยพักขั้น 5 นาทีแล้วลองใหม่ซ้ำ ยืนเฉยที่แคมป์/ห้องบอสเกือบครึ่งชั่วโมง)
@@ -1740,16 +1740,29 @@ public sealed partial class Engine
     volatile IReadOnlyList<MapInfo>? _testRequest;
     volatile IReadOnlyList<MapInfo>? _testReplan;
     volatile bool _testCancel;
+    /// <summary>คำขอที่กดไว้ (ยังไม่ได้เริ่ม) เป็นทดสอบแมปเงิน</summary>
+    volatile bool _testRequestMoney;
 
     /// <summary>ปุ่ม "ทดสอบ EXP": เริ่มในรอบ tick ถัดไป (เรียกจาก UI ได้) · catalog = สมุดแมปทั้งหมด แอปเลือกแมปตามตั้งค่าเมนูทดสอบ</summary>
-    public void RequestExpTest(IReadOnlyList<MapInfo> catalog) => _testRequest = catalog;
+    public void RequestExpTest(IReadOnlyList<MapInfo> catalog) { _testRequestMoney = false; _testRequest = catalog; }
+    /// <summary>ปุ่มในเมนูทดสอบแมปเงิน: เหมือนทดสอบ EXP แต่ใช้ตั้งค่าของเมนูเงินและจัดอันดับตามเงินสุทธิ</summary>
+    public void RequestMoneyTest(IReadOnlyList<MapInfo> catalog) { _testRequestMoney = true; _testRequest = catalog; }
+    /// <summary>ยกเลิกการทดสอบที่กำลังทำ (EXP หรือเงิน ทำได้ทีละอย่าง)</summary>
     public void CancelExpTest() { _testRequest = null; _testCancel = true; }
-    /// <summary>ติ๊กแมปหรือแก้จำนวนแมประหว่างทดสอบ: จัดแมปที่ยังไม่ถึงคิวใหม่ในรอบ tick ถัดไป</summary>
-    public void ReplanExpTest(IReadOnlyList<MapInfo> catalog) => _testReplan = catalog;
+    public void CancelMoneyTest() => CancelExpTest();
+    /// <summary>ติ๊กแมปหรือแก้จำนวนแมประหว่างทดสอบ: จัดแมปที่ยังไม่ถึงคิวใหม่ในรอบ tick ถัดไป (เฉพาะเมนูของการทดสอบที่กำลังทำ)</summary>
+    public void ReplanExpTest(IReadOnlyList<MapInfo> catalog) { if (!State.TestMoney) _testReplan = catalog; }
+    public void ReplanMoneyTest(IReadOnlyList<MapInfo> catalog) { if (State.TestMoney) _testReplan = catalog; }
+    bool TestingMoney => _testRequest != null ? _testRequestMoney : State.TestMoney;
     /// <summary>กดยกเลิกแล้ว = ไม่นับว่าทดสอบอยู่ทันที (เริ่มรอบใหม่ได้เลย ไม่ต้องรอแอปทำขั้นที่ค้างจบ)</summary>
-    public bool ExpTestRunning => _testRequest != null || State.TestQueue != null && !_testCancel;
+    public bool AnyTestRunning => _testRequest != null || State.TestQueue != null && !_testCancel;
+    public bool ExpTestRunning => AnyTestRunning && !TestingMoney;
+    public bool MoneyTestRunning => AnyTestRunning && TestingMoney;
     /// <summary>คิวของรอบที่กำลังทดสอบ · null = ไม่ได้ทดสอบ หรือเพิ่งกดเริ่มรอบใหม่และยังไม่ได้จัดคิว</summary>
-    public IReadOnlyList<MapInfo>? ExpTestQueue => _testRequest == null && !_testCancel ? State.TestQueue : null;
+    public IReadOnlyList<MapInfo>? ExpTestQueue => _testRequest == null && !_testCancel && !State.TestMoney ? State.TestQueue : null;
+    public IReadOnlyList<MapInfo>? MoneyTestQueue => _testRequest == null && !_testCancel && State.TestMoney ? State.TestQueue : null;
+    string TestLabel => State.TestMoney ? "ทดสอบเงิน" : "ทดสอบ EXP";
+    double TestMinutes => State.TestMoney ? _s.MoneyTestMinutes : _s.ExpTestMinutes;
     /// <summary>มีการแก้รายการแมปที่ยังไม่ได้จัดคิวใหม่</summary>
     public bool ExpTestReplanPending => _testReplan != null;
 
@@ -1763,9 +1776,10 @@ public sealed partial class Engine
             State.AutoMain = null; State.AutoMainExp = null; // กลับไปฟาร์มแมปหลักที่ตั้งไว้
             State.Attempts.Remove("travel");
             if (State.Pending?.Key == "travel") State.Pending = null; // กำลังไปแมปทดสอบ: ไม่ต้องรอให้ถึง
-            if (LastExpTest is { } rep) { rep.Cancelled = true; rep.FinishedAt = now; rep.Results = [.. State.TestResults]; SaveExpReport(); }
-            _log.Write("exp_test_cancel", new { done = State.TestResults.Count });
-            EndFarm("ยกเลิกทดสอบแมป EXP");
+            if (CurrentTestReport is { } rep) { rep.Cancelled = true; rep.FinishedAt = now; rep.Results = [.. State.TestResults]; SaveCurrentTestReport(); }
+            _log.Write("exp_test_cancel", new { done = State.TestResults.Count, money = State.TestMoney });
+            EndFarm(State.TestMoney ? "ยกเลิกทดสอบแมปเงิน" : "ยกเลิกทดสอบแมป EXP");
+            State.TestMoney = false;
         }
         _testReplan = null;
         _testCancel = false;
@@ -1790,27 +1804,52 @@ public sealed partial class Engine
         if (_expReport is { } r) ExpTestStore.Save(ExpTestStore.PathNextTo(_store.Path), r);
     }
 
+    ExpTestReport? _moneyReport;
+    bool _moneyReportLoaded;
+    /// <summary>ผลทดสอบแมปเงินรอบล่าสุด · เก็บใน moneytest.json</summary>
+    public ExpTestReport? LastMoneyTest
+    {
+        get
+        {
+            if (!_moneyReportLoaded) { _moneyReportLoaded = true; _moneyReport ??= ExpTestStore.Load(ExpTestStore.MoneyPathNextTo(_store.Path)); }
+            return _moneyReport;
+        }
+    }
+
+    void SaveMoneyReport()
+    {
+        if (_moneyReport is { } r) ExpTestStore.Save(ExpTestStore.MoneyPathNextTo(_store.Path), r);
+    }
+
+    ExpTestReport? CurrentTestReport => State.TestMoney ? LastMoneyTest : LastExpTest;
+    void SaveCurrentTestReport() { if (State.TestMoney) SaveMoneyReport(); else SaveExpReport(); }
+
     static TestResult Res(MapInfo m, double? exp, double? red, long? gold, string? note, double? mins = null) =>
         new(m.Name, m.Region, m.LvMin, m.LvMax, exp, red, gold, note) { Id = m.Id, Dungeon = m.Dungeon, GameExpPct = m.ExpPct, Minutes = mins };
 
     void AddTestResult(TestResult r)
     {
         State.TestResults.Add(r);
-        if (LastExpTest is { } rep) { rep.Results = [.. State.TestResults]; SaveExpReport(); }
+        if (CurrentTestReport is { } rep) { rep.Results = [.. State.TestResults]; SaveCurrentTestReport(); }
     }
 
     /// <summary>
     /// ตั้งแมปหลัก = อันดับ 1 · แมปสำรอง = อันดับถัดไป (เฉพาะแมปที่วัดได้และไม่เปลืองยาเกิน) · ใช้ได้ทั้งตอนทดสอบเสร็จ (ติ๊กไว้) และปุ่มในแท็บผลลัพธ์
     /// คืนข้อความบอกผล · null = ไม่มีแมปที่ใช้ได้
     /// </summary>
-    public string? ApplyExpTest(ExpTestReport rep)
+    public string? ApplyExpTest(ExpTestReport rep) => ApplyTest(rep, false);
+    /// <summary>ตั้งแมปหลัก/สำรองตามผลทดสอบแมปเงิน (อันดับเงินสุทธิ · จำนวนแมปสำรองตามเมนูเงิน)</summary>
+    public string? ApplyMoneyTest(ExpTestReport rep) => ApplyTest(rep, true);
+
+    string? ApplyTest(ExpTestReport rep, bool money)
     {
-        if (ExpTestPlan.Apply(_s, rep) is not { } msg) return null;
+        if ((money ? MoneyTestPlan.Apply(_s, rep) : ExpTestPlan.Apply(_s, rep)) is not { } msg) return null;
         State.AutoMain = null; State.AutoMainExp = null;
         if (State.Goal == FarmGoal.Backup) EndFarm("ตั้งแมปใหม่ตามผลทดสอบ");
         if (ReferenceEquals(rep, _expReport)) SaveExpReport();
+        if (ReferenceEquals(rep, _moneyReport)) SaveMoneyReport();
         MapsAppliedAt = _clock.UtcNow;
-        _log.Write("exp_test_apply", new { main = rep.AppliedMain, backups = rep.AppliedBackups });
+        _log.Write("exp_test_apply", new { main = rep.AppliedMain, backups = rep.AppliedBackups, money });
         return msg;
     }
 
@@ -1827,6 +1866,8 @@ public sealed partial class Engine
             State.TestBankExp += (State.TestLastLv - State.TestStartLv) * 100 + State.TestLastExp - State.TestStartExp;
             if (State.TestStartRed is { } br0 && State.TestLastRed is { } br1) State.TestBankRed += Math.Max(0, br0 - br1);
             if (State.TestStartGold is { } bg0 && State.TestLastGold is { } bg1) State.TestBankGold += bg1 - bg0;
+            if (State.TestStartWorth is { } bw0 && State.TestLastWorth is { } bw1) State.TestBankWorth += bw1 - bw0;
+            if (State.TestStartLoot is { } bl0 && State.TestLastLoot is { } bl1) State.TestBankLoot += bl1 - bl0;
             _log.Write("exp_test_pause", new { map, why, measured_min = Math.Round(State.TestBankMin, 2) });
         }
         State.TestMeasureSinceUtc = null;
@@ -1842,13 +1883,14 @@ public sealed partial class Engine
         State.TestArriveUtc = null;
         State.TestLegStartUtc = now;
         State.TestBankMin = 0; State.TestBankExp = 0; State.TestBankRed = 0; State.TestBankGold = 0;
+        State.TestBankWorth = 0; State.TestBankLoot = 0;
         State.TestLastUtc = null;
         if (State.TestQueue is { } q && State.TestIndex < q.Count)
         {
             var m = q[State.TestIndex];
             State.AutoMain = new MapRef { Region = m.Region, Name = m.Name, Id = m.Dungeon ? m.Id : null };
             State.AutoMainLvMin = m.LvMin;
-            EndFarm($"ทดสอบ EXP แมปถัดไป: {m.Name}");
+            EndFarm($"{TestLabel} แมปถัดไป: {m.Name}");
         }
     }
 
@@ -1862,43 +1904,50 @@ public sealed partial class Engine
         MaybeAutoExpTest(o);
         if (_testRequest is { } cat && o.Level is { } lv0)
         {
+            bool money = _testRequestMoney;
             _testReplan = null;
             if (_testOther && State.MapBook is { Count: > 0 } own) cat = [.. own.Where(m => m.Blocked == null)];
             _testOther = false;
-            if (_s.ExpTestEveryLv > 0) State.ExpTestAutoBaseLv = lv0; // ทดสอบแล้ว (กดเองหรืออัตโนมัติ): รอบหน้านับจากเลเวลนี้
-            var q = ExpTestPlan.Pick(cat, _s, lv0, State.MapStats);
-            var (wlo, whi) = ExpTestPlan.LvWindow(_s, lv0);
+            if (!money && _s.ExpTestEveryLv > 0) State.ExpTestAutoBaseLv = lv0; // ทดสอบแล้ว (กดเองหรืออัตโนมัติ): รอบหน้านับจากเลเวลนี้
+            var q = money ? MoneyTestPlan.Pick(cat, _s, lv0, State.MapStats) : ExpTestPlan.Pick(cat, _s, lv0, State.MapStats);
+            var (wlo, whi) = money ? MoneyTestPlan.LvWindow(_s, lv0) : ExpTestPlan.LvWindow(_s, lv0);
+            var listed = money ? _s.MoneyTestList : _s.ExpTestList;
+            var label = money ? "ทดสอบแมปเงิน" : "ทดสอบแมป EXP";
             if (q.Count == 0)
             {
                 _testRequest = null;
-                _log.Write("exp_test_start", new { lv = lv0, maps = Array.Empty<string>(), listed = _s.ExpTestList.Count });
-                return Report(o, $"ทดสอบแมป EXP: ไม่มีแมปที่เข้าได้ซึ่งมอนตัวสูงสุด Lv {wlo}–{whi} (และแมปที่ติ๊กไว้เข้าไม่ได้)", null);
+                _log.Write("exp_test_start", new { lv = lv0, maps = Array.Empty<string>(), listed = listed.Count, money });
+                return Report(o, $"{label}: ไม่มีแมปที่เข้าได้ซึ่งมอนตัวสูงสุด Lv {wlo}–{whi} (และแมปที่ติ๊กไว้เข้าไม่ได้)", null);
             }
             State.RejectedMaps.Clear();
             State.TestResults = [];
             State.TestIndex = -1;
             State.TestQueue = q;
+            State.TestMoney = money;
             _testRequest = null;
-            _expReport = new ExpTestReport
+            var rep = new ExpTestReport
             {
-                StartedAt = now, Level = lv0, MinutesPerMap = _s.ExpTestMinutes, FromList = _s.ExpTestList.Count > 0,
+                StartedAt = now, Level = lv0, MinutesPerMap = TestMinutes, FromList = listed.Count > 0,
                 LvRange = $"{wlo}–{whi}",
             };
-            _expReportLoaded = true;
-            SaveExpReport();
-            _log.Write("exp_test_start", new { lv = lv0, listed = _s.ExpTestList.Count, maps = q.Select(m => $"{m.Name} Lv{m.LvMin}-{m.LvMax}").ToArray() });
+            if (money) { _moneyReport = rep; _moneyReportLoaded = true; }
+            else { _expReport = rep; _expReportLoaded = true; }
+            SaveCurrentTestReport();
+            _log.Write("exp_test_start", new { lv = lv0, listed = listed.Count, money, maps = q.Select(m => $"{m.Name} Lv{m.LvMin}-{m.LvMax}").ToArray() });
             NextTestMap(now);
-            return Report(o, $"เริ่มทดสอบ EXP {q.Count} แมป แมปละ {_s.ExpTestMinutes:0.#} นาที", null);
+            return Report(o, $"เริ่ม{TestLabel} {q.Count} แมป แมปละ {TestMinutes:0.#} นาที", null);
         }
         if (_testReplan is { } rcat && State.TestQueue is { } old && State.TestIndex >= 0 && (o.Level ?? _obsLevel) is { } rlv)
         {
             _testReplan = null;
-            var nq = ExpTestPlan.Replan(old, State.TestIndex, rcat, _s, rlv, State.MapStats);
+            var nq = State.TestMoney ? MoneyTestPlan.Replan(old, State.TestIndex, rcat, _s, rlv, State.MapStats)
+                : ExpTestPlan.Replan(old, State.TestIndex, rcat, _s, rlv, State.MapStats);
             if (!nq.Select(m => m.Name).SequenceEqual(old.Select(m => m.Name)))
             {
                 State.TestQueue = nq;
-                LastExpTest?.FromList = nq.Any(m => _s.ExpTestList.Contains(m.Name));
-                SaveExpReport();
+                var listed = State.TestMoney ? _s.MoneyTestList : _s.ExpTestList;
+                CurrentTestReport?.FromList = nq.Any(m => listed.Contains(m.Name));
+                SaveCurrentTestReport();
                 _log.Write("exp_test_replan", new { at = State.TestIndex, listed = _s.ExpTestList.Count, left = nq.Skip(State.TestIndex + 1).Select(m => m.Name).ToArray() });
             }
         }
@@ -1912,7 +1961,7 @@ public sealed partial class Engine
             State.TestIndex--;
             _log.Write("exp_test_drop", new { map = cur.Name, reason = "ไม่อยู่ในรายชื่อแมปฟาร์ม" });
             NextTestMap(now);
-            return Report(o, $"ทดสอบ EXP: ตัด {cur.Name} ออก (ไม่ใช่แมปฟาร์ม)", null);
+            return Report(o, $"{TestLabel}: ตัด {cur.Name} ออก (ไม่ใช่แมปฟาร์ม)", null);
         }
         if (State.AutoMain?.Name != cur.Name) State.AutoMain = new MapRef { Region = cur.Region, Name = cur.Name, Id = cur.Dungeon ? cur.Id : null };
 
@@ -1935,15 +1984,17 @@ public sealed partial class Engine
                 if (State.TestArriveUtc is not { } arrived)
                 {
                     State.TestArriveUtc = now;
-                    return Report(o, $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว รอ AUTO ตีสัก 20 วิก่อนเริ่มจับเวลา", null);
+                    return Report(o, $"{TestLabel} {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว รอ AUTO ตีสัก 20 วิก่อนเริ่มจับเวลา", null);
                 }
                 if (now - arrived < TimeSpan.FromSeconds(20)) return null;
                 State.TestMeasureSinceUtc = now;
                 State.TestStartLv = lv; State.TestStartExp = xp; State.TestStartRed = o.RedPotions; State.TestStartGold = o.Gold;
+                State.TestStartWorth = MoneyTestPlan.Worth(o); State.TestStartLoot = o.LootValue;
                 State.TestLastUtc = now; State.TestLastLv = lv; State.TestLastExp = xp; State.TestLastRed = o.RedPotions; State.TestLastGold = o.Gold;
+                State.TestLastWorth = State.TestStartWorth; State.TestLastLoot = o.LootValue;
                 return Report(o, State.TestBankMin > 0
-                    ? $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: กลับถึง {cur.Name} แล้ว จับเวลาต่อ ({State.TestBankMin:0.0}/{_s.ExpTestMinutes:0.#} นาที)"
-                    : $"ทดสอบ EXP {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว เริ่มจับเวลา {_s.ExpTestMinutes:0.#} นาที", null);
+                    ? $"{TestLabel} {State.TestIndex + 1}/{tq.Count}: กลับถึง {cur.Name} แล้ว จับเวลาต่อ ({State.TestBankMin:0.0}/{TestMinutes:0.#} นาที)"
+                    : $"{TestLabel} {State.TestIndex + 1}/{tq.Count}: ถึง {cur.Name} แล้ว เริ่มจับเวลา {TestMinutes:0.#} นาที", null);
             }
             if (State.TestLegStartUtc is { } ls && now - ls > TimeSpan.FromMinutes(8))
             {
@@ -1956,6 +2007,7 @@ public sealed partial class Engine
         if (OnTarget(o.MapName, new MapRef { Name = cur.Name }) && o.Level is { } lvNow && o.ExpPercent is { } xpNow)
         {
             State.TestLastUtc = now; State.TestLastLv = lvNow; State.TestLastExp = xpNow; State.TestLastRed = o.RedPotions; State.TestLastGold = o.Gold;
+            State.TestLastWorth = MoneyTestPlan.Worth(o); State.TestLastLoot = o.LootValue;
         }
         var seg = (now - since).TotalMinutes;
         var mins = State.TestBankMin + seg;
@@ -1965,16 +2017,20 @@ public sealed partial class Engine
             AddTestResult(Res(cur, null, null, null, "โหดเกิน (เลือดต่ำกว่า 40%)"));
             _log.Write("exp_test_map", new { map = cur.Name, note = "โหดเกิน", hp = o.Hp });
             NextTestMap(now);
-            return Report(o, $"ทดสอบ EXP: {cur.Name} โหดเกิน ออกไปแมปถัดไป", null);
+            return Report(o, $"{TestLabel}: {cur.Name} โหดเกิน ออกไปแมปถัดไป", null);
         }
-        if (mins < _s.ExpTestMinutes || o.Level is not { } lv2 || o.ExpPercent is not { } xp2) return null;
+        if (mins < TestMinutes || o.Level is not { } lv2 || o.ExpPercent is not { } xp2) return null;
         double exp = (State.TestBankExp + (lv2 - State.TestStartLv) * 100 + xp2 - State.TestStartExp) / mins;
         double? red = o.RedPotions is { } r && State.TestStartRed is { } r0 ? (State.TestBankRed + Math.Max(0, r0 - r)) / mins : null;
         long? gold = o.Gold is { } g && State.TestStartGold is { } g0 ? (long)((State.TestBankGold + g - g0) / mins) : null;
-        AddTestResult(Res(cur, exp, red, gold, null, mins));
-        _log.Write("exp_test_map", new { map = cur.Name, exp_per_min = Math.Round(exp, 3), red_per_min = red, gold_per_min = gold });
+        long? loot = o.LootValue is { } l && State.TestStartLoot is { } l0 ? (long)((State.TestBankLoot + l - l0) / mins) : null;
+        long? net = MoneyTestPlan.Worth(o) is { } wv && State.TestStartWorth is { } w0 ? (long)((State.TestBankWorth + wv - w0) / mins) : null;
+        AddTestResult(Res(cur, exp, red, gold, null, mins) with { LootPerMin = loot, MoneyPerMin = net });
+        _log.Write("exp_test_map", new { map = cur.Name, exp_per_min = Math.Round(exp, 3), red_per_min = red, gold_per_min = gold, loot_per_min = loot, money_per_min = net });
         NextTestMap(now);
-        return Report(o, $"ทดสอบ EXP: {cur.Name} ได้ {exp:0.00}% ต่อนาที · ยา {red:0.0} ขวด/นาที", null);
+        return Report(o, State.TestMoney
+            ? $"ทดสอบเงิน: {cur.Name} ได้ " + (net is { } mm ? $"{mm * 60:#,0} เหรียญต่อชั่วโมง" : "(วัดเงินไม่ได้)") + $" · ยา {red:0.0} ขวด/นาที"
+            : $"ทดสอบ EXP: {cur.Name} ได้ {exp:0.00}% ต่อนาที · ยา {red:0.0} ขวด/นาที", null);
     }
 
     /// <summary>ทดสอบเองทุก X เลเวล: เลเวลที่จะทดสอบรอบถัดไป · null = ปิด หรือยังไม่รู้เลเวล</summary>
@@ -2003,25 +2059,30 @@ public sealed partial class Engine
     /// </summary>
     TickReport FinishExpTest(Observation o, DateTimeOffset now)
     {
-        var ranked = ExpTestPlan.Rank(State.TestResults, _s.MaxPotionsPerMinute);
+        bool money = State.TestMoney;
+        var ranked = money ? MoneyTestPlan.Rank(State.TestResults, _s.MaxPotionsPerMinute) : ExpTestPlan.Rank(State.TestResults, _s.MaxPotionsPerMinute);
         var best = ranked.FirstOrDefault(x => x.Ok).R;
-        State.TestQueue = null;
-        State.AutoMain = null; State.AutoMainExp = null;
-        State.LastMapCheckUtc = now;
-        var rep = _expReport ??= new ExpTestReport { StartedAt = now, Level = o.Level ?? 0, MinutesPerMap = _s.ExpTestMinutes };
+        var label = money ? "ทดสอบแมปเงิน" : "ทดสอบแมป EXP";
+        var rep = CurrentTestReport ?? new ExpTestReport { StartedAt = now, Level = o.Level ?? 0, MinutesPerMap = TestMinutes };
+        if (money) _moneyReport = rep; else _expReport = rep;
         rep.Results = [.. State.TestResults];
         rep.FinishedAt = now;
-        SaveExpReport();
-        _log.Write("exp_test_done", new { best = best?.Name, results = State.TestResults.Select(r => $"{r.Name}: {r.ExpPerMin:0.00}%/นาที ยา {r.RedPerMin:0.0}/นาที {r.Note}").ToArray() });
+        SaveCurrentTestReport();
+        State.TestQueue = null;
+        State.TestMoney = false;
+        State.AutoMain = null; State.AutoMainExp = null;
+        State.LastMapCheckUtc = now;
+        _log.Write("exp_test_done", new { best = best?.Name, money, results = State.TestResults.Select(r => money
+            ? $"{r.Name}: {r.MoneyPerMin * 60:#,0}/ชม. ยา {r.RedPerMin:0.0}/นาที {r.Note}" : $"{r.Name}: {r.ExpPerMin:0.00}%/นาที ยา {r.RedPerMin:0.0}/นาที {r.Note}").ToArray() });
         if (best == null)
         {
-            EndFarm("ทดสอบแมป EXP จบ");
-            return Report(o, "ทดสอบแมป EXP จบ: ไม่มีแมปที่วัดได้และไม่เปลืองยาเกิน · กลับไปฟาร์มแมปหลัก", null);
+            EndFarm($"{label} จบ");
+            return Report(o, $"{label} จบ: ไม่มีแมปที่" + (money ? "ได้เงิน" : "วัดได้") + "และไม่เปลืองยาเกิน · กลับไปฟาร์มแมปหลัก", null);
         }
-        var applied = _s.ExpTestApply ? ApplyExpTest(rep) : null;
-        EndFarm($"ทดสอบแมป EXP จบ ดีสุด {best.Name}");
-        return Report(o, $"ทดสอบแมป EXP จบ: ดีสุด {best.Name} ({best.ExpPerMin * 60:0.0}%/ชม. · ยา {best.RedPerMin:0.0} ขวด/นาที)"
-            + (applied != null ? $" · {applied}" : " · ดูผลในเมนูทดสอบแมป EXP"), null);
+        var applied = (money ? _s.MoneyTestApply : _s.ExpTestApply) ? ApplyTest(rep, money) : null;
+        EndFarm($"{label} จบ ดีสุด {best.Name}");
+        return Report(o, $"{label} จบ: ดีสุด {best.Name} (" + (money ? $"{best.MoneyPerMin * 60:#,0} เหรียญ/ชม." : $"{best.ExpPerMin * 60:0.0}%/ชม.") + $" · ยา {best.RedPerMin:0.0} ขวด/นาที)"
+            + (applied != null ? $" · {applied}" : $" · ดูผลในเมนู{label}"), null);
     }
 
     ChooseContext ChooseCtx(int lv)

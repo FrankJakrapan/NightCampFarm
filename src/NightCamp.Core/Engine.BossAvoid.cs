@@ -118,7 +118,7 @@ public sealed partial class Engine
         if (!AvoidOn || State.TestQueue != null || _boss != null)
         {
             _avoidNone = null;
-            EndAvoid(_boss != null ? "ไปล่าบอส" : State.TestQueue != null ? "ทดสอบแมป EXP" : "ปิดหนีบอส");
+            EndAvoid(_boss != null ? "ไปล่าบอส" : State.TestQueue != null ? (State.TestMoney ? "ทดสอบแมปเงิน" : "ทดสอบแมป EXP") : "ปิดหนีบอส");
             return;
         }
         var normal = NormalTarget;

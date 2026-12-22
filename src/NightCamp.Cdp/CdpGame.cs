@@ -87,7 +87,19 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // อ่านยาแดงจาก tooltip ไม่ได้: ใช้จำนวนในตัวผู้เล่นตรง ๆ
         if (pl && o.red == null && typeof pl.potionsM === 'number') {
           o.red = String((pl.potions || 0) + (pl.potionsM || 0) + (pl.potionsL || 0));
-          o.reds = { red: pl.potions || 0, red_m: pl.potionsM || 0, red_l: pl.potionsL || 0 }; } } catch (e) { }
+          o.reds = { red: pl.potions || 0, red_m: pl.potionsM || 0, red_l: pl.potionsL || 0 }; }
+        if (pl && typeof pl.spPotions === 'number') o.blues = { blue: pl.spPotions || 0, blue_m: pl.spPotionsM || 0, blue_l: pl.spPotionsL || 0 }; } catch (e) { }
+      // มูลค่าของดรอปในกระเป๋าถ้าขายลุงโกโก้ (ทดสอบแมปเงิน): อุปกรณ์ที่ไม่ได้ใส่/ไม่ใช่ชุดสลับ + วัสดุ · ไม่นับยาและของใช้ (ยาคิดแยกตามราคาซื้อ)
+      try { const p = window.__nc?.game?.player, W = window.NC && NC.GEAR, M = NC.MATERIALS || {}, S = NC.SQ || {};
+        const sp = W && (W.sellPrice || W.priceOf); // ราคาขายของวันนี้ ไม่มีก็ใช้ราคาเต็ม (เหมือนหน้าขายของเกม)
+        if (p && W && W.bag && sp && Array.isArray(p.bag)) {
+          const worn = W.wornUids ? W.wornUids(p) : new Set(), set = new Set();
+          for (const s of Array.isArray(p.wsets) ? p.wsets : []) if (s && s.copy) set.add(s.copy);
+          let v = 0;
+          for (const c of W.bag(p)) { if (worn.has(c.u) || set.has(c.u) || c.lk || c.bd || (W.noSale && W.noSale(c))) continue; v += +sp.call(W, c) || 0; }
+          for (const [id, n] of Object.entries(p.mats || {})) { const m = M[id]; if (!(n > 0) || !m || m.noNpc) continue;
+            let use = false; try { use = !!(S.bagUsable && S.bagUsable(id)); } catch (e) {} if (!use) v += (+m.price || 0) * n; }
+          o.loot = String(Math.round(v)); } } catch (e) { }
       // ความทนของอุปกรณ์ที่ใส่อยู่ (ต่ำสุด %) → ถึงเกณฑ์ซ่อมให้กลับไปหาป๋าหมูหริ่ง
       try { const dv = Object.values(JSON.parse(NC.DurUI.sig().split('|')[0])); if (dv.length) o.dur = String(Math.round(Math.min(...dv))); } catch (e) { }
       o.dead = vis(q('#sq .win[data-sq=fallen]'));
@@ -241,6 +253,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             Int = Int(Str("int")),
             SpMax = Int(Str("spmax")),
             BluePotions = Int(Str("blue")),
+            BlueBySize = o.TryGetProperty("blues", out var blues) && blues.ValueKind == JsonValueKind.Object
+                ? blues.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32()) : null,
+            LootValue = Long(Str("loot")),
             MinDurability = Int(Str("dur")),
             LootFlipFixes = Int(Str("lootFlip")),
             WindowOpen = screen == GameScreen.InGame && B("otherWin"),

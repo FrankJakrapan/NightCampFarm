@@ -228,8 +228,17 @@ public sealed class RunState
     public string? FightBackTarget { get; set; }
     public List<DateTimeOffset> FightBacks { get; set; } = [];
 
-    // ---- ทดสอบ EXP: พาไปฟาร์มทีละแมปสั้น ๆ แล้ววัดผลจริง ----
+    // ---- ทดสอบ EXP / ทดสอบเงิน: พาไปฟาร์มทีละแมปสั้น ๆ แล้ววัดผลจริง ----
     public List<MapInfo>? TestQueue { get; set; }
+    /// <summary>รอบที่กำลังทดสอบเป็นทดสอบแมปเงิน (จัดอันดับตามเงินสุทธิ ผลเก็บใน moneytest.json) · false = ทดสอบแมป EXP</summary>
+    public bool TestMoney { get; set; }
+    /// <summary>ทดสอบเงิน: ทรัพย์รวม (เหรียญ + ของดรอป + ยา) และมูลค่าของดรอป ตอนเริ่มจับเวลา / ช่วงที่วัดไปแล้ว / ล่าสุดที่เห็นในแมป</summary>
+    public long? TestStartWorth { get; set; }
+    public long? TestStartLoot { get; set; }
+    public long TestBankWorth { get; set; }
+    public long TestBankLoot { get; set; }
+    public long? TestLastWorth { get; set; }
+    public long? TestLastLoot { get; set; }
     public int TestIndex { get; set; }
     public DateTimeOffset? TestLegStartUtc { get; set; }
     public DateTimeOffset? TestMeasureSinceUtc { get; set; }
@@ -361,7 +370,7 @@ public sealed class StateStore(string path)
     }
 
     /// <summary>ไฟล์ที่เปลี่ยนตามตัวละคร (ชื่อเดียวกันทั้งตอนใช้อยู่และตอนเก็บ)</summary>
-    (string Live, string File)[] CharacterFiles => [(ExpTestStore.PathNextTo(Path), "exptest.json"), (Path, "state.json")];
+    (string Live, string File)[] CharacterFiles => [(ExpTestStore.PathNextTo(Path), "exptest.json"), (ExpTestStore.MoneyPathNextTo(Path), "moneytest.json"), (Path, "state.json")];
 
     public bool HasKept(string name) => CharacterFiles.Any(f => File.Exists(System.IO.Path.Combine(CharacterDir(Path, name), f.File)));
 
