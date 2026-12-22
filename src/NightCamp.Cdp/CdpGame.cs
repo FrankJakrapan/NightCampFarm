@@ -1296,15 +1296,18 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     /// <summary>จำนวนคนในแมปฟาร์มของทุก CH (ระบบแชนแนลของเกม) แล้วเลือก CH ที่แมปนั้นไม่มีใคร:
     /// เครื่องเดียวกับที่อยู่ก่อน แล้ว CH ที่ทั้ง CH คนน้อยสุด (คนน้อย = โอกาสมีคนเข้าแมปน้อย)</summary>
-    async Task<ChannelPick> ReadChannels(string mapId, CancellationToken ct)
+    async Task<ChannelPick> ReadChannels(string mapId, CancellationToken ct, bool allowOccupied = false)
     {
         await EvalAsync<bool>($$"""
             (() => { const C = window.NC && NC.OnlineChannels; window.__ncHop = null;
               if (!C || !C.loads) { window.__ncHop = JSON.stringify({ err: 'เกมไม่มีระบบแชนแนล' }); return true; }
               C.loads({{JsonSerializer.Serialize(mapId)}}).then(L => {
                 const rows = L.channels || [], here = rows.find(r => r.here), grp = (here && here.group) || '';
-                const free = rows.filter(r => !r.here && !r.full && !r.estimated && r.heroes === 0)
-                  .sort((a, b) => (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1)) || ((a.world ?? 1e9) - (b.world ?? 1e9)) || (a.ch - b.ch));
+                const allowOcc = {{(allowOccupied ? "true" : "false")}};
+                const free = rows.filter(r => !r.here && !r.full && (allowOcc || (!r.estimated && r.heroes === 0)))
+                  .sort((a, b) => ((a.heroes === 0 ? 0 : 1) - (b.heroes === 0 ? 0 : 1))
+                    || (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1))
+                    || ((a.world ?? 1e9) - (b.world ?? 1e9)) || (a.ch - b.ch));
                 window.__ncHop = JSON.stringify({ here: here ? here.ch : C.current(), hereHeroes: here ? here.heroes : null, pick: free.length ? free[0].ch : null, free: free.length, count: rows.length });
               }).catch(e => { window.__ncHop = JSON.stringify({ err: String((e && e.message) || e) }); });
               return true; })()
@@ -1334,10 +1337,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         var mapId = await EvalAsync<string>("(window.__nc && window.__nc.game && window.__nc.game.mapId) || ''", ct) ?? "";
         if (mapId == "") return CommandResult.Fail("ไม่รู้ว่าอยู่แมปไหน");
         int moveWait = await EvalAsync<int>("(() => { const s = window.NC && NC.Online && NC.Online.snap && NC.Online.snap.self; return Math.max(0, Math.ceil(((+(s && s.channelMoveAt) || 0) + 300000 - Date.now()) / 1000)); })()", ct);
-        if (moveWait > 0) return CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {moveWait} วิ)");
-        var first = await ReadChannels(mapId, ct);
+        if (moveWait > 0) return CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {moveWait} วิ)") with { ChannelWaitSeconds = moveWait };
+        var first = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted);
         if (first.Err != null) return CommandResult.Fail(first.Err);
-        if (first.HereHeroes is <= 1) return CommandResult.Fail("คนอื่นออกจากแมปไปแล้ว");
+        if (!c.ForDepleted && first.HereHeroes is <= 1) return CommandResult.Fail("คนอื่นออกจากแมปไปแล้ว");
         if (first.Pick == null) return CommandResult.Fail($"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่าง (ดู {first.Count} CH)");
         var why0 = await ChannelWhy(first.Pick, ct) ?? "";
         if (why0 != "" && !Regex.IsMatch(why0, "ต่อสู้|ร่ายเวท")) return CommandResult.Fail(why0);
@@ -1360,7 +1363,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         // แต่เซิร์ฟเวอร์ยังถือว่าสู้อยู่และไม่ให้ย้าย (12 ธ.ค. "ตัวละครยังอยู่ในการต่อสู้")
         await Task.Delay(TimeSpan.FromSeconds(c.WaitSeconds), ct);
 
-        var pick = await ReadChannels(mapId, ct);
+        var pick = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted);
         if (pick.Err != null) return CommandResult.Fail(pick.Err);
         if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่างเต็มหมด (ดู {pick.Count} CH)");
         var why = await ChannelWhy(pick.Pick, ct) ?? "";
