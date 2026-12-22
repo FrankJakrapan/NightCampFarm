@@ -274,7 +274,15 @@ public sealed partial class Engine
             && (State.LastProgressLogUtc is not { } lp || now - lp >= TimeSpan.FromMinutes(_s.ProgressLogMinutes)))
         {
             State.LastProgressLogUtc = now;
-            _log.Write("progress", new { lv = plv, exp = pexp, gold = obs.Gold, kills = obs.Kills, weight = obs.Weight, weight_max = obs.WeightMax, red = obs.RedPotions, map = obs.MapName, auto = obs.AutoOn });
+            // บันทึกส่วนต่างเงินเทียบกับรอบก่อนที่อ่านค่าถูกต้อง (>0) เพื่อให้ไล่ดูใน log ได้ชัดว่าช่วงไหนเงินขึ้น/ลง
+            long? goldDelta = _lastLoggedGold is { } lg && obs.Gold is > 0 and var g0 ? g0 - lg : null;
+            if (obs.Gold is > 0) _lastLoggedGold = obs.Gold;
+            _log.Write("progress", new
+            {
+                lv = plv, exp = pexp, gold = obs.Gold, gold_delta = goldDelta, kills = obs.Kills,
+                weight = obs.Weight, weight_max = obs.WeightMax, red = obs.RedPotions, blue = obs.BluePotions,
+                dur = obs.MinDurability, ch = obs.Channel, map = obs.MapName, auto = obs.AutoOn,
+            });
         }
 
         // ตารางบอส (อ่านอย่างเดียว) แล้วเลือกบอสที่จะล่าตอนนี้
@@ -649,10 +657,28 @@ public sealed partial class Engine
             // นับเวลาพักจากตอนย้ายเสร็จจริง (เกมนับ 5 นาทีจากตอนย้าย ไม่ใช่ตอนเริ่มกลับฐาน ~1 นาทีก่อนหน้า)
             State.LastHopUtc = _clock.UtcNow;
         }
+        if (cmd is TravelCmd or WarpToCampCmd && res.WarpCost is > 0)
+        {
+            _log.Write("warp", new
+            {
+                to = cmd is TravelCmd tc2 ? tc2.Map.Name : _s.CampMap.Name,
+                from = obs.MapName,
+                cost = res.WarpCost.Value,
+                ok = res.Ok,
+                detail = res.Detail,
+            });
+        }
         if (cmd is ShopTripCmd)
         {
             State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}";
-            _log.Write("shop_trip", new { detail = res.Detail });
+            _log.Write("shop_trip", new
+            {
+                detail = res.Detail,
+                sold = NightSummary.SoldIn(res.Detail),
+                paid_potions = NightSummary.PaidIn(res.Detail),
+                paid_repair = NightSummary.RepairIn(res.Detail),
+                gold_before = obs.Gold,
+            });
         }
         State.Pending = new PendingStep
         {
@@ -2445,6 +2471,7 @@ public sealed partial class Engine
 
     public const string LifeFarmId = "homefarm";
     DateTimeOffset? _lifeWarpAt;
+    long? _lastLoggedGold;
     readonly Dictionary<string, DateTimeOffset> _lifeSpotSkip = [];
 
     bool AtLifeFarm(Observation o) => State.LifeJob != null && (o.MapId ?? _obsMapId) == (State.LifeMapId ?? LifeFarmId);
@@ -2576,6 +2603,8 @@ public sealed partial class Engine
                 var dest = new MapRef { Region = spot!.Region, Name = targetName, Id = targetId };
                 var tc = new TravelCmd(dest, AllowWarp: true, null, null);
                 var tr = await _game.ExecuteAsync(tc, ct);
+                if (tr.WarpCost is > 0)
+                    _log.Write("warp", new { to = targetName, from = o.MapName, cost = tr.WarpCost.Value, ok = tr.Ok, detail = tr.Detail });
                 if (!tr.Ok)
                 {
                     // วาร์ปไม่สำเร็จ (เช่น ดันเจี้ยนไม่มีหมุดวาร์ป): ลองเดินจากจุดนี้แทน · ไม่ได้อีก = ข้ามแมปนี้ 5 นาทีไปแมปถัดไป

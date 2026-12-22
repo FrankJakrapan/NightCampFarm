@@ -167,12 +167,19 @@ public sealed partial class CdpGame
         var found = new Dictionary<string, byte[]>();
         foreach (var part in keys.Distinct().Chunk(30))
         {
-            var js = await EvalAsync<string>("(async (keys) => { const out = {}; await Promise.all(keys.map(async k => { try { const i = k.indexOf(':'), id = k.slice(i + 1);" + """
-                  if (k.startsWith('item:')) { if (!NC.ITEMS[id]) return; const cv = NC.itemIcon(id, 64); if (cv && cv.toDataURL && !(cv.ncIcon && cv.ncIcon.pending)) out[k] = cv.toDataURL('image/png'); return; }
-                  const src = NC.matIcon(id); if (typeof src !== 'string' || !src) return;
-                  const im = new Image(); im.src = src; await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 8000))]);
-                  const cv = document.createElement('canvas'), q = Math.min(64 / im.naturalWidth, 64 / im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q; cv.width = cv.height = 64;
-                  const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, (64 - w) / 2, (64 - h) / 2, w, h); out[k] = cv.toDataURL('image/png');
+            var js = await EvalAsync<string>("(async (keys) => { const out = {}, sleep = ms => new Promise(r => setTimeout(r, ms)); const drawImg = async src => { if (typeof src !== 'string' || !src) return ''; const im = new Image(); im.src = src; await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 8000))]); const cv = document.createElement('canvas'), q = Math.min(64 / im.naturalWidth, 64 / im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q; cv.width = cv.height = 64; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, (64 - w) / 2, (64 - h) / 2, w, h); return cv.toDataURL('image/png'); }; await Promise.all(keys.map(async k => { try { const i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);" + """
+                  if (kind === 'item') {
+                    if (!NC.ITEMS || !NC.ITEMS[id] || !NC.itemIcon) return;
+                    let cv = NC.itemIcon(id, 64);
+                    for (let t = 0; t < 12 && cv && cv.ncIcon && cv.ncIcon.pending; t++) { await sleep(250); cv = NC.itemIcon(id, 64); }
+                    if (cv && cv.toDataURL && !(cv.ncIcon && cv.ncIcon.pending)) out[k] = cv.toDataURL('image/png');
+                    return;
+                  }
+                  const fn = kind === 'pot' && NC.potIcon ? NC.potIcon : kind === 'rune' && NC.runeIcon ? NC.runeIcon : NC.matIcon;
+                  let src = fn ? fn(id) : '';
+                  if (src && src.toDataURL) { if (!(src.ncIcon && src.ncIcon.pending)) out[k] = src.toDataURL('image/png'); return; }
+                  if (typeof src !== 'string' || !src) { if (NC.CMarket && NC.CMarket.iconOf) src = NC.CMarket.iconOf(kind, id); }
+                  if (typeof src === 'string' && src) { const url = await drawImg(src); if (url) out[k] = url; }
                 } catch (e) { } })); return JSON.stringify(out); })
                 """ + $"({JsonSerializer.Serialize(part)})", ct, awaitPromise: true);
             foreach (var (k, url) in JsonSerializer.Deserialize<Dictionary<string, string>>(string.IsNullOrEmpty(js) ? "{}" : js)!)

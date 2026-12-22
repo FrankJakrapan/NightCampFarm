@@ -26,38 +26,77 @@ public sealed class ResponsiveColumns : Panel
     protected override Size MeasureOverride(Size available)
     {
         double width = double.IsInfinity(available.Width) ? MinColumnWidth : available.Width;
-        double height = Layout(width, (child, rect) => child.Measure(new Size(rect.Width, double.PositiveInfinity)));
+        double height = Layout(width, measure: true);
         return new Size(width, height);
     }
 
     protected override Size ArrangeOverride(Size final)
     {
-        Layout(final.Width, (child, rect) => child.Arrange(rect));
+        Layout(final.Width, measure: false);
         return final;
     }
 
-    double Layout(double width, Action<Control, Rect> place)
+    double Layout(double width, bool measure)
     {
         int cols = Math.Clamp((int)((width + Gap) / (MinColumnWidth + Gap)), 1, Math.Max(1, MaxColumns));
         double colWidth = Math.Max(0, (width - Gap * (cols - 1)) / cols);
         var bottoms = new double[cols];
+        var placed = new List<(Control el, int col, Rect rect)>();
+        var lastInCol = new int[cols];
+        Array.Fill(lastInCol, -1);
         int next = 0;
+
+        void AlignSegment()
+        {
+            if (cols <= 1) return;
+            double maxBottom = bottoms.Max();
+            for (int c = 0; c < cols; c++)
+            {
+                int idx = lastInCol[c];
+                if (idx >= 0 && bottoms[c] < maxBottom && placed[idx].el is Border)
+                {
+                    var item = placed[idx];
+                    var r = item.rect;
+                    placed[idx] = (item.el, item.col, new Rect(r.X, r.Y, r.Width, r.Height + (maxBottom - bottoms[c])));
+                    bottoms[c] = maxBottom;
+                }
+                lastInCol[c] = -1;
+            }
+        }
+
         foreach (var child in Children)
         {
-            if (!child.IsVisible) { place(child, default); continue; }
+            if (!child.IsVisible)
+            {
+                if (measure) child.Measure(default);
+                continue;
+            }
             if (GetSpanAll(child))
             {
+                AlignSegment();
                 double y = bottoms.Max();
-                place(child, new Rect(0, y, width, child.DesiredSize.Height));
-                Array.Fill(bottoms, y + child.DesiredSize.Height);
+                if (measure) child.Measure(new Size(width, double.PositiveInfinity));
+                double h = child.DesiredSize.Height;
+                placed.Add((child, -1, new Rect(0, y, width, h)));
+                Array.Fill(bottoms, y + h);
                 next = 0;
                 continue;
             }
             int hint = GetColumn(child);
             int col = hint >= 0 ? Math.Min(hint, cols - 1) : next++ % cols;
-            place(child, new Rect(col * (colWidth + Gap), bottoms[col], colWidth, child.DesiredSize.Height));
-            bottoms[col] += child.DesiredSize.Height;
+            double x = col * (colWidth + Gap), top = bottoms[col];
+            if (measure) child.Measure(new Size(colWidth, double.PositiveInfinity));
+            double ch = child.DesiredSize.Height;
+            lastInCol[col] = placed.Count;
+            placed.Add((child, col, new Rect(x, top, colWidth, ch)));
+            bottoms[col] += ch;
         }
+        AlignSegment();
+
+        if (!measure)
+            foreach (var (el, _, rect) in placed)
+                el.Arrange(rect);
+
         return bottoms.Max();
     }
 }

@@ -14,13 +14,16 @@
             <Setter Property="Foreground" Value="{DynamicResource AccentFg}"/>
             <Setter Property="Background" Value="{DynamicResource Neutral}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="14,6"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
+                        <Grid MinHeight="{TemplateBinding MinHeight}">
                             <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}"
                                     BorderBrush="#59000000" BorderThickness="0,0,0,3">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -47,10 +50,11 @@
             <Setter Property="Foreground" Value="{DynamicResource SecondaryBtnFg}"/>
         </Style>
         <Style x:Key="HelpBtn" TargetType="Button" BasedOn="{StaticResource Btn2}">
-            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Margin" Value="8,0,0,0"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="SegBtn" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource HeaderMuted}"/>
@@ -109,21 +113,25 @@
             </Setter>
         </Style>
         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="MinHeight" Value="36"/>
             <Setter Property="FontFamily" Value="Bahnschrift, Leelawadee UI"/>
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="15.5"/>
             <Setter Property="Background" Value="{DynamicResource InputBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
-            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="FontSize" Value="14.5"/>
             <Setter Property="Background" Value="{DynamicResource InputBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
-            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
         <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
@@ -192,6 +200,8 @@
         </Style>
         <Style x:Key="ChipBox" TargetType="Border">
             <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Background" Value="{DynamicResource CardBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="2"/>
@@ -201,11 +211,12 @@
         <!-- สีตัวหนังสือของ SegBtn มีไว้ใช้บนแถบหัวสีเข้ม บนการ์ดต้องใช้ Muted ไม่งั้นธีมสว่างอ่านไม่ออก -->
         <Style x:Key="ChipBtn" TargetType="RadioButton" BasedOn="{StaticResource SegBtn}">
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Padding" Value="11,4"/>
         </Style>
         <Style x:Key="StepBtn" TargetType="Button" BasedOn="{StaticResource Btn2}">
-            <Setter Property="Width" Value="40"/>
-            <Setter Property="Padding" Value="0,4"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0"/>
         </Style>
         <Style x:Key="StepBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
@@ -274,7 +285,7 @@
         </Style>
         <!-- แท็บแบบปุ่มเมนูในเกม: แท็บที่เลือกเป็นแผงน้ำเงิน ตัวอักษรทอง -->
         <Style TargetType="TabItem">
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="14.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -282,7 +293,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="B" Background="Transparent" CornerRadius="10" Padding="18,8" Margin="0,0,6,6"
+                        <Border x:Name="B" Background="Transparent" CornerRadius="10" MinHeight="40" Padding="12,7" Margin="0,0,5,6"
                                 BorderThickness="2" BorderBrush="Transparent">
                             <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -433,19 +444,19 @@
                     <Border x:Name="InstanceTag" Visibility="Collapsed" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="9" Padding="9,3" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="ชื่อของแอปชุดนี้">
                         <TextBlock x:Name="TxtInstance" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" MaxWidth="120" TextTrimming="CharacterEllipsis"/>
                     </Border>
-                    <Border Background="{DynamicResource SegBg}" CornerRadius="9" Padding="3" Margin="16,0,0,0" VerticalAlignment="Center"
+                    <Border Background="{DynamicResource SegBg}" CornerRadius="10" MinHeight="36" Padding="3" Margin="16,0,0,0" VerticalAlignment="Center"
                             ToolTip="สลับโหมดสว่าง / มืด">
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <RadioButton x:Name="BtnThemeLight" GroupName="Theme" Content="☀ สว่าง" AutomationProperties.Name="สว่าง" Checked="ThemeLight_Click" Style="{StaticResource SegBtn}"/>
                             <RadioButton x:Name="BtnThemeDark" GroupName="Theme" Content="🌙 มืด" AutomationProperties.Name="มืด" Checked="ThemeDark_Click" Style="{StaticResource SegBtn}"/>
                         </StackPanel>
                     </Border>
-                    <Button x:Name="BtnVersion" Content="v0.0.0" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="10,0,0,0" VerticalAlignment="Center"
+                    <Button x:Name="BtnVersion" Content="v0.0.0" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="12,5" Margin="10,0,0,0" VerticalAlignment="Center"
                             ToolTip="คลิกเพื่อเช็กเวอร์ชันล่าสุดและอัปเดต" AutomationProperties.Name="เช็กเวอร์ชันและอัปเดต"/>
                 </StackPanel>
                 <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <Border x:Name="Pill" Background="#4A4D55" CornerRadius="14" Padding="14,6" Margin="0,0,14,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtRun" Text="หยุดอยู่" Foreground="White" FontWeight="SemiBold"/>
+                    <Border x:Name="Pill" Background="#4A4D55" CornerRadius="10" MinHeight="36" Padding="14,0" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtRun" Text="หยุดอยู่" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </Border>
                     <Button x:Name="BtnStart" Content="▶ เริ่มฟาร์ม" Click="Start_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}"/>
                     <Button x:Name="BtnPause" Content="⏸ พัก" Click="Pause_Click" IsEnabled="False" Style="{StaticResource Btn}" Background="{DynamicResource Warn}" Foreground="White"/>
@@ -457,24 +468,33 @@
             </DockPanel>
         </Border>
 
-        <!-- แถบบันทึกย้ายไปอยู่ขวาบนระดับเดียวกับแถบเมนูแล้ว -->
+        <!-- แถบบันทึกขนาดใหญ่เด่นชัดอยู่ขวาบนระดับเดียวกับแถบเมนู -->
         <Grid Margin="8,6,8,8">
             <Border x:Name="SaveBar" Panel.ZIndex="10" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1.5"
-                    CornerRadius="9" Padding="8,4" Margin="0,1,2,0" Visibility="Collapsed">
+                    Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="2"
+                    CornerRadius="12" Padding="12,6" Margin="0,-2,2,0" Visibility="Collapsed" Effect="{StaticResource NumShadow}">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="TxtDirty" Text="● ยังไม่บันทึก" Foreground="{DynamicResource DirtyText}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
-                    <TextBlock x:Name="TxtSaved" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock x:Name="TxtDirty" Text="● ยังไม่ได้บันทึก" Foreground="#FFD45E" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="TxtSaved" Foreground="#8EE6A8" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <Button x:Name="BtnDiscard" Content="ยกเลิก" Click="DiscardSettings_Click" Style="{StaticResource Btn2}" Padding="10,4" FontSize="13" Margin="0,0,6,0" Visibility="Collapsed" ToolTip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
-                    <Button x:Name="BtnSave" Content="💾 บันทึก" Click="SaveSettings_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="12,4" FontSize="13" Margin="0" ToolTip="บันทึกการตั้งค่า (Ctrl+S)"/>
+                    <Button x:Name="BtnDiscard" Content="ยกเลิก" Click="DiscardSettings_Click" Style="{StaticResource Btn2}" MinHeight="40" Padding="14,7" FontSize="14.5" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
+                    <Button x:Name="BtnSave" Content="💾 บันทึกการตั้งค่า" Click="SaveSettings_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" MinHeight="40" Padding="20,7" FontSize="15.5" FontWeight="Bold" Margin="0" ToolTip="บันทึกการตั้งค่า (Ctrl+S)"/>
                 </StackPanel>
             </Border>
 
             <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" SelectionChanged="Tabs_Changed">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" IsItemsHost="True" Margin="0,0,260,2"
+                                       KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                        </DockPanel>
+                    </ControlTemplate>
+                </TabControl.Template>
             <!-- ================= DASHBOARD ================= -->
             <TabItem Header="แดชบอร์ด">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0">
@@ -1949,16 +1969,16 @@
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0" Padding="18,14,18,6">
                         <DockPanel>
-                            <DockPanel DockPanel.Dock="Top">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                                    <Button x:Name="BtnToggleBagFilter" Content="🔽 ซ่อนตัวกรอง" Click="ToggleBagFilter_Click" Style="{StaticResource Btn2}" Padding="10,6" Margin="0,0,8,0" ToolTip="ซ่อนหรือแสดงแถบตัวกรอง"/>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BtnToggleBagFilter" Content="🔽 ซ่อนตัวกรอง" Click="ToggleBagFilter_Click" Style="{StaticResource Btn2}" Padding="12,6" Margin="0,0,8,0" ToolTip="ซ่อนหรือแสดงแถบตัวกรอง"/>
                                     <Button Content="? อธิบาย" Click="Help_Click" Tag="bag" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
-                                    <Button x:Name="BtnBagRead" Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,7" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของทุกชิ้น ไม่ต้องกลับแคมป์"/>
-                                    <Button x:Name="BtnStoreRead" Content="📦 ตรวจคลัง" Click="StoreRead_Click" Style="{StaticResource Btn2}" Padding="14,7" Margin="8,0,0,0" ToolTip="พาตัวละครไปหาลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของทุกชิ้น"/>
+                                    <Button x:Name="BtnBagRead" Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของทุกชิ้น ไม่ต้องกลับแคมป์"/>
+                                    <Button x:Name="BtnStoreRead" Content="📦 ตรวจคลัง" Click="StoreRead_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="8,0,0,0" ToolTip="พาตัวละครไปหาลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของทุกชิ้น"/>
                                 </StackPanel>
-                                <WrapPanel>
-                                    <Border x:Name="BoxBagWhere" Style="{StaticResource ChipBox}" Margin="0,0,12,6"><WrapPanel x:Name="ChipBagWhere"/></Border>
-                                    <TextBlock x:Name="TxtBagState" Style="{StaticResource Label}" FontSize="13.5" VerticalAlignment="Center" Margin="0,0,0,6" Text="กด &quot;ตรวจกระเป๋า&quot; เพื่ออ่านของทุกชิ้นจากเกม (อ่านอย่างเดียว ไม่กดอะไรในเกม)"/>
+                                <WrapPanel VerticalAlignment="Center">
+                                    <Border x:Name="BoxBagWhere" Style="{StaticResource ChipBox}" Margin="0,0,12,0"><WrapPanel x:Name="ChipBagWhere"/></Border>
+                                    <TextBlock x:Name="TxtBagState" Style="{StaticResource Label}" FontSize="13.5" VerticalAlignment="Center" Margin="0" Text="กด &quot;ตรวจกระเป๋า&quot; เพื่ออ่านของทุกชิ้นจากเกม (อ่านอย่างเดียว ไม่กดอะไรในเกม)"/>
                                 </WrapPanel>
                             </DockPanel>
                             <StackPanel x:Name="PnlBagFilter" DockPanel.Dock="Top" Margin="0,2,0,0">

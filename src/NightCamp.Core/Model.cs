@@ -421,6 +421,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public bool LifeDepleted { get; init; }
     /// <summary>ย้าย CH ไม่ได้เพราะติดคูลดาวน์ (เหลืออีกกี่วินาที)</summary>
     public int? ChannelWaitSeconds { get; init; }
+    /// <summary>ค่าวาร์ปที่ใช้จริงตอนสั่ง Travel/WarpToCamp (เหรียญ)</summary>
+    public long? WarpCost { get; init; }
     public static CommandResult Success(string? detail = null) => new(true, detail);
     public static CommandResult Fail(string detail) => new(false, detail);
 }

@@ -669,10 +669,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     {
         await StopQuestAuto(ct);
         await CloseWindows(ct);
+        long warpCost = await EvalAsync<long>($$"""
+            (name => { try { const id = Object.keys(NC.MAPS).find(k => NC.MAPS[k].name === name), w = id && NC.MapWin.kit.warpOf(id);
+              return w && typeof w.cost === 'number' ? Math.round(w.cost) : 0; } catch (e) { return 0; } })({{JsonSerializer.Serialize(c.Map.Name)}})
+            """, ct);
         // เงินไม่พอค่าวาร์ป: ปุ่มวาร์ปกดได้แต่ไม่ไปไหน แอปเคยรอ/กดซ้ำจนยาหมดแล้วตาย · อ่านราคาไม่ได้ = ลองวาร์ปตามเดิม
-        bool noGold = await EvalAsync<bool>($$"""
-            (name => { try { const p = window.__nc.game.player, id = Object.keys(NC.MAPS).find(k => NC.MAPS[k].name === name), w = id && NC.MapWin.kit.warpOf(id);
-              return !!w && typeof w.cost === 'number' && (p.coins ?? p.gold ?? Infinity) < w.cost; } catch (e) { return false; } })({{JsonSerializer.Serialize(c.Map.Name)}})
+        bool noGold = warpCost > 0 && await EvalAsync<bool>($$"""
+            (cost => { try { const p = window.__nc.game.player; return (p.coins ?? p.gold ?? Infinity) < cost; } catch (e) { return false; } })({{warpCost}})
             """, ct);
         if (noGold && (warpOnly || c.FromField)) return CommandResult.Fail(FailCodes.NoGold);
         // ตัวละครใหม่/เงินหมด: เดินไปเอง (วาร์ปแมประหว่างทางที่จ่ายไหว) แทนกดวาร์ปที่ไม่ไปไหน (เคยกดซ้ำ 3 รอบแล้วค้าง 5 นาที)
@@ -738,8 +741,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             }
             bool on = await PressAutoAsync(true, ct); // กด Z ทันทีที่ลง
             var what = zone == c.Map.Name ? "วาร์ปถึงแมป" : $"วาร์ปลง {zone}";
-            return on ? CommandResult.Success(what + " เปิด AUTO แล้ว") with { LandedMap = zone }
-                      : CommandResult.Fail(what + " แต่เปิด AUTO ไม่ติด");
+            return on ? CommandResult.Success(what + " เปิด AUTO แล้ว") with { LandedMap = zone, WarpCost = warpCost > 0 ? warpCost : null }
+                      : CommandResult.Fail(what + " แต่เปิด AUTO ไม่ติด") with { WarpCost = warpCost > 0 ? warpCost : null };
         }
         else
         {
@@ -752,7 +755,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (!sent) { await CloseWindows(ct); return CommandResult.Fail(warpOnly ? "ไม่เห็นปุ่มวาร์ป" : "ไม่เห็นปุ่ม ให้บอทล่าตัวนี้"); }
         await Pause(ct);
         if (await AnyWindowOpen(ct)) await Key("Escape", ct);
-        return CommandResult.Success(m.Success ? $"Lv {m.Groups[1].Value}–{m.Groups[2].Value}" : null);
+        return CommandResult.Success(m.Success ? $"Lv {m.Groups[1].Value}–{m.Groups[2].Value}" : null) with { WarpCost = sent && warpCost > 0 ? warpCost : null };
     }
 
     sealed record WalkPlan(string? To, int Here, string? WarpId, string? WarpName, int WarpHops, long WarpCost, string? Err);
@@ -816,7 +819,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             if (plan.WarpHops == 0)
             {
                 bool on = await PressAutoAsync(true, ct); // วาร์ปลงปุ๊บเปิด AUTO ไม่ยืนให้มอนรุม
-                return CommandResult.Success($"วาร์ปถึง {c.Map.Name}" + (on ? " เปิด AUTO แล้ว" : "")) with { LandedMap = c.Map.Name };
+                return CommandResult.Success($"วาร์ปถึง {c.Map.Name}" + (on ? " เปิด AUTO แล้ว" : "")) with { LandedMap = c.Map.Name, WarpCost = plan.WarpCost > 0 ? plan.WarpCost : null };
             }
             how = $"วาร์ปไป {plan.WarpName} ({plan.WarpCost:N0} เหรียญ) แล้วเดินต่อ {plan.WarpHops} แมป";
         }
@@ -834,10 +837,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         {
             // กลับแคมป์: ไม่เปิด AUTO ตอนถึง และเลิกเฝ้าแมปฟาร์มที่ค้างจากรอบก่อน (ไม่งั้นเปิด AUTO กลางทางแล้วหยุดเดิน)
             await EvalAsync<bool>("(() => { if (window.__ncWalkWatch) clearInterval(window.__ncWalkWatch); window.__ncWalkWatch = null; return true; })()", ct);
-            return CommandResult.Success(how) with { Walking = true };
+            return CommandResult.Success(how) with { Walking = true, WarpCost = plan.WarpCost > 0 ? plan.WarpCost : null };
         }
         await ArriveWatch(plan.To, null, null, 0, ct);
-        return CommandResult.Success($"ยังไม่เคยไป {c.Map.Name}: {how}") with { Walking = true };
+        return CommandResult.Success($"ยังไม่เคยไป {c.Map.Name}: {how}") with { Walking = true, WarpCost = plan.WarpCost > 0 ? plan.WarpCost : null };
     }
 
     /// <summary>

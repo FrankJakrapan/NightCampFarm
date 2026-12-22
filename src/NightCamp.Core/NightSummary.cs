@@ -33,14 +33,18 @@ public sealed class NightSummary
     public long Sold { get; init; }
     /// <summary>เงินที่ได้จากการขายของที่ติ๊กไว้ (sell_picks)</summary>
     public long PickSold { get; init; }
-    /// <summary>เงินที่ได้จากดรอปมอน / รางวัล / อื่น ๆ (นอกเหนือจากการขาย)</summary>
+    /// <summary>เงินที่ได้จากดรอปมอน / รางวัล / ตลาด / อื่น ๆ (นอกเหนือจากการขาย)</summary>
     public long DropOrOtherGold => Math.Max(0, GoldEarned - Sold - PickSold);
     /// <summary>ค่ายาและไอเทมที่ซื้อจากร้านลุงโกโก้</summary>
     public long ShopPotionsSpent { get; init; }
     /// <summary>ค่าซ่อมอุปกรณ์</summary>
     public long RepairSpent { get; init; }
-    /// <summary>รายจ่ายอื่น ๆ (ค่าวาร์ป เมล็ด ตลาด ฯลฯ)</summary>
-    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent);
+    /// <summary>ค่าวาร์ปทั้งหมด (แยกชัดเจนจากค่าใช้จ่ายอื่น)</summary>
+    public long WarpSpent { get; init; }
+    /// <summary>ค่าซื้อเมล็ดผัก/วัตถุดิบอาชีพเสริม</summary>
+    public long LifeBuySpent { get; init; }
+    /// <summary>รายจ่ายอื่น ๆ ที่ไม่ตรงกับหมวดข้างต้น</summary>
+    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent - WarpSpent - LifeBuySpent);
     public int ShopTrips { get; init; }
     public long? Kills { get; init; }
     public double? KillsPerHour => Kills is { } k && (FarmTotal.TotalHours > 0 ? FarmTotal.TotalHours : ((End ?? Start ?? default) - (Start ?? default)).TotalHours) is > 0 and var hrs ? k / hrs : null;
@@ -71,7 +75,8 @@ public sealed class NightSummary
         (int, double)? first = null, last = null;
         int deaths = 0, potions = 0, trips = 0;
         long? firstGold = null, lastGold = null, prevGold = null, prevKills = null;
-        long earned = 0, spent = 0, sold = 0, pickSold = 0, shopPotions = 0, repairSpent = 0, killsTotal = 0;
+        long earned = 0, spent = 0, sold = 0, pickSold = 0, shopPotions = 0, repairSpent = 0, warpSpent = 0, lifeBuySpent = 0, killsTotal = 0;
+        long pendingShopSold = 0, pendingShopPaid = 0, pendingPickSold = 0, pendingWarpCost = 0;
         bool hasKills = false;
 
         void CloseFarm(DateTimeOffset at)
@@ -122,12 +127,28 @@ public sealed class NightSummary
                     }
                     if (long.TryParse(S(e, "gold"), out var gold))
                     {
+                        // กันค่า 0 ชั่วคราวตอนเปลี่ยนหน้า/โหลด (เช่น 100,000 -> 0 -> 100,000) ไม่ให้บวกรายรับ-รายจ่ายหลอก
+                        if (gold == 0 && prevGold is > 0) break;
                         firstGold ??= gold;
                         if (prevGold is { } pg)
                         {
-                            var dg = gold - pg;
-                            if (dg > 0) earned += dg;
-                            else if (dg < 0) spent += -dg;
+                            var rawDelta = gold - pg;
+                            var knownNet = (pendingShopSold + pendingPickSold) - (pendingShopPaid + pendingWarpCost);
+                            if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0)
+                            {
+                                // แยกยอดขาย/ซื้อ/ซ่อม/วาร์ปเต็มจำนวนไม่ให้หักกลบกันเอง
+                                earned += pendingShopSold + pendingPickSold;
+                                spent += pendingShopPaid + pendingWarpCost;
+                                var otherDelta = rawDelta - knownNet;
+                                if (otherDelta > 0) earned += otherDelta;
+                                else if (otherDelta < 0) spent += -otherDelta;
+                                pendingShopSold = 0; pendingShopPaid = 0; pendingPickSold = 0; pendingWarpCost = 0;
+                            }
+                            else
+                            {
+                                if (rawDelta > 0) earned += rawDelta;
+                                else if (rawDelta < 0) spent += -rawDelta;
+                            }
                         }
                         prevGold = gold;
                         lastGold = gold;
@@ -142,12 +163,38 @@ public sealed class NightSummary
                 case "shop_trip":
                     trips++;
                     var det = S(e, "detail");
-                    sold += SoldIn(det);
-                    shopPotions += PaidIn(det);
-                    repairSpent += RepairIn(det);
+                    var sAmt = LongField(e, "sold") ?? SoldIn(det);
+                    var pAmt = LongField(e, "paid_potions") ?? PaidIn(det);
+                    var rAmt = LongField(e, "paid_repair") ?? RepairIn(det);
+                    sold += sAmt;
+                    shopPotions += pAmt;
+                    repairSpent += rAmt;
+                    pendingShopSold += sAmt;
+                    pendingShopPaid += pAmt + rAmt;
                     break;
                 case "sell_picks":
-                    pickSold += SoldIn(S(e, "detail"));
+                    var pkAmt = LongField(e, "gold") ?? SoldIn(S(e, "detail"));
+                    pickSold += pkAmt;
+                    pendingPickSold += pkAmt;
+                    break;
+                case "warp":
+                    if (LongField(e, "cost") is { } wc && wc > 0)
+                    {
+                        warpSpent += wc;
+                        pendingWarpCost += wc;
+                    }
+                    break;
+                case "season_life":
+                    if (S(e, "action") == "travel_spot" && WarpCostIn(S(e, "detail")) is > 0 and var lwc)
+                    {
+                        warpSpent += lwc;
+                        pendingWarpCost += lwc;
+                    }
+                    else if (LongField(e, "cost") is > 0 and var lbc)
+                    {
+                        lifeBuySpent += lbc;
+                        pendingShopPaid += lbc;
+                    }
                     break;
                 case "dead":
                     deaths++;
@@ -179,6 +226,12 @@ public sealed class NightSummary
         var unclear = total - farmTotal - disc;
         if (unclear < TimeSpan.Zero) unclear = TimeSpan.Zero;
 
+        // ถ้ารอบจบหลัง shop_trip/warp โดยยังไม่มี progress ปิดท้าย ให้นับยอดที่รู้แน่ชัดรวมไปด้วย
+        if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0)
+        {
+            earned += pendingShopSold + pendingPickSold;
+            spent += pendingShopPaid + pendingWarpCost;
+        }
         return new NightSummary
         {
             SessionId = sessionId,
@@ -205,6 +258,8 @@ public sealed class NightSummary
             PickSold = pickSold,
             ShopPotionsSpent = shopPotions,
             RepairSpent = repairSpent,
+            WarpSpent = warpSpent,
+            LifeBuySpent = lifeBuySpent,
             ShopTrips = trips,
             Kills = hasKills ? killsTotal : null,
         };
@@ -227,7 +282,12 @@ public sealed class NightSummary
         {
             sb.AppendLine($"เงิน {FirstGold:N0} → {LastGold:N0} · ได้ +{GoldEarned:N0} · ใช้ -{GoldSpent:N0} · สุทธิ {(gg >= 0 ? "+" : "")}{gg:N0} · เหลือ {LastGold:N0}");
             if (GoldEarned > 0) sb.AppendLine($"  • รายรับ: ดรอป/อื่น ๆ +{DropOrOtherGold:N0} · ขายร้าน +{Sold:N0}" + (PickSold > 0 ? $" · ขายที่ติ๊ก +{PickSold:N0}" : ""));
-            if (GoldSpent > 0) sb.AppendLine($"  • รายจ่าย: ค่ายา/ของ -{ShopPotionsSpent:N0}" + (RepairSpent > 0 ? $" · ซ่อม -{RepairSpent:N0}" : "") + (OtherSpent > 0 ? $" · วาร์ป/อื่น ๆ -{OtherSpent:N0}" : ""));
+            if (GoldSpent > 0)
+                sb.AppendLine($"  • รายจ่าย: ค่ายา/ของ -{ShopPotionsSpent:N0}"
+                    + (RepairSpent > 0 ? $" · ซ่อม -{RepairSpent:N0}" : "")
+                    + (WarpSpent > 0 ? $" · ค่าวาร์ป -{WarpSpent:N0}" : "")
+                    + (LifeBuySpent > 0 ? $" · อาชีพเสริม -{LifeBuySpent:N0}" : "")
+                    + (OtherSpent > 0 ? $" · อื่น ๆ -{OtherSpent:N0}" : ""));
         }
         if (Kills is { } km)
             sb.AppendLine($"ฆ่ามอน {km:N0} ตัว" + (KillsPerHour is { } kph ? $" ({kph:N0} ตัว/ชม.)" : ""));
@@ -268,6 +328,16 @@ public sealed class NightSummary
         var m = System.Text.RegularExpressions.Regex.Match(detail, @"ซ่อม[^·]*?([\d,]+)");
         return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
     }
+
+    internal static long WarpCostIn(string? detail)
+    {
+        if (detail == null) return 0;
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"\(([\d,]+)\s*เหรียญ\)");
+        return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
+    }
+
+    static long? LongField(JsonObject e, string k) =>
+        long.TryParse(S(e, k), out var v) ? v : null;
 
     static DateTimeOffset T(JsonObject e) => DateTimeOffset.Parse(e["t"]!.GetValue<string>());
     static string? S(JsonObject e, string k) => e[k]?.ToString();
