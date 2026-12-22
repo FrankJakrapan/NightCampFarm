@@ -474,6 +474,68 @@ public sealed partial class CdpGame
                   const skills = ['mine', 'wood', 'fish', 'farm'];
                   const have = Object.fromEntries(skills.map(k => [k, L.lvOf ? (L.lvOf(p, k) || 1) : 1]));
                   const tier = Object.fromEntries(skills.map(k => [k, L.toolTier && L.SKILLS[k] ? (L.toolTier(p, L.SKILLS[k].tool) || 0) : 99]));
+                  // ข้อมูลจุดเกิดอาชีพเสริมจาก Night Camp Wiki (ใช้เมื่อแมปยังไม่ถูกโหลด world)
+                  const GUIDE = {
+                    mine: {
+                      homefarm:  [[1,1,14]],
+                      batcave:   [[1,1,14],[3,1,17]],
+                      quarry1:   [[1,1,14],[3,1,17],[6,1,24]],
+                      quarry2:   [[1,1,14],[3,1,17],[6,1,24]],
+                      quarry3:   [[1,1,14],[3,1,17],[6,1,24]],
+                      antmine1:  [[6,1,24],[10,2,32]],
+                      antmine2:  [[6,1,24],[10,2,32],[13,2,40]],
+                      antmine3:  [[6,1,24],[10,2,32],[13,2,40]],
+                      crypt1:    [[13,2,40],[16,2,50],[18,3,58]],
+                      crypt2:    [[13,2,40],[16,2,50],[18,3,58]],
+                      silver1:   [[10,2,32],[13,2,40],[16,2,50],[18,3,58]],
+                      silver2:   [[13,2,40],[16,2,50],[18,3,58]],
+                      canyon:    [[20,3,62]],
+                      canyon2:   [[20,3,62]],
+                      volcano:   [[23,3,75],[25,4,85]],
+                      lavavent1: [[23,3,75],[25,4,85],[28,4,120]],
+                      lavavent2: [[23,3,75],[25,4,85],[28,4,120]],
+                      meteor1:   [[23,3,75],[25,4,85],[28,4,120]],
+                      meteor2:   [[23,3,75],[25,4,85],[28,4,120]],
+                      meteor3:   [[23,3,75],[25,4,85],[28,4,120]],
+                      meteor4:   [[25,4,85],[28,4,120]],
+                      meteor5:   [[25,4,85],[28,4,120]],
+                      meteor6:   [[25,4,85],[28,4,120]],
+                      meteor7:   [[25,4,85],[28,4,120]],
+                      puppet2:   [[28,4,120]],
+                      grave1:    [[28,4,120]],
+                      grave2:    [[28,4,120]],
+                      bell6:     [[28,4,120]],
+                    },
+                    wood: {
+                      meadow:    [[1,1,12]],
+                      homefarm:  [[1,1,14]],
+                      farm:      [[1,1,14]],
+                      graveyard: [[1,1,14]],
+                      woods:     [[1,1,14],[5,1,22]],
+                      wind:      [[5,1,22]],
+                      marsh:     [[9,2,32]],
+                      swamp:     [[9,2,32]],
+                      swamp2:    [[9,2,32]],
+                      burnt:     [[13,2,40]],
+                      volcano:   [[13,2,40]],
+                      canyon:    [[17,3,55]],
+                      nroad:     [[21,3,70]],
+                      lake:      [[5,1,22],[21,3,70]],
+                      prime:     [[25,4,95]],
+                    },
+                    fish: {
+                      homefarm:  [[1,1,10],[5,1,16],[12,1,24],[20,1,35]],
+                      marsh:     [[1,1,12],[4,1,16],[6,1,20],[8,1,24],[9,1,26]],
+                      graveyard: [[8,1,24],[12,1,30]],
+                      woods:     [[10,1,28],[14,1,34]],
+                      swamp:     [[9,1,26],[14,1,34],[16,1,38]],
+                      lake:      [[1,1,12],[3,1,14],[5,1,18],[12,1,28],[15,1,36],[18,1,42],[20,1,48],[26,1,65]],
+                      volcano:   [[20,3,50],[22,3,60],[28,3,90]],
+                    },
+                    farm: {
+                      homefarm:  [[1,1,10]],
+                    },
+                  };
                   const out = [];
                   for (const [id, M] of Object.entries(NC.MAPS)) {
                     if (!M || !M.name || M.pvp || M.gwar) continue;
@@ -509,6 +571,10 @@ public sealed partial class CdpGame
                     }
                     if (!raw.length && Array.isArray(M.ponds) && M.ponds.length) raw.push({ skill: 'fish', lv: 1, exp: 10 });
                     if (!raw.length && Array.isArray(M.lfPlots) && M.lfPlots.length) raw.push({ skill: 'farm', lv: 1, exp: 10 });
+                    for (const sk of skills) {
+                      const gNodes = (GUIDE[sk] && GUIDE[sk][id]) || [];
+                      for (const [lv0, tr0, xp0] of gNodes) raw.push({ skill: sk, lv: lv0, tier: tr0, exp: xp0 });
+                    }
 
                     for (const sk of skills) {
                       const usable = raw.filter(n => n.skill === sk && have[sk] >= (n.lv || 1) && (!n.tier || tier[sk] >= n.tier));
