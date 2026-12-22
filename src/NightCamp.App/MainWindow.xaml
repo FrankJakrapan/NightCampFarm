@@ -2622,6 +2622,171 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- ================= MONEY MAP TEST ================= -->
+            <!-- หน้าตาแบบเดียวกับหน้าตั้งค่า: หัวหน้า · การ์ด 2 คอลัมน์ (แคบ = คอลัมน์เดียว) · ปุ่ม −/+ · สวิตช์พร้อมคำอธิบาย -->
+            <TabItem x:Name="TabMoney" Header="ทดสอบแมปเงิน">
+                <DockPanel x:Name="MoneyContent" Margin="4,10,4,4">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,12,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="moneytest" Style="{StaticResource HelpBtn}"/>
+                            <Button x:Name="BtnMoneyRun" Content="▶ เริ่มทดสอบ" Click="MoneyRun_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="ทดสอบแมปเงิน" Style="{StaticResource Title}" FontSize="26"/>
+                            <TextBlock Text="หาแมปที่ฟาร์มแล้วได้เงินเยอะที่สุด: แอปพาไปฟาร์มจริงทีละแมป นับเหรียญและของดรอปที่ได้ หักค่ายา แล้วเทียบผล" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,12,4">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="⏳" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="TxtMoneyNow" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       Text="แอปพาไปฟาร์มทีละแมปด้วยระบบของเกม (กด M เลือกแมป วาร์ป เปิด AUTO) จับเวลาแมปละกี่นาทีตามที่ตั้ง แล้วเทียบเงินที่ได้จริง"/>
+                        </DockPanel>
+                    </Border>
+                    <TabControl x:Name="MoneyTabs" Background="Transparent" BorderThickness="0" Margin="0,4,0,0">
+                        <TabItem Header="ตั้งค่าทดสอบ">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2" Margin="0,10,12,0">
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
+                                            <TextBlock Text="⏱  ทดสอบกี่แมป นานเท่าไร" Style="{StaticResource CardTitle}"/>
+                                            <local:ResponsiveColumns MinColumnWidth="220" MaxColumns="2">
+                                                <StackPanel Margin="0,0,0,14">
+                                                    <TextBlock Text="จำนวนแมป" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbMoneyMaps|-1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด จำนวนแมป"/>
+                                                        <TextBox x:Name="TbMoneyMaps" Style="{StaticResource StepBox}" ToolTip="1–30 แมป" AutomationProperties.Name="จำนวนแมป"/>
+                                                        <Button Content="+" Tag="TbMoneyMaps|1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม จำนวนแมป"/>
+                                                        <TextBlock Text="แมป" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,14">
+                                                    <TextBlock Text="ทดสอบแมปละ" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbMoneyMin|-1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ทดสอบแมปละ"/>
+                                                        <TextBox x:Name="TbMoneyMin" Style="{StaticResource StepBox}" AutomationProperties.Name="ทดสอบแมปละ"
+                                                                 ToolTip="จับเวลาหลังถึงแมปและ AUTO ตีไปแล้ว 20 วิ · นานขึ้น = ผลแม่นขึ้น (5–30 นาที)"/>
+                                                        <Button Content="+" Tag="TbMoneyMin|1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ทดสอบแมปละ"/>
+                                                        <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </local:ResponsiveColumns>
+                                            <TextBlock Style="{StaticResource Label}"
+                                                       Text="ตั้งแค่จำนวนแมปก็พอ ที่เหลือแอปเลือกเอง · อยากให้ลองแมปไหนแน่ ๆ ติ๊กในการ์ด &quot;เลือกแมปที่อยากลองแน่ ๆ&quot; (ลองก่อนตามลำดับที่ติ๊ก) · ของดรอปมาไม่สม่ำเสมอ จับเวลานานขึ้น (10 นาทีขึ้นไป) ผลแม่นขึ้น"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
+                                            <TextBlock Text="🎚  ช่วงเลเวลมอน" Style="{StaticResource CardTitle}"/>
+                                            <CheckBox x:Name="CbMoneyLv" Style="{StaticResource Switch}" Margin="0" AutomationProperties.Name="กำหนดช่วงเลเวลมอนเอง">
+                                                <StackPanel>
+                                                    <TextBlock Text="กำหนดช่วงเลเวลมอนเอง" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="ใช้กับแมปที่แอปเลือก · ปิด = เลือกตามเลเวลตัวละคร" Style="{StaticResource Label}" FontSize="13"/>
+                                                </StackPanel>
+                                            </CheckBox>
+                                            <local:ResponsiveColumns x:Name="PnlMoneyLv" MinColumnWidth="220" MaxColumns="2" Margin="0,16,0,-14" Visibility="{Binding IsChecked, ElementName=CbMoneyLv, Converter={StaticResource BoolVis}}">
+                                                <StackPanel Margin="0,0,0,14">
+                                                    <TextBlock Text="มอนตัวสูงสุดตั้งแต่ Lv" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbMoneyLvMin|-1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด มอนตัวสูงสุดตั้งแต่"/>
+                                                        <TextBox x:Name="TbMoneyLvMin" Style="{StaticResource StepBox}" AutomationProperties.Name="มอนตัวสูงสุดตั้งแต่"/>
+                                                        <Button Content="+" Tag="TbMoneyLvMin|1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม มอนตัวสูงสุดตั้งแต่"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,14">
+                                                    <TextBlock Text="ถึง Lv" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbMoneyLvMax|-1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ถึงเลเวล"/>
+                                                        <TextBox x:Name="TbMoneyLvMax" Style="{StaticResource StepBox}" AutomationProperties.Name="ถึงเลเวล"/>
+                                                        <Button Content="+" Tag="TbMoneyLvMax|1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ถึงเลเวล"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </local:ResponsiveColumns>
+                                            <TextBlock x:Name="TxtMoneyLvAuto" Style="{StaticResource Label}" Margin="0,12,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
+                                            <TextBlock Text="🏁  หลังทดสอบเสร็จ" Style="{StaticResource CardTitle}"/>
+                                            <CheckBox x:Name="CbMoneyApply" Style="{StaticResource Switch}" Margin="0" AutomationProperties.Name="เอาผลไปตั้งแมปหลักและแมปสำรองให้เลย">
+                                                <StackPanel>
+                                                    <TextBlock Text="เอาผลไปตั้งแมปหลักและแมปสำรองให้เลย" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="ปิด = แค่สรุปผลในแท็บผลลัพธ์ แล้วกลับไปฟาร์มแมปหลักเดิม (กดตั้งตามผลทีหลังได้)" Style="{StaticResource Label}" FontSize="13"/>
+                                                </StackPanel>
+                                            </CheckBox>
+                                            <StackPanel Margin="0,16,0,0" Visibility="{Binding IsChecked, ElementName=CbMoneyApply, Converter={StaticResource BoolVis}}">
+                                                <TextBlock Text="แมปหลัก = อันดับ 1 · แมปสำรองอีก" Style="{StaticResource FLabel}"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Content="−" Tag="TbMoneyBackups|-1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด จำนวนแมปสำรอง"/>
+                                                    <TextBox x:Name="TbMoneyBackups" Style="{StaticResource StepBox}" ToolTip="อันดับถัดไปกี่แมป (0–10)" AutomationProperties.Name="จำนวนแมปสำรอง"/>
+                                                    <Button Content="+" Tag="TbMoneyBackups|1" Click="MoneyStep_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม จำนวนแมปสำรอง"/>
+                                                    <TextBlock Text="แมป" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
+                                            <TextBlock Text="🛡  ระหว่างทดสอบ" Style="{StaticResource CardTitle}"/>
+                                            <TextBlock Style="{StaticResource Label}" Text="ไม่ไปล่าบอส ไม่ย้าย CH · ของเต็ม/ยาหมดไปร้านตามปกติ ช่วงที่อยู่นอกแมปไม่นับ (ของที่ขายที่ร้านนับไปแล้วตอนเข้ากระเป๋า)"/>
+                                            <Expander Style="{StaticResource Details}" Header="ข้ามแมปเมื่อไหร่">
+                                                <TextBlock Style="{StaticResource Label}" Text="ตาย / เลือดต่ำกว่า 40% / ไปไม่ได้ / ไปไม่ถึงใน 8 นาที = ข้ามแมปนั้น (เหตุผลอยู่ในแท็บผลลัพธ์)&#10;ไม่นับดันเจี้ยนรายวัน · ข้อมูลแมปใช้ที่แอปอ่านจากเกมเก็บไว้แล้ว ไม่ขอข้อมูลเพิ่ม"/>
+                                            </Expander>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                        <StackPanel>
+                                            <TextBlock Text="🗺  แมปที่จะทดสอบ" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="TxtMoneyListSub" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+                                            <StackPanel x:Name="MoneyQueueList"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                        <StackPanel>
+                                            <TextBlock Text="📌  เลือกแมปที่อยากลองแน่ ๆ" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="TxtMoneyTickHead" Style="{StaticResource Label}" Margin="0,0,0,12"/>
+                                            <Border Style="{StaticResource ChipBox}" Margin="0,0,0,8"><WrapPanel x:Name="ChipMoneyBand"/></Border>
+                                            <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10"><WrapPanel x:Name="ChipMoneyRegion"/></Border>
+                                            <TextBlock Text="ค้นหาชื่อแมปหรือโซน" Style="{StaticResource FLabel}"/>
+                                            <TextBox x:Name="TbMoneyFind" TextChanged="MoneyFind_Changed" AutomationProperties.Name="ค้นหาชื่อแมปหรือโซน"/>
+                                            <TextBlock x:Name="TxtMoneyShown" Style="{StaticResource Label}" Margin="0,8,0,0"/>
+                                            <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                                                <StackPanel x:Name="MoneyMapList" Margin="0,0,8,0"/>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Border>
+                                </local:ResponsiveColumns>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem x:Name="TabMoneyResult" Header="ผลลัพธ์">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="0,10,12,0">
+                                    <Border Style="{StaticResource SetCard}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Button x:Name="BtnMoneyApply" DockPanel.Dock="Right" Content="✅ ตั้งแมปหลัก/สำรองตามผลนี้" Click="MoneyApply_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                                                <TextBlock x:Name="TxtMoneyBest" Text="ยังไม่เคยทดสอบ" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                                            </DockPanel>
+                                            <TextBlock x:Name="TxtMoneySum" Style="{StaticResource Label}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="📊  ทุกแมปที่ทดสอบ" Style="{StaticResource CardTitle}"/>
+                                            <StackPanel x:Name="MoneyRows"/>
+                                            <Expander Style="{StaticResource Details}" Header="ตัวเลขแต่ละช่องคืออะไร">
+                                                <TextBlock Style="{StaticResource Label}"
+                                                           Text="เงินสุทธิ/ชม. = เหรียญ + ของดรอป − ค่ายา ต่อชั่วโมง (นับเฉพาะเวลาที่อยู่ในแมป)&#10;เหรียญ = เหรียญที่เพิ่มในตัวระหว่างฟาร์ม · ของดรอป = ของที่เข้ากระเป๋าคิดราคาขายลุงโกโก้ (อุปกรณ์ วัสดุ ขยะ ไม่นับยาและของใช้) · ค่ายา = ยาแดง/ฟ้าที่ดื่มไปคิดราคาซื้อ&#10;ของที่ขายในตลาดกลางได้แพงกว่าราคาลุงโกโก้ ตัวเลขจริงอาจสูงกว่านี้&#10;อันดับ: เงินสุทธิมากสุดก่อน เฉพาะแมปที่ใช้ยาแดงไม่เกินเกณฑ์ในหน้าตั้งค่า"/>
+                                            </Expander>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
+                </DockPanel>
+            </TabItem>
+
             <!-- ================= SUMMARY ================= -->
             <TabItem Header="สรุป">
                 <DockPanel Margin="4,10,4,4">

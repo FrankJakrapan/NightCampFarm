@@ -271,6 +271,15 @@ public sealed class AppSettings
     public int ExpTestBackups { get; set; } = 2;
     /// <summary>ทดสอบแมป EXP เองทุก ๆ กี่เลเวล (นับจากเลเวลตอนทดสอบครั้งล่าสุด / ตอนเปิดตัวเลือกนี้) · 0 = ปิด</summary>
     public int ExpTestEveryLv { get; set; }
+    /// <summary>เมนูทดสอบแมปเงิน: ตั้งค่าแบบเดียวกับทดสอบแมป EXP แต่แยกกัน (จัดอันดับตามเงินสุทธิต่อชั่วโมง)</summary>
+    public int MoneyTestMaps { get; set; } = 5;
+    public double MoneyTestMinutes { get; set; } = 10;
+    public List<string> MoneyTestList { get; set; } = [];
+    public bool MoneyTestLvOn { get; set; }
+    public int MoneyTestLvMin { get; set; } = 1;
+    public int MoneyTestLvMax { get; set; } = 99;
+    public bool MoneyTestApply { get; set; }
+    public int MoneyTestBackups { get; set; } = 2;
     public string SpPotionPlan { get; set; } = "smart";
     /// <summary>"ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกม: 0 = ไม่ใช้ / 30 / 50 / 70 (ตัวเลือกเดียวกับในเกม)</summary>
     public int AutoHpPercent { get; set; } = 70;

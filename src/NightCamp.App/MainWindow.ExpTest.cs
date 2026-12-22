@@ -119,6 +119,7 @@ public partial class MainWindow
             TxtExpNow.Text = "ยกเลิกการทดสอบแล้ว · กลับไปฟาร์มแมปหลัก";
             return;
         }
+        if (en.MoneyTestRunning) { AppDialog.Show(this, "กำลังทดสอบแมปเงินอยู่ ทดสอบได้ทีละอย่าง: รอให้จบ หรือยกเลิกในเมนูทดสอบแมปเงินก่อน", title); return; }
         if (_runner.Paused) { AppDialog.Show(this, "แอปพักอยู่ (ดูอย่างเดียว) กด ▶ ทำต่อ ก่อน", title); return; }
         if (_catalog.Count == 0) LoadCatalog();
         var cat = OpenMaps();
@@ -207,6 +208,7 @@ public partial class MainWindow
             TxtExpNow.Text = $"กำลังทดสอบ {i}/{tq.Count}: {cur}{clock}";
         }
         else if (running) TxtExpNow.Text = "กำลังเริ่มทดสอบ… (รอรอบตรวจถัดไป)";
+        else if (en?.MoneyTestRunning == true) TxtExpNow.Text = "กำลังทดสอบแมปเงินอยู่ ทดสอบได้ทีละอย่าง: รอให้จบก่อน";
         else if (!TxtExpNow.Text.StartsWith("ยกเลิก", StringComparison.Ordinal))
             TxtExpNow.Text = "แอปพาไปฟาร์มทีละแมปด้วยระบบของเกม (กด M เลือกแมป วาร์ป เปิด AUTO) จับเวลาแมปละกี่นาทีตามที่ตั้ง แล้วเทียบ EXP ที่ได้จริง";
 

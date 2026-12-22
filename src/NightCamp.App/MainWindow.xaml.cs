@@ -347,6 +347,7 @@ public partial class MainWindow : Window
         FollowCharacter(_engine?.State.Character);
         ShowLive(r.Observation);
         RefreshExpTest(r.Observation);
+        RefreshMoneyTest(r.Observation);
         if (_engine is { } en)
         {
             var s = en.State;
@@ -448,6 +449,7 @@ public partial class MainWindow : Window
         foreach (var b in s.BackupMaps) LstBackups.Items.Add(new MapItem(Find(b), BackupWarn(Find(b))));
         CbAutoMapLive.IsChecked = s.AutoPickMap;
         LoadExpTestUi();
+        LoadMoneyTestUi();
         LoadBossSettingsUi();
         CbBoostExp.IsChecked = s.UseExpBoost; CbBoostJob.IsChecked = s.UseJobBoost; CbBoostDrop.IsChecked = s.UseDropBoost;
         TbBoostExpN.Text = s.BoostKeepOf("exp").ToString(); TbBoostJobN.Text = s.BoostKeepOf("job").ToString(); TbBoostDropN.Text = s.BoostKeepOf("drop").ToString();
@@ -901,6 +903,7 @@ public partial class MainWindow : Window
             s.MapRestMinutes = I(TbRestMin.Text, 5, 1440);
             ApplyBossSettingsFromUi();
             ApplyExpSettingsFromUi();
+            ApplyMoneySettingsFromUi();
             s.Save(SettingsPath);
             ShowInstanceName();
             SetDirty(false);
@@ -1499,7 +1502,7 @@ public partial class MainWindow : Window
     void ShowSaveBar()
     {
         if (SaveBar != null && TabSeason != null)
-            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabBoss.IsSelected || TabExp.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabBoss.IsSelected || TabExp.IsSelected || TabMoney.IsSelected ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void SaveShortcut(object sender, System.Windows.Input.KeyEventArgs e)
@@ -1527,7 +1530,7 @@ public partial class MainWindow : Window
         CbLvRange.Click += (_, _) => RefreshBackupWarns();
         TextChangedEventHandler typed = (_, e) =>
         {
-            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind)
+            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind)
             {
                 Validate(tb); if (tb == TbMinRed) Validate(TbBuyRed); MarkDirty();
                 if (tb == TbLvBelow || tb == TbLvAbove) RefreshBackupWarns();
@@ -1544,12 +1547,12 @@ public partial class MainWindow : Window
         RoutedEventHandler toggled = (_, e) =>
         {
             // ติ๊กแมปในรายการทดสอบ EXP มีผลทันที (เข้าคิวรอบที่กำลังทดสอบได้เลย) ไม่ต้องบันทึก
-            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts && c.Parent != ExpMapList) MarkDirty();
+            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts && c.Parent != ExpMapList && c.Parent != MoneyMapList) MarkDirty();
             if (e.OriginalSource is RadioButton { GroupName: var g } && g.StartsWith("Chip")) { MarkDirty(); UpdateNavSummaries(); }
             UpdateAutoEnabled();
         };
         SlRadius.ValueChanged += (_, _) => { RunRadius.Text = ((int)SlRadius.Value).ToString(); MarkDirty(); };
-        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, LogContent, BossContent, ExpContent })
+        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, LogContent, BossContent, ExpContent, MoneyContent })
         {
             page.AddHandler(TextBoxBase.TextChangedEvent, typed);
             page.AddHandler(Selector.SelectionChangedEvent, picked);
@@ -1639,6 +1642,11 @@ public partial class MainWindow : Window
             (int.TryParse(TbExpLvMin.Text.Trim(), out var elo) && int.TryParse(TbExpLvMax.Text.Trim(), out var ehi) && ehi < elo ? "ต้องไม่น้อยกว่าเลเวลเริ่ม" : null);
         _rules[TbExpMin] = () => !double.TryParse(TbExpMin.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var em) ? "ใส่เป็นตัวเลข"
             : em < AppSettings.MinExpTestMinutes || em > 30 ? $"ต้องอยู่ระหว่าง {AppSettings.MinExpTestMinutes:0.#}–30 นาที" : null;
+        R(TbMoneyMaps, 1, 30); R(TbMoneyBackups, 0, 10); R(TbMoneyLvMin, 1, 999);
+        _rules[TbMoneyLvMax] = () => Int(TbMoneyLvMax.Text, 1, 999) ??
+            (int.TryParse(TbMoneyLvMin.Text.Trim(), out var mlo) && int.TryParse(TbMoneyLvMax.Text.Trim(), out var mhi) && mhi < mlo ? "ต้องไม่น้อยกว่าเลเวลเริ่ม" : null);
+        _rules[TbMoneyMin] = () => !double.TryParse(TbMoneyMin.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mm) ? "ใส่เป็นตัวเลข"
+            : mm < AppSettings.MinExpTestMinutes || mm > 30 ? $"ต้องอยู่ระหว่าง {AppSettings.MinExpTestMinutes:0.#}–30 นาที" : null;
 
         // ช่องที่มีปุ่ม −/+ และหน่วยอยู่ข้าง ๆ: ข้อความผิดอยู่ใต้ทั้งแถว
         foreach (var tb in _rules.Keys) _errors[tb] = AddErrorLine(tb.Parent is StackPanel { Orientation: Orientation.Horizontal } row ? row : tb);

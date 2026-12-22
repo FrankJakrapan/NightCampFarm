@@ -120,11 +120,11 @@ public partial class MainWindow
     MiniInfo MiniNow()
     {
         var o = _lastSeen;
-        bool running = _runner?.Running == true, selling = SaleBar.Visibility == Visibility.Visible, testing = _engine is { ExpTestRunning: true };
+        bool running = _runner?.Running == true, selling = SaleBar.Visibility == Visibility.Visible, testing = _engine is { AnyTestRunning: true };
         string? problem = running && TxtStuck.Text is { Length: > 0 } stuck ? stuck : null;
         bool blocked = running && o?.Screen is GameScreen.Blocked or GameScreen.Unknown or GameScreen.Login;
         string head = !running ? _errand != null ? "กำลังทำงานที่สั่ง" : "ไม่ได้ฟาร์มอยู่" : o == null ? TxtRun.Text : DashHeadline.Text;
-        string note = problem ?? (selling ? TxtSale.Text : testing ? TxtExpNow.Text : running ? _lastPlanText : _errand != null ? _errandText ?? "" : "เปิดแอปแล้วกดเริ่มฟาร์มเพื่อเริ่ม");
+        string note = problem ?? (selling ? TxtSale.Text : testing ? (_engine!.MoneyTestRunning ? TxtMoneyNow.Text : TxtExpNow.Text) : running ? _lastPlanText : _errand != null ? _errandText ?? "" : "เปิดแอปแล้วกดเริ่มฟาร์มเพื่อเริ่ม");
         double? job = selling && _sale is { Started: true } sale ? sale.Percent
             : testing && (_engine!.State.TestMeasureSinceUtc != null || _engine.State.TestBankMin > 0) ? Math.Clamp(_engine.State.TestMeasuredMinutes(DateTimeOffset.UtcNow) / _settings.ExpTestMinutes * 100, 0, 100) : null;
         string dot = problem != null || blocked ? "Danger" : !running ? "Neutral" : _runner!.Paused ? "Warn" : "GoodText";

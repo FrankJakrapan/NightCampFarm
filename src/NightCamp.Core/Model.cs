@@ -60,6 +60,13 @@ public sealed record Observation
     public int? RedPotions { get; init; }
     /// <summary>ยาแดงแยกขนาด: red / red_m / red_l</summary>
     public IReadOnlyDictionary<string, int>? RedBySize { get; init; }
+    /// <summary>ยาฟ้าแยกขนาด: blue / blue_m / blue_l</summary>
+    public IReadOnlyDictionary<string, int>? BlueBySize { get; init; }
+    /// <summary>
+    /// ของดรอปในกระเป๋า ถ้าขายลุงโกโก้หมดได้กี่เหรียญ (อุปกรณ์ที่ไม่ได้ใส่ + วัสดุ · ไม่นับยาและของใช้)
+    /// ทดสอบแมปเงินใช้ดูว่าฟาร์มได้ของมูลค่าเท่าไร · null = อ่านไม่ได้
+    /// </summary>
+    public long? LootValue { get; init; }
     /// <summary>ผู้เล่นคนอื่นในแมปนี้ แชนแนลเดียวกัน (null = อ่านไม่ได้)</summary>
     public int? OthersOnMap { get; init; }
     /// <summary>หน้าเกมเปิด (โหลด) มากี่วินาทีแล้ว (null = อ่านไม่ได้)</summary>

@@ -22,9 +22,11 @@ public partial class MainWindow
         _seasonShownAt = null;
         _bookShown = null;
         _expSig = _expListSig = null;
+        _moneySig = _moneyListSig = null;
         TxtPotion.Text = "รออ่าน HP และ VIT จากเกม";
         TxtExpTest.Text = "";
         TxtExpNow.Text = "";
+        TxtMoneyNow.Text = "";
         RenderSeason();
         UpdateNavSummaries();
         if (_bag?.Character != name) SwapBag(name);
@@ -43,6 +45,8 @@ public partial class MainWindow
         catch (IOException) { }
         _expFileLoaded = false;
         _expSig = _expListSig = null;
+        _moneyFileLoaded = false;
+        _moneySig = _moneyListSig = null;
         RenderSeason();
     }
 

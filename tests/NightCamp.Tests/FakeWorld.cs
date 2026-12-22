@@ -53,6 +53,12 @@ public sealed class FakeWorld : IGame
     public List<string> FarmMaps { get; } = [Main, Backup1, Backup2];
     /// <summary>EXP% ต่อนาทีของแต่ละแมป (ไม่มี = 0.05)</summary>
     public Dictionary<string, double> ExpRates { get; } = [];
+    /// <summary>ทดสอบแมปเงิน: มูลค่าของดรอปในกระเป๋า (null = อ่านไม่ได้) · ฟาร์มแล้วเพิ่มตาม LootRates (เหรียญ/นาที) · ไปร้านแล้วขายเป็นเหรียญ</summary>
+    public double? Loot { get; set; }
+    public Dictionary<string, double> LootRates { get; } = [];
+    /// <summary>ยาแดงที่ดื่มไประหว่างฟาร์มแต่ละแมป (ขวด/นาที)</summary>
+    public Dictionary<string, double> PotionRates { get; } = [];
+    double _potAcc;
 
     public FakeWorld(ManualClock clock)
     {
@@ -246,6 +252,8 @@ public sealed class FakeWorld : IGame
         {
             Exp += (ExpRates.TryGetValue(Map, out var er) ? er : 0.05) * minutes;
             Gold += (long)(40 * minutes);
+            if (Loot is { } lt) Loot = lt + (LootRates.TryGetValue(Map, out var lr) ? lr : 0) * minutes;
+            if (PotionRates.TryGetValue(Map, out var pr)) { _potAcc += pr * minutes; int n = (int)_potAcc; _potAcc -= n; RedPotions = Math.Max(0, RedPotions - n); }
         }
         if (Screen == GameScreen.InGame && AutoOn && Map == Camp && minutes > 0)
             Weight = Math.Max(0, Weight - 5);
@@ -296,6 +304,7 @@ public sealed class FakeWorld : IGame
                 AutoBuffsOff = BuffsOff,
                 RedPotions = RedPotions,
                 RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
+                LootValue = Loot is { } lv ? (long)lv : null,
             },
             GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981 },
             GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected], EnteringGame = EnterLocked, CharacterNames = ShowCharNames ? Characters : null },
@@ -375,6 +384,7 @@ public sealed class FakeWorld : IGame
             {
                 ShopTrips.Add(c.Plan);
                 Map = Camp; AutoOn = false; _resting = false; Weight = WeightAfterShop;
+                if (Loot is { } sold) { Gold += (long)sold; Loot = 0; }
                 if (c.Plan.RepairBelowPercent > 0 && Durability < c.Plan.RepairBelowPercent) Durability = 100;
                 RedPotions = c.Plan.Buy.Where(kv => kv.Key.StartsWith("red")).Sum(kv => kv.Value);
                 if (RedLarge != null) RedLarge = c.Plan.Reserve.GetValueOrDefault("red_l");
