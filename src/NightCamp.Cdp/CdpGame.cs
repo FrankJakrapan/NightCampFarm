@@ -75,6 +75,22 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // รูนผนึกโลหิต: HP ฟื้นได้ไม่เกินเพดาน (เช่น 33%) เกมคิดจุดกินยา/วาร์ปของ AUTO จากเพดานนี้ แอปก็คิดจากเพดานเหมือนกัน
       try { const p0 = window.__nc?.game?.player; if (p0 && window.NC && NC.hpTop) o.hpTop = String(Math.round(NC.hpTop(p0))); } catch (e) {}
       o.hp = t('#sq [data-f=hpt]'); o.coins = t('#sq [data-f=coins]'); o.wt = t('#sq [data-f=wt]'); o.xp = t('#sq [data-f=xp]');
+      // จำนวนมอนที่ฆ่าสะสม (จากสมุดมอน p.lore หรือตัวนับใน player)
+      try { const pl = window.__nc?.game?.player;
+        if (pl) {
+          if (typeof pl.kills === 'number') o.kills = String(Math.round(pl.kills));
+          else if (typeof pl.killCount === 'number') o.kills = String(Math.round(pl.killCount));
+          else if (typeof pl.monKills === 'number') o.kills = String(Math.round(pl.monKills));
+          else if (pl.lore && typeof pl.lore === 'object') {
+            let sum = 0, any = false;
+            for (const v of Object.values(pl.lore)) {
+              if (typeof v === 'number') { sum += v; any = true; }
+              else if (v && typeof v.kills === 'number') { sum += v.kills; any = true; }
+            }
+            if (any) o.kills = String(Math.round(sum));
+          }
+        }
+      } catch (e) {}
       const on = q('#sq [data-a=autoT] [data-f=afon]'); o.auto = !!on && !on.hidden;
       const pot = q('#sq [data-a=pot1]');
       // เกมย้าย tooltip จาก title ไป data-nat-title หลังเอาเมาส์ชี้ ต้องอ่านได้ทั้งสองที่
@@ -239,6 +255,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             Hp = hp,
             HpMax = hpMax,
             Gold = Long(Str("coins")),
+            Kills = Long(Str("kills")),
             Weight = wt,
             WeightMax = wtMax,
             ExpPercent = ExpMax(Str("xp")) ? 100 : Exp(Str("xp")),

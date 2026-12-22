@@ -244,8 +244,37 @@ public sealed class StoreAndLogTests
         var sum = NightSummary.Build(ev, "s");
         Assert.Equal(64_000, sum.GoldGained);
         Assert.Equal(80_595, sum.Sold);
+        Assert.Equal(16_760, sum.ShopPotionsSpent);
         Assert.Equal(2, sum.ShopTrips);
         Assert.Contains("สุทธิ +64,000", sum.ToThaiText(TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void Summary_GoldEarnedSpentRemaining_And_KillsPerHour()
+    {
+        static JsonObject P(string t, long gold, long kills) =>
+            new() { ["t"] = $"2026-12-12T{t}:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 50, ["exp"] = 20.0, ["gold"] = gold, ["kills"] = kills };
+        var ev = new[]
+        {
+            new JsonObject { ["t"] = "2026-12-12T00:00:00Z", ["sid"] = "s", ["type"] = "farm_confirmed", ["map"] = "แมปทดสอบ" },
+            P("00:00", 100_000, 1000),
+            P("00:30", 140_000, 1300),
+            P("01:00", 125_000, 1500),
+            P("02:00", 175_000, 1800),
+            new JsonObject { ["t"] = "2026-12-12T02:00:00Z", ["sid"] = "s", ["type"] = "farm_end", ["map"] = "แมปทดสอบ" },
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(90_000, sum.GoldEarned);   // +40,000 + 50,000
+        Assert.Equal(15_000, sum.GoldSpent);    // -15,000
+        Assert.Equal(175_000, sum.LastGold);
+        Assert.Equal(75_000, sum.GoldGained);   // 175,000 - 100,000
+        Assert.Equal(800, sum.Kills);           // 1800 - 1000
+        Assert.Equal(400.0, sum.KillsPerHour!.Value, 1); // 800 kills / 2 hours
+        var txt = sum.ToThaiText(TimeZoneInfo.Utc);
+        Assert.Contains("ได้ +90,000", txt);
+        Assert.Contains("ใช้ -15,000", txt);
+        Assert.Contains("เหลือ 175,000", txt);
+        Assert.Contains("ฆ่ามอน 800 ตัว (400 ตัว/ชม.)", txt);
     }
 }
 
