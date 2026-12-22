@@ -480,9 +480,8 @@ public sealed partial class CdpGame
                     if (M.dailyDun || daily.has(id)) continue;
                     if (M.secret && !(NC.secretKnown && NC.secretKnown(id))) continue;
                     let path = null; try { path = id === g.mapId ? [id] : (NC.MapRoute && NC.MapRoute.pathTo ? NC.MapRoute.pathTo(g.mapId, id) : [id]); } catch (e) {}
-                    const hasWarp = !!(NC.MapWin && NC.MapWin.kit && NC.MapWin.kit.warpOf && NC.MapWin.kit.warpOf(id));
-                    if (!path && !hasWarp) continue;
-                    const way = path ? [...path, id] : [id];
+                    if (!path) continue;
+                    const way = [...path, id];
                     const needMine = Math.max(0, ...way.map(k => (NC.MAPS[k] || {}).mineLv || 0));
                     if (needMine > mineLv) continue;
                     if (QN && QN.shut && way.some(k => { try { return QN.shut(k); } catch (e) { return false; } })) continue;
