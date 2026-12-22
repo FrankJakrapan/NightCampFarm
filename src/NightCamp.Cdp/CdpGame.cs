@@ -75,19 +75,20 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // รูนผนึกโลหิต: HP ฟื้นได้ไม่เกินเพดาน (เช่น 33%) เกมคิดจุดกินยา/วาร์ปของ AUTO จากเพดานนี้ แอปก็คิดจากเพดานเหมือนกัน
       try { const p0 = window.__nc?.game?.player; if (p0 && window.NC && NC.hpTop) o.hpTop = String(Math.round(NC.hpTop(p0))); } catch (e) {}
       o.hp = t('#sq [data-f=hpt]'); o.coins = t('#sq [data-f=coins]'); o.wt = t('#sq [data-f=wt]'); o.xp = t('#sq [data-f=xp]');
-      // จำนวนมอนที่ฆ่าสะสม (จากสมุดมอน p.lore หรือตัวนับใน player)
-      try { const pl = window.__nc?.game?.player;
-        if (pl) {
-          if (typeof pl.kills === 'number') o.kills = String(Math.round(pl.kills));
-          else if (typeof pl.killCount === 'number') o.kills = String(Math.round(pl.killCount));
-          else if (typeof pl.monKills === 'number') o.kills = String(Math.round(pl.monKills));
-          else if (pl.lore && typeof pl.lore === 'object') {
-            let sum = 0, any = false;
-            for (const v of Object.values(pl.lore)) {
-              if (typeof v === 'number') { sum += v; any = true; }
-              else if (v && typeof v.kills === 'number') { sum += v.kills; any = true; }
-            }
-            if (any) o.kills = String(Math.round(sum));
+      // จำนวนมอนที่ฆ่าสะสม (NC.Book.book.kills จากสมุดมอนของเกม)
+      try {
+        const bk = window.NC && NC.Book && NC.Book.book && NC.Book.book.kills;
+        if (bk && typeof bk === 'object') {
+          let sum = 0, any = false;
+          for (const v of Object.values(bk)) { if (typeof v === 'number' && Number.isFinite(v)) { sum += v; any = true; } }
+          if (any) o.kills = String(Math.round(sum));
+        }
+        if (o.kills == null) {
+          const pl = window.__nc?.game?.player;
+          if (pl) {
+            if (typeof pl.kills === 'number') o.kills = String(Math.round(pl.kills));
+            else if (typeof pl.killCount === 'number') o.kills = String(Math.round(pl.killCount));
+            else if (typeof pl.monKills === 'number') o.kills = String(Math.round(pl.monKills));
           }
         }
       } catch (e) {}
