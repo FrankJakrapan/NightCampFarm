@@ -1748,6 +1748,61 @@ public partial class MainWindow : Window
 
     static string Dur(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours} ชม. {t.Minutes} นาที" : $"{Math.Max(0, (int)t.TotalMinutes)} นาที";
 
+    void RenderMoneyBreakdown(NightSummary n)
+    {
+        bool any = n.GoldEarned > 0 || n.GoldSpent > 0;
+        BoxSumMoney.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        if (!any) return;
+        TxtSumMoneyRemain.Text = $"เริ่มต้น {n.FirstGold:N0} → เหลือ {n.LastGold:N0}";
+        double e = n.GoldEarned, s = n.GoldSpent;
+        SumColEarn.Width = new GridLength(e + s <= 0 ? 1 : e, GridUnitType.Star);
+        SumColSpend.Width = new GridLength(s, GridUnitType.Star);
+        TxtSumEarnLegend.Text = $"รายรับ +{n.GoldEarned:N0}";
+        TxtSumSpendLegend.Text = $"รายจ่าย -{n.GoldSpent:N0}";
+
+        void Fill(StackPanel host, string title, string brush, long total, (string label, long val)[] rows)
+        {
+            host.Children.Clear();
+            host.Children.Add(Text(title, brush, 13, weight: FontWeights.SemiBold));
+            var items = rows.Where(r => r.val > 0).ToList();
+            if (items.Count == 0) { host.Children.Add(Text("ไม่มีรายการ", "Muted", 13)); return; }
+            double max = Math.Max(1, total);
+            foreach (var (label, val) in items)
+            {
+                var pct = 100.0 * val / max;
+                var dp = new DockPanel { Margin = new Thickness(0, 6, 0, 2) };
+                var amt = Text($"{val:N0} ({pct:0}%)", brush, 13, data: true, weight: FontWeights.SemiBold);
+                DockPanel.SetDock(amt, Dock.Right);
+                dp.Children.Add(amt);
+                dp.Children.Add(Text(label, "Ink", 13));
+                host.Children.Add(dp);
+                var tr = new Grid { Height = 5, Margin = new Thickness(0, 0, 0, 4) };
+                tr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(val, GridUnitType.Star) });
+                tr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, max - val), GridUnitType.Star) });
+                var bg = new Border { CornerRadius = new CornerRadius(2.5) };
+                bg.SetResourceReference(Border.BackgroundProperty, "Track");
+                Grid.SetColumnSpan(bg, 2);
+                var fl = new Border { CornerRadius = new CornerRadius(2.5) };
+                fl.SetResourceReference(Border.BackgroundProperty, brush);
+                tr.Children.Add(bg); tr.Children.Add(fl);
+                host.Children.Add(tr);
+            }
+        }
+
+        Fill(SumMoneyIn, "ที่มาของรายรับ", "GoodText", n.GoldEarned,
+        [
+            ("ดรอปจากมอน / รางวัล / อื่น ๆ", n.DropOrOtherGold),
+            ($"ขายของร้านลุงโกโก้ ({n.ShopTrips} รอบ)", n.Sold),
+            ("ขายของที่ติ๊กไว้", n.PickSold),
+        ]);
+        Fill(SumMoneyOut, "รายการที่จ่ายไป", "BadText", n.GoldSpent,
+        [
+            ("ค่ายาและไอเทมร้านลุงโกโก้", n.ShopPotionsSpent),
+            ("ค่าซ่อมอุปกรณ์", n.RepairSpent),
+            ("ค่าวาร์ป / เมล็ด / ตลาด / อื่น ๆ", n.OtherSpent),
+        ]);
+    }
+
     static TextBlock Text(string text, string brush, double size = 14, bool data = false, FontWeight? weight = null)
     {
         var tb = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = weight ?? FontWeights.Normal };
@@ -1804,9 +1859,16 @@ public partial class MainWindow : Window
         {
             SumGold.Text = (gg >= 0 ? "+" : "") + gg.ToString("N0");
             SumGold.SetResourceReference(TextBlock.ForegroundProperty, gg >= 0 ? "GoodText" : "BadText");
-            SumGoldFrom.Text = $"{n.FirstGold:N0} → {n.LastGold:N0}" + (n.ShopTrips > 0 ? $" · ขายของ {n.ShopTrips} รอบ ได้ {n.Sold:N0}" : "");
+            SumGoldFrom.Text = $"ได้ +{n.GoldEarned:N0} · ใช้ -{n.GoldSpent:N0} · เหลือ {n.LastGold:N0}";
+            RenderMoneyBreakdown(n);
         }
-        else { SumGold.Text = "–"; SumGoldFrom.Text = "ยังอ่านเงินจากเกมไม่ได้"; }
+        else { SumGold.Text = "–"; SumGoldFrom.Text = "ยังอ่านเงินจากเกมไม่ได้"; BoxSumMoney.Visibility = Visibility.Collapsed; }
+        if (n.Kills is { } km)
+        {
+            SumKills.Text = km.ToString("N0");
+            SumKillsRate.Text = n.KillsPerHour is { } kph ? $"{kph:N0} ตัว/ชม." : "ตัว";
+        }
+        else { SumKills.Text = "–"; SumKillsRate.Text = "ยังอ่านจำนวนมอนไม่ได้"; }
         SumDeaths.Text = n.Deaths.ToString();
         SumDeaths.SetResourceReference(TextBlock.ForegroundProperty, n.Deaths > 0 ? "BadText" : "Ink");
         SumPotions.Text = n.Potions.ToString();

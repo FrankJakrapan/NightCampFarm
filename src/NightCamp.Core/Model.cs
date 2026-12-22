@@ -88,6 +88,8 @@ public sealed record Observation
     public int? SpMax { get; init; }
     /// <summary>ยาฟ้ารวมทุกขนาด</summary>
     public int? BluePotions { get; init; }
+    /// <summary>จำนวนมอนที่ฆ่าสะสมของตัวละคร (อ่านจากสมุดมอน/สถานะเกม)</summary>
+    public long? Kills { get; init; }
     /// <summary>A game window (map, auto panel...) is open over the HUD.</summary>
     public bool WindowOpen { get; init; }
 

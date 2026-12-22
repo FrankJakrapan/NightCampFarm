@@ -25,9 +25,25 @@ public sealed class NightSummary
     public int Potions { get; init; }
     public long? FirstGold { get; init; }
     public long? LastGold { get; init; }
+    /// <summary>เงินที่ได้มาทั้งหมดในรอบนี้ (รวมดรอป ขายของ รางวัล)</summary>
+    public long GoldEarned { get; init; }
+    /// <summary>เงินที่ใช้ไปทั้งหมดในรอบนี้ (ซื้อยา ซ่อม วาร์ป เมล็ด ตลาด ฯลฯ)</summary>
+    public long GoldSpent { get; init; }
     /// <summary>เงินที่ได้จากการขายของในรอบกลับร้านทั้งหมด (ก่อนหักค่ายา/ซ่อม)</summary>
     public long Sold { get; init; }
+    /// <summary>เงินที่ได้จากการขายของที่ติ๊กไว้ (sell_picks)</summary>
+    public long PickSold { get; init; }
+    /// <summary>เงินที่ได้จากดรอปมอน / รางวัล / อื่น ๆ (นอกเหนือจากการขาย)</summary>
+    public long DropOrOtherGold => Math.Max(0, GoldEarned - Sold - PickSold);
+    /// <summary>ค่ายาและไอเทมที่ซื้อจากร้านลุงโกโก้</summary>
+    public long ShopPotionsSpent { get; init; }
+    /// <summary>ค่าซ่อมอุปกรณ์</summary>
+    public long RepairSpent { get; init; }
+    /// <summary>รายจ่ายอื่น ๆ (ค่าวาร์ป เมล็ด ตลาด ฯลฯ)</summary>
+    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent);
     public int ShopTrips { get; init; }
+    public long? Kills { get; init; }
+    public double? KillsPerHour => Kills is { } k && (FarmTotal.TotalHours > 0 ? FarmTotal.TotalHours : ((End ?? Start ?? default) - (Start ?? default)).TotalHours) is > 0 and var hrs ? k / hrs : null;
     public long? GoldGained => FirstGold is { } a && LastGold is { } b ? b - a : null;
     public TimeSpan FarmTotal => FarmByMap.Values.Aggregate(TimeSpan.Zero, (a, b) => a + b);
 
@@ -54,8 +70,9 @@ public sealed class NightSummary
         var backups = new List<DateTimeOffset>();
         (int, double)? first = null, last = null;
         int deaths = 0, potions = 0, trips = 0;
-        long? firstGold = null, lastGold = null;
-        long sold = 0;
+        long? firstGold = null, lastGold = null, prevGold = null, prevKills = null;
+        long earned = 0, spent = 0, sold = 0, pickSold = 0, shopPotions = 0, repairSpent = 0, killsTotal = 0;
+        bool hasKills = false;
 
         void CloseFarm(DateTimeOffset at)
         {
@@ -106,12 +123,31 @@ public sealed class NightSummary
                     if (long.TryParse(S(e, "gold"), out var gold))
                     {
                         firstGold ??= gold;
+                        if (prevGold is { } pg)
+                        {
+                            var dg = gold - pg;
+                            if (dg > 0) earned += dg;
+                            else if (dg < 0) spent += -dg;
+                        }
+                        prevGold = gold;
                         lastGold = gold;
+                    }
+                    if (long.TryParse(S(e, "kills"), out var kl))
+                    {
+                        hasKills = true;
+                        if (prevKills is { } pk && kl > pk) killsTotal += kl - pk;
+                        prevKills = kl;
                     }
                     break;
                 case "shop_trip":
                     trips++;
-                    sold += SoldIn(S(e, "detail"));
+                    var det = S(e, "detail");
+                    sold += SoldIn(det);
+                    shopPotions += PaidIn(det);
+                    repairSpent += RepairIn(det);
+                    break;
+                case "sell_picks":
+                    pickSold += SoldIn(S(e, "detail"));
                     break;
                 case "dead":
                     deaths++;
@@ -163,8 +199,14 @@ public sealed class NightSummary
             Potions = potions,
             FirstGold = firstGold,
             LastGold = lastGold,
+            GoldEarned = earned,
+            GoldSpent = spent,
             Sold = sold,
+            PickSold = pickSold,
+            ShopPotionsSpent = shopPotions,
+            RepairSpent = repairSpent,
             ShopTrips = trips,
+            Kills = hasKills ? killsTotal : null,
         };
     }
 
@@ -182,7 +224,13 @@ public sealed class NightSummary
             sb.AppendLine($"เลเวล {f.lv} ({f.exp:0.00}%) → {l.lv} ({l.exp:0.00}%) · เพิ่ม {l.lv - f.lv} เลเวล (รวมประมาณ {gained:0.0}% ของเลเวล)");
         }
         if (GoldGained is { } gg)
-            sb.AppendLine($"เงิน {FirstGold:N0} → {LastGold:N0} · สุทธิ {(gg >= 0 ? "+" : "")}{gg:N0} · ขายของ {ShopTrips} รอบ ได้ {Sold:N0}");
+        {
+            sb.AppendLine($"เงิน {FirstGold:N0} → {LastGold:N0} · ได้ +{GoldEarned:N0} · ใช้ -{GoldSpent:N0} · สุทธิ {(gg >= 0 ? "+" : "")}{gg:N0} · เหลือ {LastGold:N0}");
+            if (GoldEarned > 0) sb.AppendLine($"  • รายรับ: ดรอป/อื่น ๆ +{DropOrOtherGold:N0} · ขายร้าน +{Sold:N0}" + (PickSold > 0 ? $" · ขายที่ติ๊ก +{PickSold:N0}" : ""));
+            if (GoldSpent > 0) sb.AppendLine($"  • รายจ่าย: ค่ายา/ของ -{ShopPotionsSpent:N0}" + (RepairSpent > 0 ? $" · ซ่อม -{RepairSpent:N0}" : "") + (OtherSpent > 0 ? $" · วาร์ป/อื่น ๆ -{OtherSpent:N0}" : ""));
+        }
+        if (Kills is { } km)
+            sb.AppendLine($"ฆ่ามอน {km:N0} ตัว" + (KillsPerHour is { } kph ? $" ({kph:N0} ตัว/ชม.)" : ""));
         sb.AppendLine($"ตาย {Deaths} ครั้ง · แอปกินยาแดงให้ {Potions} ครั้ง");
         sb.AppendLine($"ฟาร์มที่ยืนยันได้รวม {D(FarmTotal)}");
         foreach (var kv in FarmByMap.OrderByDescending(k => k.Value))
@@ -202,6 +250,22 @@ public sealed class NightSummary
     {
         if (detail == null) return 0;
         var m = System.Text.RegularExpressions.Regex.Match(detail, @"ขาย[^·]*?ได้ ([\d,]+)");
+        return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
+    }
+
+    internal static long PaidIn(string? detail)
+    {
+        if (detail == null) return 0;
+        long sum = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(detail, @"จ่าย ([\d,]+)"))
+            if (long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v)) sum += v;
+        return sum;
+    }
+
+    internal static long RepairIn(string? detail)
+    {
+        if (detail == null) return 0;
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"ซ่อม[^·]*?([\d,]+)");
         return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
     }
 

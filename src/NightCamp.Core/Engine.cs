@@ -274,7 +274,7 @@ public sealed partial class Engine
             && (State.LastProgressLogUtc is not { } lp || now - lp >= TimeSpan.FromMinutes(_s.ProgressLogMinutes)))
         {
             State.LastProgressLogUtc = now;
-            _log.Write("progress", new { lv = plv, exp = pexp, gold = obs.Gold, weight = obs.Weight, weight_max = obs.WeightMax, red = obs.RedPotions, map = obs.MapName, auto = obs.AutoOn });
+            _log.Write("progress", new { lv = plv, exp = pexp, gold = obs.Gold, kills = obs.Kills, weight = obs.Weight, weight_max = obs.WeightMax, red = obs.RedPotions, map = obs.MapName, auto = obs.AutoOn });
         }
 
         // ตารางบอส (อ่านอย่างเดียว) แล้วเลือกบอสที่จะล่าตอนนี้
