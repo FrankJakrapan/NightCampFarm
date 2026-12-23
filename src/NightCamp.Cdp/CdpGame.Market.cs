@@ -261,6 +261,7 @@ public sealed partial class CdpGame
         var gone = new List<string>();
         var failed = new Dictionary<string, string>();
         var waiting = new Dictionary<string, string>();
+        long depositTotal = 0;
         if (orders.Count == 0) return new(listed, gone, failed, waiting);
         var who = orders[0].Character;
         await CloseWindows(ct);
@@ -292,7 +293,7 @@ public sealed partial class CdpGame
             if (s.TryGetProperty("why", out var w))
             {
                 foreach (var o in orders) waiting[o.Ref] = w.GetString() ?? "ตลาดกลางไม่ตอบ";
-                return new(listed, gone, failed, waiting);
+                return new(listed, gone, failed, waiting, depositTotal);
             }
             free = Math.Max(0, s.GetProperty("limit").GetInt32() - s.GetProperty("open").GetInt32());
         }
@@ -306,8 +307,9 @@ public sealed partial class CdpGame
             var e = JsonDocument.Parse(js).RootElement;
             if (e.TryGetProperty("ok", out _))
             {
-                long n = e.GetProperty("n").GetInt64();
-                listed[o.Ref] = $"{n:N0} ชิ้น ชิ้นละ {o.Price:N0}" + (n < o.Count ? $" (มีจริง {n:N0} จาก {o.Count:N0})" : "") + $" · มัดจำ {e.GetProperty("deposit").GetInt64():N0}";
+                long n = e.GetProperty("n").GetInt64(), dep = e.GetProperty("deposit").GetInt64();
+                depositTotal += Math.Max(0, dep);
+                listed[o.Ref] = $"{n:N0} ชิ้น ชิ้นละ {o.Price:N0}" + (n < o.Count ? $" (มีจริง {n:N0} จาก {o.Count:N0})" : "") + $" · มัดจำ {dep:N0}";
                 free--;
             }
             else if (e.TryGetProperty("gone", out _)) gone.Add(o.Ref);
@@ -317,6 +319,6 @@ public sealed partial class CdpGame
                 if (e.TryGetProperty("wait", out var wt) && wt.GetBoolean()) waiting[o.Ref] = why; else failed[o.Ref] = why;
             }
         }
-        return new(listed, gone, failed, waiting);
+        return new(listed, gone, failed, waiting, depositTotal);
     }
 }

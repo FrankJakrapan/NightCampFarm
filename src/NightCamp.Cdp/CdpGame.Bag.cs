@@ -110,16 +110,25 @@ public sealed partial class CdpGame
     /// </summary>
     public async Task<Dictionary<string, MarketPrice>?> ReadMarketAsync(IEnumerable<string> keys, CancellationToken ct)
     {
-        if (!await EvalAsync<bool>("!!(window.NC && NC.MarketBoard && NC.MarketBoard.ask && NC.MarketBoard.prices)", ct)) return null;
+        if (!await EvalAsync<bool>("!!(window.NC && NC.MarketBoard && NC.MarketBoard.ask && NC.MarketBoard.price)", ct)) return null;
         var found = new Dictionary<string, MarketPrice>();
+        bool first = true;
         foreach (var part in keys.Distinct().Chunk(80))
         {
+            if (!first) await Wait(350, ct);
+            first = false;
             var list = JsonSerializer.Serialize(part);
-            async Task Idle() { for (int i = 0; i < 32 && await EvalAsync<bool>("!!NC.MarketBoard.busy.prices", ct); i++) await Wait(250, ct); }
-            await Idle(); // หน้าตลาดของเกมกำลังถามอยู่ = เกมไม่รับคำถามซ้อน
-            await EvalAsync<bool>($"(NC.MarketBoard.ask({list}), true)", ct);
-            await Idle();
-            var js = await EvalAsync<string>($"JSON.stringify({list}.map(k => NC.MarketBoard.price(k)).filter(v => v && v.median > 0).map(v => ({{ k: v.key, m: {{ Median: Math.round(v.median), Low: Math.round(v.low || 0), High: Math.round(v.high || 0), Last: Math.round(v.last || 0), Sales: v.sales | 0 }} }})))", ct);
+            var js = await EvalAsync<string>($$"""
+                (async () => {
+                  const list = {{list}}, MB = NC.MarketBoard;
+                  if (MB.sync) MB.sync();
+                  try { await Promise.race([MB.ask(list), new Promise(r => setTimeout(r, 12000))]); } catch (e) {}
+                  return JSON.stringify(list.map(k => MB.price(k)).filter(v => v && v.median > 0).map(v => ({
+                    k: v.key,
+                    m: { Median: Math.round(v.median), Low: Math.round(v.low || 0), High: Math.round(v.high || 0), Last: Math.round(v.last || 0), Sales: v.sales | 0, Pieces: v.pieces | 0 }
+                  })));
+                })()
+                """, ct, awaitPromise: true);
             if (string.IsNullOrEmpty(js)) continue;
             foreach (var e in JsonDocument.Parse(js).RootElement.EnumerateArray())
                 found[e.GetProperty("k").GetString()!] = e.GetProperty("m").Deserialize<MarketPrice>()!;
@@ -220,6 +229,52 @@ public sealed partial class CdpGame
             left = await EvalAsync<int>($"((us) => {{ const p = window.__nc.game.player, s = new Set(us); return [...NC.GEAR.bag(p), ...NC.GEAR.store(p)].filter(c => s.has(c.u) && !!c.kp !== {(on ? "true" : "false")}).length; }})({js})", ct);
         }
         return (all - left, left);
+    }
+
+    /// <summary>
+    /// ล็อกหรือปลดล็อกไอเทมรายชิ้นในเกม (ทั้งในกระเป๋าและคลัง): อุปกรณ์ใช้ uid (c.u), วัสดุใช้ matId
+    /// คืน true = สำเร็จตามที่สั่ง · false = ไม่สำเร็จ/ไม่พบชิ้น · null = ยังไม่เข้าเกมหรือไม่มีคำสั่งนี้
+    /// </summary>
+    public async Task<bool?> LockItemAsync(long? uid, string? matId, bool on, CancellationToken ct)
+    {
+        string onJs = on ? "true" : "false";
+        if (uid is { } u)
+        {
+            var r = await EvalAsync<string>("(() => { const g = window.__nc && window.__nc.game, p = g && g.player; if (!p || !window.NC || !NC.GEAR || !NC.GearKeep || !NC.GearKeep.many) return '';" + GuardJs
+                + $" const c = [...NC.GEAR.bag(p), ...NC.GEAR.store(p)].find(x => x.u === {u}); if (!c) return 'gone'; if (['worn','set'].includes(guard(c))) return 'blocked';"
+                + $" if (NC.GearKeep.is(c) === {onJs}) return 'ok'; return NC.GearKeep.many(g, [{u}], [], {onJs}) ? 'sent' : 'fail'; }})()", ct);
+            if (string.IsNullOrEmpty(r)) return null;
+            if (r == "ok") return true;
+            if (r != "sent") return false;
+            for (int i = 0; i < 16; i++)
+            {
+                await Wait(350, ct);
+                if (await EvalAsync<bool>($"(() => {{ const p = window.__nc?.game?.player; if (!p) return false; const c = [...NC.GEAR.bag(p), ...NC.GEAR.store(p)].find(x => x.u === {u}); return !!c && !!c.kp === {onJs}; }})()", ct))
+                    return true;
+            }
+            return false;
+        }
+        if (matId is { Length: > 0 } id)
+        {
+            var idJs = JsonSerializer.Serialize(id);
+            var r = await EvalAsync<string>($$"""
+                (() => { const g = window.__nc && window.__nc.game, p = g && g.player;
+                  if (!p || !window.NC || !NC.GearKeep || !NC.GearKeep.many || !NC.invLocked) return '';
+                  if (!!NC.invLocked({{idJs}}) === {{onJs}}) return 'ok';
+                  return NC.GearKeep.many(g, [], [{{idJs}}], {{onJs}}) ? 'sent' : 'fail'; })()
+                """, ct);
+            if (string.IsNullOrEmpty(r)) return null;
+            if (r == "ok") return true;
+            if (r != "sent") return false;
+            for (int i = 0; i < 16; i++)
+            {
+                await Wait(350, ct);
+                if (await EvalAsync<bool>($"!!(window.NC && NC.invLocked && !!NC.invLocked({idJs}) === {onJs})", ct))
+                    return true;
+            }
+            return false;
+        }
+        return false;
     }
 
     // ---------- ขายของในลิสต์ ----------

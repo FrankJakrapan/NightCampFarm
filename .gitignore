@@ -6,3 +6,4 @@ TestResults/
 *.user
 ui-backup-*/
 .claude/settings.local.json
+farm-benchmark.html

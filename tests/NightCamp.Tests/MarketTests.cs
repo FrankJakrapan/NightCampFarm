@@ -51,6 +51,37 @@ public sealed class MarketTests
         Assert.Equal("ตี 2% ร่ายฟ้าผ่า · ตัน", new ItemOption("ร่ายเวท", "lightning", 2, 2, "เทพ", null, "ตี 2% ร่ายฟ้าผ่า · ตัน").Text);
         Assert.Equal("ร่ายเวท lightning +2", new ItemOption("ร่ายเวท", "lightning", 2, 2, "เทพ", null).Text);
     }
+
+    [Fact]
+    public void ShelfAndHeldSummary_FormatsListingsSalesAndLowestPrice()
+    {
+        var card = new MarketCard { Key = "mat:mat_opt_stone", Cheapest = 22890, Count = 1379, Listings = 49, Sellers = 39 };
+        var price = new MarketPrice(23897, 117, 46995, 22895, 1207, 13117);
+        var a1 = MarketText.ShelfActivity(card, price, histReady: true);
+        Assert.Equal("1,379 ชิ้น · ตั้งขาย 49 รายการ", a1.Listings);
+        Assert.Equal("ขายออก 1,207 ครั้ง (13,117 ชิ้น) · 7 วัน", a1.Sales);
+        Assert.True(a1.HasSales);
+
+        var a0 = MarketText.ShelfActivity(card, null, histReady: true);
+        Assert.Equal("7 วัน ยังขายไม่ออก", a0.Sales);
+        Assert.False(a0.HasSales);
+
+        var hLoad = MarketText.HeldSummary(null, null, statsReady: false);
+        Assert.Equal("กำลังอ่านราคา...", hLoad.AskTop);
+        Assert.False(hLoad.HasAsk);
+
+        var hSome = MarketText.HeldSummary(new MarketAsk(22890, 49), price, statsReady: true);
+        Assert.Equal("ถูกสุด 22,890", hSome.AskTop);
+        Assert.True(hSome.HasAsk);
+        Assert.Contains("ตั้งขาย 49 รายการ", hSome.Summary);
+        Assert.Contains("ขายออก 1,207 ครั้ง / 13,117 ชิ้น", hSome.Summary);
+
+        var hNone = MarketText.HeldSummary(new MarketAsk(0, 0), null, statsReady: true);
+        Assert.Equal("ไม่มีคนวางขาย", hNone.AskTop);
+        Assert.False(hNone.HasAsk);
+        Assert.Contains("ตั้งขาย 0 รายการ", hNone.Summary);
+        Assert.Contains("7 วัน ยังขายไม่ออก", hNone.Summary);
+    }
 }
 
 /// <summary>ตลาดกลาง โหมดวางขาย: คิววางขาย จำนวนไม่เกินของจริง และการที่ engine พาไปวางตอนอยู่แคมป์</summary>

@@ -134,6 +134,87 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       try { const W = NC.OnlineWorld; if (W && W.eventHooks && !window.__ncRootHook) { window.__ncRootHook = 1; window.__ncRootBoss = window.__ncRootBoss || {};
         W.eventHooks.push(ev => { try { if (ev && ev.type === 'rootBoss' && ev.boss)
           window.__ncRootBoss[ev.boss] = { out: !!ev.out, map: ev.mapId || '', zone: ev.zone || '', t: Date.now(), ch: NC.OnlineChannels ? NC.OnlineChannels.current() : null }; } catch (e) {} }); } } catch (e) {}
+      // คลังร่วมไอดี (vault): ดัก event จากเซิร์ฟเวอร์ (เปิดคลัง / ฝากเหรียญ / ถอนเหรียญ) เพื่อแยกการโอนย้ายเงินออกจากรายจ่ายจริง
+      try { const W = NC.OnlineWorld, pl = window.__nc?.game?.player;
+        if (W && W.eventHooks && !window.__ncVaultHook) {
+          window.__ncVaultHook = 1;
+          const V = window.__ncVaultTrack = window.__ncVaultTrack || { hookAt: Date.now(), coins: null, seen: {}, moves: [] };
+          W.eventHooks.push(ev => { try {
+            if (!ev || ev.type !== 'vault' || ev.kind === 'close' || !ev.vault) return;
+            const v = ev.vault;
+            if (typeof v.coins === 'number' && Number.isFinite(v.coins)) V.coins = Math.round(v.coins);
+            const curName = (window.__nc?.game?.player?.name || '').trim();
+            const logs = Array.isArray(v.log) ? v.log : [];
+            for (const l of logs) {
+              if (!l || (l.op !== 'coinsIn' && l.op !== 'coinsOut')) continue;
+              const coins = Math.round(+l.coins || 0), at = Math.round(+l.at || 0);
+              if (coins <= 0 || at < V.hookAt - 2000) continue;
+              if (l.hero && curName && String(l.hero).trim() !== curName) continue;
+              const key = at + '|' + (l.hero || '') + '|' + l.op + '|' + coins;
+              if (V.seen[key]) continue;
+              V.seen[key] = 1;
+              V.moves.push({ key, op: l.op, coins, vaultCoins: V.coins != null ? V.coins : 0, hero: l.hero ? String(l.hero) : null, at });
+              if (V.moves.length > 50) V.moves.shift();
+            }
+          } catch (e) {} });
+        }
+        const VT = window.__ncVaultTrack;
+        if (VT) {
+          if (VT.coins != null) o.vaultCoins = VT.coins;
+          if (VT.moves.length) o.vaultMoves = VT.moves.slice();
+        }
+      } catch (e) {}
+      // จดหมาย (nc_mail_list / nc_mail_claim / nc_mail_claim_all): ดักผลตอบกลับแบบไม่ยิงคำสั่งเพิ่ม เพื่อแยกรายรับจากจดหมายออกจากดรอปมอน
+      try { const O = window.NC && NC.Online;
+        if (O && typeof O.rpc === 'function' && !O.rpc.__ncMail) {
+          const M = window.__ncMailTrack = window.__ncMailTrack || { byId: {}, claims: [] };
+          const origRpc = O.rpc;
+          const wrapped = async function (method, params) {
+            const res = await origRpc.apply(this, arguments);
+            try {
+              if (method === 'nc_mail_list' && res && Array.isArray(res.letters)) {
+                for (const l of res.letters) {
+                  if (!l || !l.letter_id) continue;
+                  let g = 0;
+                  for (const a of (Array.isArray(l.attachments) ? l.attachments : []))
+                    if (a && a.type === 'gold') g += Math.round(+a.amount || 0);
+                  M.byId[l.letter_id] = { g, m: String(l.letter_id).startsWith('market:'), c: !!l.claimable };
+                }
+              } else if (method === 'nc_mail_claim' && res && res.ok) {
+                const id = params && params.letter_id ? String(params.letter_id) : '';
+                const info = id ? M.byId[id] : null;
+                if (info && info.c && info.g > 0) {
+                  info.c = false;
+                  M.claims.push({ key: 'mail:' + id, gold: info.g, marketGold: info.m ? info.g : 0, otherGold: info.m ? 0 : info.g, letters: 1, at: Date.now() });
+                  if (M.claims.length > 50) M.claims.shift();
+                }
+              } else if (method === 'nc_mail_claim_all' && res && res.ok) {
+                const list = Array.isArray(res.claimed) ? res.claimed : [];
+                let g = 0, mg = 0, og = 0, n = 0, ids = [];
+                for (const item of list) {
+                  const id = typeof item === 'string' ? item : (item && (item.letter_id || item.id) ? String(item.letter_id || item.id) : '');
+                  if (!id) continue;
+                  const info = M.byId[id];
+                  if (info && info.c && info.g > 0) {
+                    info.c = false;
+                    g += info.g; if (info.m) mg += info.g; else og += info.g; n++; ids.push(id);
+                  }
+                }
+                if (g > 0) {
+                  ids.sort();
+                  M.claims.push({ key: 'mailall:' + Date.now() + ':' + ids.length + ':' + g, gold: g, marketGold: mg, otherGold: og, letters: n, at: Date.now() });
+                  if (M.claims.length > 50) M.claims.shift();
+                }
+              }
+            } catch (e) {}
+            return res;
+          };
+          wrapped.__ncMail = 1;
+          O.rpc = wrapped;
+        }
+        const MT = window.__ncMailTrack;
+        if (MT && MT.claims.length) o.mailClaims = MT.claims.slice();
+      } catch (e) {}
       // หนีบอส: บอสที่เห็นอยู่ใกล้ตัว (รหัสบอสจากตารางที่อ่านล่าสุด) · ประกาศว่าบอสย่านอยู่แมปไหน (30 นาทีล่าสุด แชนแนลนี้)
       try { const g = window.__nc?.game, ids = window.__ncBossIds, ch = window.NC && NC.OnlineChannels ? NC.OnlineChannels.current() : null;
         if (ids && g) o.bossNear = [...new Set((g.enemies || []).filter(e => e && !e.dead && !(e.hp <= 0)).map(e => ids.includes(e.type) ? e.type : ids.includes(e.stype) ? e.stype : null).filter(Boolean))];
@@ -256,6 +337,23 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             Hp = hp,
             HpMax = hpMax,
             Gold = Long(Str("coins")),
+            VaultCoins = o.TryGetProperty("vaultCoins", out var vc) && vc.ValueKind == JsonValueKind.Number ? vc.GetInt64() : null,
+            VaultMoves = o.TryGetProperty("vaultMoves", out var vm) && vm.ValueKind == JsonValueKind.Array && vm.GetArrayLength() > 0
+                ? [.. vm.EnumerateArray().Select(x => new VaultCoinMove(
+                    x.GetProperty("key").GetString() ?? "",
+                    x.GetProperty("op").GetString() ?? "",
+                    x.GetProperty("coins").GetInt64(),
+                    x.GetProperty("vaultCoins").GetInt64(),
+                    x.TryGetProperty("hero", out var hr) && hr.ValueKind == JsonValueKind.String ? hr.GetString() : null,
+                    x.GetProperty("at").GetInt64()))] : null,
+            MailClaims = o.TryGetProperty("mailClaims", out var mc) && mc.ValueKind == JsonValueKind.Array && mc.GetArrayLength() > 0
+                ? [.. mc.EnumerateArray().Select(x => new MailCoinClaim(
+                    x.GetProperty("key").GetString() ?? "",
+                    x.GetProperty("gold").GetInt64(),
+                    x.GetProperty("marketGold").GetInt64(),
+                    x.GetProperty("otherGold").GetInt64(),
+                    x.GetProperty("letters").GetInt32(),
+                    x.TryGetProperty("at", out var atp) && atp.ValueKind == JsonValueKind.Number ? atp.GetInt64() : 0))] : null,
             Kills = Long(Str("kills")),
             Weight = wt,
             WeightMax = wtMax,
@@ -1029,9 +1127,40 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     if (needMine > mine) blocked = `ต้องขุดแร่ Lv ${needMine} (ตอนนี้ Lv ${mine})`;
                     else if (QN && QN.shut && way.some(k => { try { return QN.shut(k); } catch (e) { return false; } })) blocked = 'เหมืองปิดอยู่ (เข้าได้ทางระบบเหมืองเท่านั้น)';
                     else if (!path) blocked = 'ยังไม่มีเส้นทางไปแมปนี้';
+                    let spawns = 0;
+                    for (const s of (M.spawns || [])) spawns += (s && s[1]) || 0;
+                    const matDrops = [];
+                    if (spawns > 0 && info && info.mons && typeof info.mons.forEach === 'function' && NC.MAT_DROPS && NC.MATERIALS) {
+                      const bossSp = new Set([...Object.keys(NC.BOSSES || {}), ...Object.keys(NC.DUNGEON_BOSSES || {}), ...Object.keys(NC.STORY_BOSSES || {})]);
+                      const common = new Set(), bossMat = new Set();
+                      for (const sp in NC.MAT_DROPS) for (const x of NC.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
+                      for (const cm of common) bossMat.delete(cm);
+                      let totalW = 0; info.mons.forEach(mv => { totalW += (mv && mv.w) || 0; });
+                      if (totalW > 0) {
+                        const perMat = new Map();
+                        info.mons.forEach((mv, sp) => {
+                          const share = ((mv && mv.w) || 0) / totalW;
+                          for (const dr of (NC.MAT_DROPS[sp] || [])) {
+                            const mid = dr[0], MM = NC.MATERIALS[mid];
+                            if (!MM || MM.noNpc || MM.keep || MM.handPrice > 0) continue;
+                            if (!mid.startsWith('mat_') || /rune|card|box|chest/i.test(mid) || /^mat_(opt_stone|drill_stone|polish)(_|$)/.test(mid) || bossMat.has(mid)) continue;
+                            const base = +(MM.base || MM.price || 0); if (!(base > 0)) continue;
+                            const avgQ = dr[2] ? (dr[3] && dr[3] !== dr[2] ? (dr[2] + dr[3]) / 2 : dr[2]) : 1;
+                            const rate = share * (dr[1] || 0) * avgQ;
+                            const cur = perMat.get(mid) || { id: mid, name: MM.name || mid, base: Math.round(base), rate: 0 };
+                            cur.rate += rate;
+                            perMat.set(mid, cur);
+                          }
+                        });
+                        const arr = [...perMat.values()].sort((a, b) => b.rate - a.rate);
+                        let anyCore = arr.some(x => x.rate >= 0.04);
+                        arr.forEach((x, idx) => matDrops.push({ id: x.id, name: x.name, base: x.base, rate: Math.round(x.rate * 10000) / 10000, core: x.rate >= 0.04 || (!anyCore && idx === 0) }));
+                      }
+                    }
                     out.push({ id, name: M.name, region: RN[reg] || reg || '', lo: lv[0] || 0, hi: lv[1] || 0, dun: !!(M.dungeon || M.dungeonFloor || M.parent),
                       parent: M.parent && NC.MAPS[M.parent] ? NC.MAPS[M.parent].name : null, exp: ex == null || isNaN(ex) ? null : Math.round(ex * 100),
-                      els: (info.els || []).map(TH), weak: (info.good || []).map(TH), resist: (info.bad || []).map(TH), mineLv: needMine || null, blocked, rank: rank[id] || null, fit: fitOf(id) });
+                      els: (info.els || []).map(TH), weak: (info.good || []).map(TH), resist: (info.bad || []).map(TH), mineLv: needMine || null, blocked, rank: rank[id] || null, fit: fitOf(id),
+                      spawns: Math.round(spawns * 10) / 10, matDrops });
                   }
                   return JSON.stringify(out); })()
                 """, ct) ?? "";
@@ -1044,16 +1173,80 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             var list = new List<MapInfo>();
             foreach (var m in d.RootElement.EnumerateArray())
             {
-                string? S(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                int? I(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? (int)v.GetDouble() : null;
+                string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                int? I(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? (int)v.GetDouble() : null;
+                double D(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
                 List<string> A(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array ? [.. v.EnumerateArray().Select(x => x.GetString() ?? "")] : [];
-                list.Add(new MapInfo(S("region") ?? "", S("name") ?? "", I("lo") ?? 0, I("hi") ?? 0)
+                var matDrops = m.TryGetProperty("matDrops", out var md) && md.ValueKind == JsonValueKind.Array
+                    ? md.EnumerateArray().Select(x => new MapMatDrop(
+                        S(x, "id") ?? "", S(x, "name") ?? "", I(x, "base") ?? 0, D(x, "rate"),
+                        x.TryGetProperty("core", out var cr) && cr.ValueKind == JsonValueKind.True))
+                        .Where(x => x.Id.Length > 0).ToList()
+                    : null;
+                list.Add(new MapInfo(S(m, "region") ?? "", S(m, "name") ?? "", I(m, "lo") ?? 0, I(m, "hi") ?? 0)
                 {
-                    Id = S("id"), Dungeon = m.TryGetProperty("dun", out var dn) && dn.ValueKind == JsonValueKind.True, Parent = S("parent"),
-                    ExpPct = I("exp"), Elements = A("els"), WeakTo = A("weak"), Resist = A("resist"), MineLv = I("mineLv"), Blocked = S("blocked"), Rank = I("rank"), Fit = S("fit"),
+                    Id = S(m, "id"), Dungeon = m.TryGetProperty("dun", out var dn) && dn.ValueKind == JsonValueKind.True, Parent = S(m, "parent"),
+                    ExpPct = I(m, "exp"), Elements = A("els"), WeakTo = A("weak"), Resist = A("resist"), MineLv = I(m, "mineLv"), Blocked = S(m, "blocked"), Rank = I(m, "rank"), Fit = S(m, "fit"),
+                    Spawns = D(m, "spawns"), MatDrops = matDrops is { Count: > 0 } ? matDrops : null,
                 });
             }
             return list;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    public async Task<MatEconomySnapshot?> ReadMatEconomyAsync(CancellationToken ct)
+    {
+        string json;
+        try
+        {
+            json = await EvalAsync<string>("""
+                (() => { const g = window.__nc && window.__nc.game, p = g && g.player, N = window.NC;
+                  if (!p || !N || !N.MATERIALS) return '';
+                  const sn = N.Online && N.Online.snap ? (typeof N.Online.snap === 'function' ? N.Online.snap() : N.Online.snap) : null;
+                  const self = sn && sn.self, est = N.Econ && N.Econ.state || {};
+                  const mkt = (self && self.market) || {}, eco = (self && self.econ) || est;
+                  const mDay = (mkt.day ?? est.day) | 0, eDay = (eco.day ?? est.day) | 0;
+                  const prices = {}, bases = {};
+                  for (const [id, M] of Object.entries(N.MATERIALS)) {
+                    if (!id.startsWith('mat_') || !M || M.noNpc || M.keep || M.handPrice > 0) continue;
+                    const base = +(M.base || M.price || 0); if (!(base > 0)) continue;
+                    bases[id] = Math.round(base);
+                    const lp = mkt.prices && mkt.prices[id] != null ? +mkt.prices[id] : (N.Econ && N.Econ.priceOf ? N.Econ.priceOf(id, p) : null);
+                    if (lp != null) prices[id] = Math.round(lp || 0);
+                  }
+                  const bossSp = new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]);
+                  const common = new Set(), bossMat = new Set();
+                  for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
+                  for (const cm of common) bossMat.delete(cm);
+                  return JSON.stringify({
+                    mDay, eDay,
+                    sold: eco.sold || {}, prices, bases,
+                    bag: p.mats || {}, store: p.matStore || {}, boss: [...bossMat]
+                  }); })()
+                """, ct) ?? "";
+        }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+        if (json.Length == 0) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var r = d.RootElement;
+            static Dictionary<string, int> Dict(JsonElement parent, string prop)
+            {
+                var dict = new Dictionary<string, int>();
+                if (!parent.TryGetProperty(prop, out var obj) || obj.ValueKind != JsonValueKind.Object) return dict;
+                foreach (var p in obj.EnumerateObject())
+                    if (p.Value.ValueKind == JsonValueKind.Number && p.Value.GetInt32() is { } v) dict[p.Name] = v;
+                return dict;
+            }
+            var boss = r.TryGetProperty("boss", out var bs) && bs.ValueKind == JsonValueKind.Array
+                ? bs.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToHashSet()
+                : null;
+            return new MatEconomySnapshot(
+                r.GetProperty("mDay").GetInt32(),
+                r.GetProperty("eDay").GetInt32(),
+                Dict(r, "sold"), Dict(r, "prices"), Dict(r, "bases"), Dict(r, "bag"), Dict(r, "store"), boss);
         }
         catch (JsonException) { return null; }
     }

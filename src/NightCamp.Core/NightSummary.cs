@@ -25,30 +25,54 @@ public sealed class NightSummary
     public int Potions { get; init; }
     public long? FirstGold { get; init; }
     public long? LastGold { get; init; }
-    /// <summary>เงินที่ได้มาทั้งหมดในรอบนี้ (รวมดรอป ขายของ รางวัล)</summary>
+    /// <summary>เหรียญล่าสุดในคลังร่วมไอดี (null = ยังไม่เคยเปิดดูคลังในรอบนี้)</summary>
+    public long? LastVaultGold { get; init; }
+    /// <summary>เงินที่ได้มาทั้งหมดในรอบนี้ (รวมดรอป ขายของ จดหมาย รางวัล · ไม่นับเงินถอนจากคลัง)</summary>
     public long GoldEarned { get; init; }
-    /// <summary>เงินที่ใช้ไปทั้งหมดในรอบนี้ (ซื้อยา ซ่อม วาร์ป เมล็ด ตลาด ฯลฯ)</summary>
+    /// <summary>เงินที่ใช้ไปทั้งหมดในรอบนี้ (ซื้อยา ซ่อม วาร์ป เมล็ด ตลาด ฯลฯ · ไม่นับเงินฝากเข้าคลัง)</summary>
     public long GoldSpent { get; init; }
     /// <summary>เงินที่ได้จากการขายของในรอบกลับร้านทั้งหมด (ก่อนหักค่ายา/ซ่อม)</summary>
     public long Sold { get; init; }
     /// <summary>เงินที่ได้จากการขายของที่ติ๊กไว้ (sell_picks)</summary>
     public long PickSold { get; init; }
-    /// <summary>เงินที่ได้จากดรอปมอน / รางวัล / ตลาด / อื่น ๆ (นอกเหนือจากการขาย)</summary>
-    public long DropOrOtherGold => Math.Max(0, GoldEarned - Sold - PickSold);
-    /// <summary>ค่ายาและไอเทมที่ซื้อจากร้านลุงโกโก้</summary>
-    public long ShopPotionsSpent { get; init; }
+    /// <summary>เงินที่รับจากจดหมายทั้งหมดในรอบนี้</summary>
+    public long MailClaimed => MailMarketGold + MailOtherGold;
+    /// <summary>เงินที่รับจากจดหมายขายของในตลาดกลาง</summary>
+    public long MailMarketGold { get; init; }
+    /// <summary>เงินที่รับจากจดหมายรางวัล/อื่น ๆ</summary>
+    public long MailOtherGold { get; init; }
+    /// <summary>เงินที่ฝากเข้าคลังร่วมไอดี (โอนย้าย ไม่นับเป็นรายจ่าย/หาย)</summary>
+    public long VaultDeposited { get; init; }
+    /// <summary>เงินที่ถอนจากคลังร่วมไอดี (โอนย้าย ไม่นับเป็นรายรับ)</summary>
+    public long VaultWithdrawn { get; init; }
+    /// <summary>สุทธิการโอนเข้าคลังร่วม (+ = ฝากมากกว่าถอน)</summary>
+    public long VaultNet => VaultDeposited - VaultWithdrawn;
+    /// <summary>สุทธิการโอนเข้าคลังร่วมเฉพาะที่กระทบยอดกับ progress ล่าสุดแล้ว (กันนับซ้ำตอนมี vault_coin ค้างท้าย log)</summary>
+    public long SettledVaultNet { get; init; }
+    /// <summary>เงินที่ได้จากดรอปมอน / รางวัลในเกม (นอกเหนือจากการขายและจดหมาย)</summary>
+    public long DropOrOtherGold => Math.Max(0, GoldEarned - Sold - PickSold - MailClaimed);
+    /// <summary>ค่าต้มยาเอง (วัตถุดิบ)</summary>
+    public long BrewSpent { get; init; }
+    /// <summary>ค่าซื้อยาจากร้านลุงโกโก้</summary>
+    public long BuyPotionsSpent { get; init; }
+    /// <summary>ค่าซื้อขนนกไออุ่น</summary>
+    public long FeathersSpent { get; init; }
+    /// <summary>ค่ายาและไอเทมที่ซื้อ/ต้มจากร้านลุงโกโก้รวม</summary>
+    public long ShopPotionsSpent => BrewSpent + BuyPotionsSpent + FeathersSpent;
     /// <summary>ค่าซ่อมอุปกรณ์</summary>
     public long RepairSpent { get; init; }
     /// <summary>ค่าวาร์ปทั้งหมด (แยกชัดเจนจากค่าใช้จ่ายอื่น)</summary>
     public long WarpSpent { get; init; }
+    /// <summary>ค่ามัดจำวางขายในตลาดกลาง (2%)</summary>
+    public long MarketDepositSpent { get; init; }
     /// <summary>ค่าซื้อเมล็ดผัก/วัตถุดิบอาชีพเสริม</summary>
     public long LifeBuySpent { get; init; }
-    /// <summary>รายจ่ายอื่น ๆ ที่ไม่ตรงกับหมวดข้างต้น</summary>
-    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent - WarpSpent - LifeBuySpent);
+    /// <summary>รายจ่ายในเกมนอกระบบแอป (ซื้อของเอง/บริจาคกิลด์/ชุบ/ฯลฯ)</summary>
+    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent - WarpSpent - MarketDepositSpent - LifeBuySpent);
     public int ShopTrips { get; init; }
     public long? Kills { get; init; }
     public double? KillsPerHour => Kills is { } k && (FarmTotal.TotalHours > 0 ? FarmTotal.TotalHours : ((End ?? Start ?? default) - (Start ?? default)).TotalHours) is > 0 and var hrs ? k / hrs : null;
-    public long? GoldGained => FirstGold is { } a && LastGold is { } b ? b - a : null;
+    public long? GoldGained => FirstGold is { } a && LastGold is { } b ? (b - a) + SettledVaultNet : null;
     public TimeSpan FarmTotal => FarmByMap.Values.Aggregate(TimeSpan.Zero, (a, b) => a + b);
 
     /// <summary>Latest session in the log directory (or a given one).</summary>
@@ -74,9 +98,13 @@ public sealed class NightSummary
         var backups = new List<DateTimeOffset>();
         (int, double)? first = null, last = null;
         int deaths = 0, potions = 0, trips = 0;
-        long? firstGold = null, lastGold = null, prevGold = null, prevKills = null;
-        long earned = 0, spent = 0, sold = 0, pickSold = 0, shopPotions = 0, repairSpent = 0, warpSpent = 0, lifeBuySpent = 0, killsTotal = 0;
+        long? firstGold = null, lastGold = null, prevGold = null, prevKills = null, lastVaultGold = null;
+        long earned = 0, spent = 0, sold = 0, pickSold = 0, mailMarket = 0, mailOther = 0, vaultIn = 0, vaultOut = 0;
+        long brewSpent = 0, buyPotionsSpent = 0, feathersSpent = 0, repairSpent = 0, warpSpent = 0, marketDepositSpent = 0, lifeBuySpent = 0, killsTotal = 0;
         long pendingShopSold = 0, pendingShopPaid = 0, pendingPickSold = 0, pendingWarpCost = 0;
+        long pendingMailGold = 0, pendingVaultIn = 0, pendingVaultOut = 0;
+        var seenVaultKeys = new HashSet<string>();
+        var seenMailKeys = new HashSet<string>();
         bool hasKills = false;
 
         void CloseFarm(DateTimeOffset at)
@@ -125,33 +153,41 @@ public sealed class NightSummary
                         first ??= (lv, xp);
                         last = (lv, xp);
                     }
+                    if (LongField(e, "vault_gold") is { } vg)
+                        lastVaultGold = vg;
                     if (long.TryParse(S(e, "gold"), out var gold))
                     {
                         // กันค่า 0 ชั่วคราวตอนเปลี่ยนหน้า/โหลด (เช่น 100,000 -> 0 -> 100,000) ไม่ให้บวกรายรับ-รายจ่ายหลอก
-                        if (gold == 0 && prevGold is > 0) break;
-                        firstGold ??= gold;
-                        if (prevGold is { } pg)
+                        // แต่ถ้ามีฝากเข้าคลังรอกระทบยอดอยู่ ยอมรับค่า 0 ได้ (ฝากเงินหมดตัวจริง)
+                        if (!(gold == 0 && prevGold is > 0 && pendingVaultIn <= 0))
                         {
-                            var rawDelta = gold - pg;
-                            var knownNet = (pendingShopSold + pendingPickSold) - (pendingShopPaid + pendingWarpCost);
-                            if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0)
+                            firstGold ??= gold;
+                            if (prevGold is { } pg)
                             {
-                                // แยกยอดขาย/ซื้อ/ซ่อม/วาร์ปเต็มจำนวนไม่ให้หักกลบกันเอง
-                                earned += pendingShopSold + pendingPickSold;
-                                spent += pendingShopPaid + pendingWarpCost;
-                                var otherDelta = rawDelta - knownNet;
-                                if (otherDelta > 0) earned += otherDelta;
-                                else if (otherDelta < 0) spent += -otherDelta;
-                                pendingShopSold = 0; pendingShopPaid = 0; pendingPickSold = 0; pendingWarpCost = 0;
+                                var rawDelta = gold - pg;
+                                var knownNet = (pendingShopSold + pendingPickSold + pendingMailGold + pendingVaultOut)
+                                             - (pendingShopPaid + pendingWarpCost + pendingVaultIn);
+                                if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0
+                                    || pendingMailGold > 0 || pendingVaultIn > 0 || pendingVaultOut > 0)
+                                {
+                                    // แยกยอดขาย/ซื้อ/ซ่อม/วาร์ป/จดหมาย/โอนคลังเต็มจำนวนไม่ให้หักกลบกันเอง
+                                    earned += pendingShopSold + pendingPickSold + pendingMailGold;
+                                    spent += pendingShopPaid + pendingWarpCost;
+                                    var otherDelta = rawDelta - knownNet;
+                                    if (otherDelta > 0) earned += otherDelta;
+                                    else if (otherDelta < 0) spent += -otherDelta;
+                                    pendingShopSold = 0; pendingShopPaid = 0; pendingPickSold = 0; pendingWarpCost = 0;
+                                    pendingMailGold = 0; pendingVaultIn = 0; pendingVaultOut = 0;
+                                }
+                                else
+                                {
+                                    if (rawDelta > 0) earned += rawDelta;
+                                    else if (rawDelta < 0) spent += -rawDelta;
+                                }
                             }
-                            else
-                            {
-                                if (rawDelta > 0) earned += rawDelta;
-                                else if (rawDelta < 0) spent += -rawDelta;
-                            }
+                            prevGold = gold;
+                            lastGold = gold;
                         }
-                        prevGold = gold;
-                        lastGold = gold;
                     }
                     if (long.TryParse(S(e, "kills"), out var kl))
                     {
@@ -164,18 +200,69 @@ public sealed class NightSummary
                     trips++;
                     var det = S(e, "detail");
                     var sAmt = LongField(e, "sold") ?? SoldIn(det);
-                    var pAmt = LongField(e, "paid_potions") ?? PaidIn(det);
                     var rAmt = LongField(e, "paid_repair") ?? RepairIn(det);
+                    // กันบั๊ก log เก่าที่เคยเก็บ % ความทน (เช่น "ซ่อมของ 82% → 100%") เป็น paid_repair: 82
+                    if (rAmt > 0 && LongField(e, "paid_brew") == null && det != null && det.Contains($"ซ่อมของ {rAmt}%") && RepairIn(det) == 0) rAmt = 0;
+                    long bAmt, uAmt, fAmt, pAmt;
+                    if (LongField(e, "paid_brew") is { } eb)
+                    {
+                        bAmt = eb;
+                        uAmt = LongField(e, "paid_buy") ?? 0;
+                        fAmt = LongField(e, "paid_feathers") ?? 0;
+                        pAmt = bAmt + uAmt + fAmt;
+                    }
+                    else
+                    {
+                        pAmt = LongField(e, "paid_potions") ?? Math.Max(0, PaidIn(det) - RepairIn(det));
+                        bAmt = BrewIn(det);
+                        fAmt = FeathersIn(det);
+                        uAmt = Math.Max(0, pAmt - bAmt - fAmt);
+                    }
                     sold += sAmt;
-                    shopPotions += pAmt;
+                    brewSpent += bAmt;
+                    buyPotionsSpent += uAmt;
+                    feathersSpent += fAmt;
                     repairSpent += rAmt;
                     pendingShopSold += sAmt;
                     pendingShopPaid += pAmt + rAmt;
+                    break;
+                case "market_post":
+                    if (LongField(e, "deposit") is { } dep && dep > 0)
+                    {
+                        marketDepositSpent += dep;
+                        pendingShopPaid += dep;
+                    }
                     break;
                 case "sell_picks":
                     var pkAmt = LongField(e, "gold") ?? SoldIn(S(e, "detail"));
                     pickSold += pkAmt;
                     pendingPickSold += pkAmt;
+                    break;
+                case "mail_claim":
+                    var mKey = S(e, "key");
+                    if (!string.IsNullOrEmpty(mKey) && !seenMailKeys.Add(mKey)) break;
+                    var mGold = LongField(e, "gold") ?? 0;
+                    var mMkt = LongField(e, "market_gold") ?? 0;
+                    var mOth = LongField(e, "other_gold") ?? Math.Max(0, mGold - mMkt);
+                    if (mGold <= 0) mGold = mMkt + mOth;
+                    if (mGold > 0)
+                    {
+                        mailMarket += mMkt;
+                        mailOther += mOth;
+                        pendingMailGold += mGold;
+                    }
+                    break;
+                case "vault_coin":
+                    var vKey = S(e, "key");
+                    if (!string.IsNullOrEmpty(vKey) && !seenVaultKeys.Add(vKey)) break;
+                    if (LongField(e, "vault_coins") is { } vc && vc >= 0) lastVaultGold = vc;
+                    var vAmt = LongField(e, "coins") ?? 0;
+                    if (vAmt > 0)
+                    {
+                        var vOp = S(e, "op");
+                        if (vOp == "in") { vaultIn += vAmt; pendingVaultIn += vAmt; }
+                        else if (vOp == "out") { vaultOut += vAmt; pendingVaultOut += vAmt; }
+                    }
                     break;
                 case "warp":
                     if (LongField(e, "cost") is { } wc && wc > 0)
@@ -226,11 +313,14 @@ public sealed class NightSummary
         var unclear = total - farmTotal - disc;
         if (unclear < TimeSpan.Zero) unclear = TimeSpan.Zero;
 
-        // ถ้ารอบจบหลัง shop_trip/warp โดยยังไม่มี progress ปิดท้าย ให้นับยอดที่รู้แน่ชัดรวมไปด้วย
-        if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0)
+        // ถ้ารอบจบหลัง shop_trip/warp/mail_claim โดยยังไม่มี progress ปิดท้าย
+        // ให้ทบยอดรายรับ-รายจ่ายที่รู้แน่ชัดเข้า earned/spent และ lastGold ด้วย (ไม่รวม vault ซึ่งหักไว้ใน SettledVaultNet แล้ว)
+        long pendingIncomeNet = (pendingShopSold + pendingPickSold + pendingMailGold) - (pendingShopPaid + pendingWarpCost);
+        if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0 || pendingMailGold > 0)
         {
-            earned += pendingShopSold + pendingPickSold;
+            earned += pendingShopSold + pendingPickSold + pendingMailGold;
             spent += pendingShopPaid + pendingWarpCost;
+            if (lastGold is { } lg) lastGold = Math.Max(0, lg + pendingIncomeNet);
         }
         return new NightSummary
         {
@@ -252,13 +342,22 @@ public sealed class NightSummary
             Potions = potions,
             FirstGold = firstGold,
             LastGold = lastGold,
+            LastVaultGold = lastVaultGold,
             GoldEarned = earned,
             GoldSpent = spent,
             Sold = sold,
             PickSold = pickSold,
-            ShopPotionsSpent = shopPotions,
+            MailMarketGold = mailMarket,
+            MailOtherGold = mailOther,
+            VaultDeposited = vaultIn,
+            VaultWithdrawn = vaultOut,
+            SettledVaultNet = (vaultIn - pendingVaultIn) - (vaultOut - pendingVaultOut),
+            BrewSpent = brewSpent,
+            BuyPotionsSpent = buyPotionsSpent,
+            FeathersSpent = feathersSpent,
             RepairSpent = repairSpent,
             WarpSpent = warpSpent,
+            MarketDepositSpent = marketDepositSpent,
             LifeBuySpent = lifeBuySpent,
             ShopTrips = trips,
             Kills = hasKills ? killsTotal : null,
@@ -280,14 +379,34 @@ public sealed class NightSummary
         }
         if (GoldGained is { } gg)
         {
-            sb.AppendLine($"เงิน {FirstGold:N0} → {LastGold:N0} · ได้ +{GoldEarned:N0} · ใช้ -{GoldSpent:N0} · สุทธิ {(gg >= 0 ? "+" : "")}{gg:N0} · เหลือ {LastGold:N0}");
-            if (GoldEarned > 0) sb.AppendLine($"  • รายรับ: ดรอป/อื่น ๆ +{DropOrOtherGold:N0} · ขายร้าน +{Sold:N0}" + (PickSold > 0 ? $" · ขายที่ติ๊ก +{PickSold:N0}" : ""));
+            var vaultTail = LastVaultGold is { } vg2 ? $" (คลังร่วม {vg2:N0})" : "";
+            sb.AppendLine($"เงินในตัว {FirstGold:N0} → {LastGold:N0} · ได้ +{GoldEarned:N0} · ใช้ -{GoldSpent:N0} · สุทธิ {(gg >= 0 ? "+" : "")}{gg:N0} · เหลือ {LastGold:N0}{vaultTail}");
+            if (GoldEarned > 0)
+            {
+                var ins = new List<string>();
+                if (Sold > 0) ins.Add($"ขายร้าน +{Sold:N0}");
+                if (PickSold > 0) ins.Add($"ขายที่ติ๊ก +{PickSold:N0}");
+                if (MailMarketGold > 0) ins.Add($"จดหมายตลาด +{MailMarketGold:N0}");
+                if (MailOtherGold > 0) ins.Add($"จดหมายรางวัล/อื่น ๆ +{MailOtherGold:N0}");
+                if (DropOrOtherGold > 0) ins.Add($"ดรอปจากมอน/ในเกม +{DropOrOtherGold:N0}");
+                sb.AppendLine("  • รายรับ: " + string.Join(" · ", ins));
+            }
             if (GoldSpent > 0)
-                sb.AppendLine($"  • รายจ่าย: ค่ายา/ของ -{ShopPotionsSpent:N0}"
-                    + (RepairSpent > 0 ? $" · ซ่อม -{RepairSpent:N0}" : "")
-                    + (WarpSpent > 0 ? $" · ค่าวาร์ป -{WarpSpent:N0}" : "")
-                    + (LifeBuySpent > 0 ? $" · อาชีพเสริม -{LifeBuySpent:N0}" : "")
-                    + (OtherSpent > 0 ? $" · อื่น ๆ -{OtherSpent:N0}" : ""));
+            {
+                var outs = new List<string>();
+                if (BrewSpent > 0) outs.Add($"ต้มยา -{BrewSpent:N0}");
+                if (BuyPotionsSpent > 0) outs.Add($"ซื้อยา -{BuyPotionsSpent:N0}");
+                if (FeathersSpent > 0) outs.Add($"ขนนกไออุ่น -{FeathersSpent:N0}");
+                if (RepairSpent > 0) outs.Add($"ซ่อมอุปกรณ์ -{RepairSpent:N0}");
+                if (WarpSpent > 0) outs.Add($"ค่าวาร์ป -{WarpSpent:N0}");
+                if (MarketDepositSpent > 0) outs.Add($"มัดจำตลาดกลาง -{MarketDepositSpent:N0}");
+                if (LifeBuySpent > 0) outs.Add($"อาชีพเสริม -{LifeBuySpent:N0}");
+                if (OtherSpent > 0) outs.Add($"ใช้จ่ายในเกมนอกระบบแอป -{OtherSpent:N0}");
+                sb.AppendLine("  • รายจ่าย: " + string.Join(" · ", outs));
+            }
+            if (VaultDeposited > 0 || VaultWithdrawn > 0)
+                sb.AppendLine($"  • ฝากเข้าคลังร่วม (ไม่นับเป็นรายจ่าย): ฝาก {VaultDeposited:N0}"
+                    + (VaultWithdrawn > 0 ? $" · ถอน {VaultWithdrawn:N0}" : ""));
         }
         if (Kills is { } km)
             sb.AppendLine($"ฆ่ามอน {km:N0} ตัว" + (KillsPerHour is { } kph ? $" ({kph:N0} ตัว/ชม.)" : ""));
@@ -322,10 +441,24 @@ public sealed class NightSummary
         return sum;
     }
 
+    internal static long BrewIn(string? detail)
+    {
+        if (detail == null) return 0;
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"ต้ม [^·]*?จ่าย ([\d,]+)");
+        return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
+    }
+
+    internal static long FeathersIn(string? detail)
+    {
+        if (detail == null) return 0;
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"ขนนก[^·]*?จ่าย ([\d,]+)");
+        return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
+    }
+
     internal static long RepairIn(string? detail)
     {
         if (detail == null) return 0;
-        var m = System.Text.RegularExpressions.Regex.Match(detail, @"ซ่อม[^·]*?([\d,]+)");
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"ซ่อม[^·]*?จ่าย ([\d,]+)");
         return m.Success && long.TryParse(m.Groups[1].Value.Replace(",", ""), out var v) ? v : 0;
     }
 

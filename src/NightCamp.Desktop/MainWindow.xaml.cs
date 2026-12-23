@@ -617,9 +617,19 @@ public partial class MainWindow : Window
         TbTravelPotionHp.Text = s.TravelPotionHpPercent.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
         CbKeepBoss.IsChecked = s.KeepBossItems;
+        CbMatQuotaOn.IsChecked = s.MatQuotaOn;
+        TbMatQuotaMinPct.Text = Math.Clamp(s.MatQuotaMinPercent, 40, 100).ToString();
+        CbMatQuotaAutoStore.IsChecked = s.MatQuotaStoreAuto;
+        TbMatQuotaStoreCap.Text = Math.Clamp(s.MatQuotaStoreCap, 0, 100_000).ToString();
+        CbMatQuotaSellStore.IsChecked = s.MatQuotaSellFromStore;
+        CbMatQuotaRotate.IsChecked = s.MatQuotaRotateMap;
+        CbMatQuotaAutoMap.IsChecked = s.MatQuotaAutoFindMap;
+        TbMatQuotaMinLv.Text = Math.Clamp(s.MatQuotaMinMonsterLv, 1, 999).ToString();
+        RefreshMatQuotaHint();
         CbSellOffClass.IsChecked = s.SellOffClassWeapons;
         CbSellWrongElem.IsChecked = s.SellWrongElementWeapons;
         CbKeepBestWeapon.IsChecked = s.KeepBestWeaponOnly;
+        TbKeepBestWeaponCount.Text = Math.Clamp(s.KeepBestWeaponCount, 1, 20).ToString();
         CbSellWeaponsStore.IsChecked = s.SellWeaponsFromStore;
         Pick(CbElement, s.KeepWeaponElement);
         Pick(CbArmorRows, Math.Clamp(s.KeepArmorMinRows, 0, 5).ToString());
@@ -946,13 +956,23 @@ public partial class MainWindow : Window
             s.KeepFeathers = I(TbKeepFeathers.Text, 0, 999);
             s.MinTravelHpPercent = I(TbMinTravelHp.Text, 10, 100);
             s.TravelPotionHpPercent = I(TbTravelPotionHp.Text, 0, 95);
+            var beforeQuota = (s.KeepBestWeaponOnly, s.KeepBestWeaponCount, s.MatQuotaOn, s.MatQuotaMinPercent, s.MatQuotaStoreAuto, s.MatQuotaStoreCap, s.MatQuotaSellFromStore, s.MatQuotaRotateMap, s.MatQuotaAutoFindMap, s.MatQuotaMinMonsterLv);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
             s.KeepBossItems = CbKeepBoss.IsChecked == true;
+            s.MatQuotaOn = CbMatQuotaOn.IsChecked == true;
+            s.MatQuotaMinPercent = I(TbMatQuotaMinPct.Text, 40, 100);
+            s.MatQuotaStoreAuto = CbMatQuotaAutoStore.IsChecked == true;
+            s.MatQuotaStoreCap = I(TbMatQuotaStoreCap.Text, 0, 100_000);
+            s.MatQuotaSellFromStore = CbMatQuotaSellStore.IsChecked == true;
+            s.MatQuotaRotateMap = CbMatQuotaRotate.IsChecked == true;
+            s.MatQuotaAutoFindMap = CbMatQuotaAutoMap.IsChecked == true;
+            s.MatQuotaMinMonsterLv = I(TbMatQuotaMinLv.Text, 1, 999);
             s.SellOffClassWeapons = CbSellOffClass.IsChecked == true;
             s.KeepWeaponTypes = [.. _keepWtypes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key)];
             s.KeepItems = [.. _keepItems];
             s.SellWrongElementWeapons = CbSellWrongElem.IsChecked == true;
             s.KeepBestWeaponOnly = CbKeepBestWeapon.IsChecked == true;
+            s.KeepBestWeaponCount = I(TbKeepBestWeaponCount.Text, 1, 20);
             s.SellWeaponsFromStore = CbSellWeaponsStore.IsChecked == true;
             s.KeepWeaponElement = Tag(CbElement);
             s.KeepArmorMinRows = int.Parse(Tag(CbArmorRows));
@@ -974,6 +994,8 @@ public partial class MainWindow : Window
             ApplyBossSettingsFromUi();
             ApplyExpSettingsFromUi();
             ApplyMoneySettingsFromUi();
+            if (beforeQuota != (s.KeepBestWeaponOnly, s.KeepBestWeaponCount, s.MatQuotaOn, s.MatQuotaMinPercent, s.MatQuotaStoreAuto, s.MatQuotaStoreCap, s.MatQuotaSellFromStore, s.MatQuotaRotateMap, s.MatQuotaAutoFindMap, s.MatQuotaMinMonsterLv))
+                _log?.Write("setting", new { keep_best_weapon = s.KeepBestWeaponOnly ? s.KeepBestWeaponCount : 0, mat_quota = s.MatQuotaOn, mat_quota_pct = s.MatQuotaMinPercent, mat_quota_cap = MatQuotaPlanner.StoreCap(s), mat_quota_store = s.MatQuotaSellFromStore, mat_quota_rotate = s.MatQuotaRotateMap, mat_quota_auto_map = s.MatQuotaAutoFindMap, mat_quota_min_lv = s.MatQuotaMinMonsterLv });
             s.Save(SettingsPath);
             ShowInstanceName();
             SetDirty(false);
@@ -1691,6 +1713,23 @@ public partial class MainWindow : Window
         TxtSaved.Text = text;
     }
 
+    void MatQuotaUi_Changed(object? sender, RoutedEventArgs e) => RefreshMatQuotaHint();
+    void MatQuotaText_Changed(object sender, TextChangedEventArgs e) => RefreshMatQuotaHint();
+
+    void RefreshMatQuotaHint()
+    {
+        if (TxtMatQuotaPctHint == null || TxtMatQuotaStoreHint == null || PanMatQuotaManualCap == null) return;
+        int pct = int.TryParse(TbMatQuotaMinPct.Text?.Trim(), out var pv) ? Math.Clamp(pv, 40, 100) : 80;
+        int daily = MatQuotaPlanner.DailyQuota(pct);
+        TxtMatQuotaPctHint.Text = $"= ขายได้ {daily:N0} ชิ้น/วัน/ชนิด ก่อนราคาจะลดต่ำกว่า {pct}% (400 ชิ้นแรก 100% จากนั้นลด 1% ทุก 50 ชิ้น)";
+        bool auto = CbMatQuotaAutoStore.IsChecked == true;
+        PanMatQuotaManualCap.IsVisible = !auto;
+        int cap = auto ? daily : (int.TryParse(TbMatQuotaStoreCap.Text?.Trim(), out var cv) ? Math.Clamp(cv, 0, 100_000) : 2000);
+        bool rotate = CbMatQuotaRotate.IsChecked == true;
+        TxtMatQuotaStoreHint.Text = $"เก็บส่วนเกินเข้าคลังได้ {cap:N0} ชิ้น/ชนิด ({(auto ? "คำนวณจาก 1 วันเต็ม" : "กำหนดเอง")}) · "
+            + (rotate ? "เกินกว่านี้แล้วยังเต็ม = สลับไปแมปถัดไป" : "ปิดย้ายแมป = ฝากคลังต่อที่แมปเดิม");
+    }
+
     void SetupValidation()
     {
         static string? Int(string t, int min, int max) =>
@@ -1698,7 +1737,8 @@ public partial class MainWindow : Window
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
         R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
-        R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999);
+        R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbKeepBestWeaponCount, 1, 20);
+        R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);
         R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);
         R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
@@ -1830,20 +1870,25 @@ public partial class MainWindow : Window
 
     void RenderMoneyBreakdown(NightSummary n)
     {
-        bool any = n.GoldEarned > 0 || n.GoldSpent > 0;
+        bool any = n.GoldEarned > 0 || n.GoldSpent > 0 || n.VaultDeposited > 0 || n.VaultWithdrawn > 0;
         BoxSumMoney.IsVisible = any;
         if (!any) return;
-        TxtSumMoneyRemain.Text = $"เริ่มต้น {n.FirstGold:N0} → เหลือ {n.LastGold:N0}";
-        double e = n.GoldEarned, s = n.GoldSpent;
-        GridSumMoneyBar.ColumnDefinitions[0].Width = new GridLength(e + s <= 0 ? 1 : e, GridUnitType.Star);
+        var remain = $"ในตัว {n.FirstGold:N0} → {n.LastGold:N0}";
+        if (n.LastVaultGold is { } vg) remain += $" · คลังร่วม {vg:N0}";
+        TxtSumMoneyRemain.Text = remain;
+        double e = n.GoldEarned, s = n.GoldSpent, v = n.VaultDeposited;
+        GridSumMoneyBar.ColumnDefinitions[0].Width = new GridLength(e + s + v <= 0 ? 1 : e, GridUnitType.Star);
         GridSumMoneyBar.ColumnDefinitions[1].Width = new GridLength(s, GridUnitType.Star);
+        GridSumMoneyBar.ColumnDefinitions[2].Width = new GridLength(v, GridUnitType.Star);
         TxtSumEarnLegend.Text = $"รายรับ +{n.GoldEarned:N0}";
         TxtSumSpendLegend.Text = $"รายจ่าย -{n.GoldSpent:N0}";
+        SumVaultLegendWrap.IsVisible = v > 0;
+        TxtSumVaultLegend.Text = $"ฝากเข้าคลัง {n.VaultDeposited:N0}";
 
-        void Fill(StackPanel host, string title, string brush, long total, (string label, long val)[] rows)
+        void Fill(StackPanel host, string title, string textBrush, string barBrush, long total, (string label, long val)[] rows)
         {
             host.Children.Clear();
-            host.Children.Add(Text(title, brush, 13, weight: FontWeight.SemiBold));
+            host.Children.Add(Text(title, textBrush, 13, weight: FontWeight.SemiBold));
             var items = rows.Where(r => r.val > 0).ToList();
             if (items.Count == 0) { host.Children.Add(Text("ไม่มีรายการ", "Muted", 13)); return; }
             double max = Math.Max(1, total);
@@ -1851,7 +1896,7 @@ public partial class MainWindow : Window
             {
                 var pct = 100.0 * val / max;
                 var dp = new DockPanel { Margin = new Thickness(0, 6, 0, 2) };
-                var amt = Text($"{val:N0} ({pct:0}%)", brush, 13, data: true, weight: FontWeight.SemiBold);
+                var amt = Text($"{val:N0} ({pct:0}%)", textBrush, 13, data: true, weight: FontWeight.SemiBold);
                 DockPanel.SetDock(amt, Dock.Right);
                 dp.Children.Add(amt);
                 dp.Children.Add(Text(label, "Ink", 13));
@@ -1863,26 +1908,42 @@ public partial class MainWindow : Window
                 bg.SetResourceReference(Border.BackgroundProperty, "Track");
                 Grid.SetColumnSpan(bg, 2);
                 var fl = new Border { CornerRadius = new CornerRadius(2.5) };
-                fl.SetResourceReference(Border.BackgroundProperty, brush);
+                fl.SetResourceReference(Border.BackgroundProperty, barBrush);
                 tr.Children.Add(bg); tr.Children.Add(fl);
                 host.Children.Add(tr);
             }
         }
 
-        Fill(SumMoneyIn, "ที่มาของรายรับ", "GoodText", n.GoldEarned,
+        Fill(SumMoneyIn, "ที่มาของรายรับ", "GoodText", "GoodText", n.GoldEarned,
         [
-            ("ดรอปจากมอน / รางวัล / อื่น ๆ", n.DropOrOtherGold),
             ($"ขายของร้านลุงโกโก้ ({n.ShopTrips} รอบ)", n.Sold),
             ("ขายของที่ติ๊กไว้", n.PickSold),
+            ("รับจากจดหมาย (ตลาดกลาง)", n.MailMarketGold),
+            ("รับจากจดหมาย (รางวัลบอส/อื่น ๆ)", n.MailOtherGold),
+            ("ดรอปจากมอน / รางวัลในเกม", n.DropOrOtherGold),
         ]);
-        Fill(SumMoneyOut, "รายการที่จ่ายไป", "BadText", n.GoldSpent,
+        Fill(SumMoneyOut, "รายการที่จ่ายไป (แยกชัดเจน)", "BadText", "BadText", n.GoldSpent,
         [
-            ("ค่ายาและไอเทมร้านลุงโกโก้", n.ShopPotionsSpent),
+            ("ค่าต้มยาเอง (วัตถุดิบ)", n.BrewSpent),
+            ("ซื้อยาจากร้านลุงโกโก้", n.BuyPotionsSpent),
+            ("ซื้อขนนกไออุ่น", n.FeathersSpent),
             ("ค่าซ่อมอุปกรณ์", n.RepairSpent),
-            ("ค่าวาร์ป", n.WarpSpent),
-            ("ซื้อของอาชีพเสริม", n.LifeBuySpent),
-            ("ค่าใช้จ่ายอื่น ๆ", n.OtherSpent),
+            ("ค่าวาร์ปเดินทาง", n.WarpSpent),
+            ("มัดจำวางขายตลาดกลาง (2%)", n.MarketDepositSpent),
+            ("ซื้อของอาชีพเสริม (เมล็ด/วัตถุดิบ)", n.LifeBuySpent),
+            ("ใช้จ่ายเองในเกมนอกระบบแอป", n.OtherSpent),
         ]);
+        bool showVault = n.VaultDeposited > 0 || n.VaultWithdrawn > 0;
+        SumMoneyVault.IsVisible = showVault;
+        if (showVault)
+        {
+            long vTotal = Math.Max(1, n.VaultDeposited + n.VaultWithdrawn);
+            Fill(SumMoneyVault, "ฝากเข้าคลังร่วม (โอนย้าย ไม่นับเป็นรายจ่าย)", "DirtyText", "Accent", vTotal,
+            [
+                ("ฝากเข้าคลังร่วม", n.VaultDeposited),
+                ("ถอนจากคลังร่วม (ไม่นับเป็นรายรับ)", n.VaultWithdrawn),
+            ]);
+        }
     }
 
     static TextBlock Text(string text, string brush, double size = 14, bool data = false, FontWeight? weight = null)
@@ -1935,7 +1996,9 @@ public partial class MainWindow : Window
         {
             SumGold.Text = (gg >= 0 ? "+" : "") + gg.ToString("N0");
             SumGold.SetResourceReference(TextBlock.ForegroundProperty, gg >= 0 ? "GoodText" : "BadText");
-            SumGoldFrom.Text = $"ได้ +{n.GoldEarned:N0} · ใช้ -{n.GoldSpent:N0} · เหลือ {n.LastGold:N0}";
+            SumGoldFrom.Text = $"ได้ +{n.GoldEarned:N0} · ใช้ -{n.GoldSpent:N0} · เหลือ {n.LastGold:N0}"
+                + (n.LastVaultGold is { } vg2 ? $" · คลัง {vg2:N0}" : "")
+                + (n.VaultDeposited > 0 ? $" · ฝาก {n.VaultDeposited:N0}" : "");
             RenderMoneyBreakdown(n);
         }
         else { SumGold.Text = "–"; SumGoldFrom.Text = "ยังอ่านเงินจากเกมไม่ได้"; BoxSumMoney.IsVisible = false; }

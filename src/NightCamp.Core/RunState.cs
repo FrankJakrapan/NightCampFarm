@@ -274,6 +274,20 @@ public sealed class RunState
     public bool NeedAllMonsters { get; set; }
     public string? LastShopResult { get; set; }
 
+    // ---------- โหมดคุมโควต้าวัสดุ + ตุนคลัง + ย้ายแมป ----------
+    /// <summary>แมปฟาร์มที่ระบบเลือกให้อัตโนมัติ (เมื่อแมปหลักและแมปสำรองครบโควต้าแล้ว)</summary>
+    public MapRef? QuotaMap { get; set; }
+    /// <summary>ฟาร์มแมปสำรองอยู่เพราะแมปหลักครบโควต้า (ไม่กลับแมปหลักก่อนครบวันหรือปรับค่า)</summary>
+    public bool QuotaBackup { get; set; }
+    /// <summary>วันของตลาดล่าสุดที่เห็น (market.day) · เปลี่ยนวันเมื่อไหร่รีเซ็ตแมปกลับไปเช็กแมปหลัก</summary>
+    public int? QuotaDay { get; set; }
+    /// <summary>วันล่าสุดที่เบิกวัสดุจากคลังมาขายตอนขึ้นวันใหม่แล้ว (ไม่เบิกวนซ้ำในวันเดียวกัน)</summary>
+    public int? QuotaSoldDay { get; set; }
+    /// <summary>สรุปสถานะโควต้าของแมปปัจจุบัน (แสดงบนแอป)</summary>
+    public string? QuotaNote { get; set; }
+    /// <summary>รหัสธุรกรรมเงิน (mail_claim / vault_coin) ที่บันทึกเข้า log แล้ว เพื่อไม่ให้นับซ้ำข้ามการเปิด-ปิดแอป</summary>
+    public HashSet<string> SeenMoneyKeys { get; set; } = [];
+
     [JsonIgnore] public string? LastSavedJson { get; set; }
 }
 

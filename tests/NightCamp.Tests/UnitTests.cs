@@ -307,6 +307,179 @@ public sealed class StoreAndLogTests
         Assert.Contains("เหลือ 175,000", txt);
         Assert.Contains("ฆ่ามอน 800 ตัว (400 ตัว/ชม.)", txt);
     }
+
+    [Fact]
+    public void Summary_MailClaimAndVaultDeposit_NotCountedAsLost_AndNetIncludesVault()
+    {
+        static JsonObject P(string t, long gold, long? kills = null, long? vaultGold = null)
+        {
+            var o = new JsonObject { ["t"] = $"2026-12-23T{t}:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = gold };
+            if (kills is { } k) o["kills"] = k;
+            if (vaultGold is { } v) o["vault_gold"] = v;
+            return o;
+        }
+        var ev = new[]
+        {
+            P("01:00", 100_000, 1000, 5_000_000),
+            new JsonObject { ["t"] = "2026-12-23T01:05:00Z", ["sid"] = "s", ["type"] = "mail_claim", ["key"] = "mail:market:1", ["gold"] = 1_195_999, ["market_gold"] = 1_195_999, ["other_gold"] = 0, ["letters"] = 1 },
+            // duplicate key should be ignored
+            new JsonObject { ["t"] = "2026-12-23T01:05:05Z", ["sid"] = "s", ["type"] = "mail_claim", ["key"] = "mail:market:1", ["gold"] = 1_195_999, ["market_gold"] = 1_195_999, ["other_gold"] = 0, ["letters"] = 1 },
+            new JsonObject { ["t"] = "2026-12-23T01:06:00Z", ["sid"] = "s", ["type"] = "vault_coin", ["key"] = "v:1", ["op"] = "in", ["coins"] = 1_200_000, ["vault_coins"] = 6_200_000, ["hero"] = "Rush Bullet" },
+            P("01:15", 95_999, 1050, 6_200_000),
+            // withdraw 500,000 from vault should NOT inflate earned income
+            new JsonObject { ["t"] = "2026-12-23T01:20:00Z", ["sid"] = "s", ["type"] = "vault_coin", ["key"] = "v:2", ["op"] = "out", ["coins"] = 500_000, ["vault_coins"] = 5_700_000, ["hero"] = "Rush Bullet" },
+            P("01:30", 595_999, 1100, 5_700_000),
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(1_195_999, sum.MailMarketGold);
+        Assert.Equal(0, sum.MailOtherGold);
+        Assert.Equal(1_195_999, sum.GoldEarned);
+        Assert.Equal(0, sum.DropOrOtherGold);
+        Assert.Equal(0, sum.GoldSpent);
+        Assert.Equal(1_200_000, sum.VaultDeposited);
+        Assert.Equal(500_000, sum.VaultWithdrawn);
+        Assert.Equal(700_000, sum.VaultNet);
+        Assert.Equal(5_700_000, sum.LastVaultGold);
+        Assert.Equal(1_195_999, sum.GoldGained); // (595,999 - 100,000) + 700,000 = 1,195,999
+        var txt = sum.ToThaiText(TimeZoneInfo.Utc);
+        Assert.Contains("จดหมายตลาด +1,195,999", txt);
+        Assert.Contains("ฝาก 1,200,000", txt);
+        Assert.Contains("ถอน 500,000", txt);
+        Assert.Contains("คลังร่วม 5,700,000", txt);
+    }
+
+    [Fact]
+    public void Summary_DepositAllToZeroGold_IsNotIgnoredAsGlitch_AndKeepsKills()
+    {
+        var ev = new[]
+        {
+            new JsonObject { ["t"] = "2026-12-23T01:00:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = 100_000, ["kills"] = 100 },
+            new JsonObject { ["t"] = "2026-12-23T01:05:00Z", ["sid"] = "s", ["type"] = "vault_coin", ["key"] = "v:all", ["op"] = "in", ["coins"] = 100_000, ["vault_coins"] = 100_000 },
+            new JsonObject { ["t"] = "2026-12-23T01:15:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = 0, ["kills"] = 150, ["vault_gold"] = 100_000 },
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(0, sum.LastGold);
+        Assert.Equal(100_000, sum.VaultDeposited);
+        Assert.Equal(0, sum.GoldSpent);
+        Assert.Equal(0, sum.GoldGained);
+        Assert.Equal(50, sum.Kills);
+    }
+
+    [Fact]
+    public void Summary_TrailingVaultDepositWithoutProgress_DoesNotDoubleCount()
+    {
+        var ev = new[]
+        {
+            new JsonObject { ["t"] = "2026-12-23T01:00:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = 200_000 },
+            new JsonObject { ["t"] = "2026-12-23T01:05:00Z", ["sid"] = "s", ["type"] = "vault_coin", ["key"] = "v:tail", ["op"] = "in", ["coins"] = 150_000, ["vault_coins"] = 150_000 },
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(200_000, sum.LastGold);
+        Assert.Equal(150_000, sum.VaultDeposited);
+        Assert.Equal(0, sum.SettledVaultNet);
+        Assert.Equal(0, sum.GoldGained);
+    }
+
+    [Fact]
+    public void Summary_BreaksDownBrewBuyFeathersRepairAndMarketDeposit_AndIgnoresLegacyRepairPercent()
+    {
+        var ev = new[]
+        {
+            new JsonObject { ["t"] = "2026-12-23T01:00:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = 100_000 },
+            // legacy bug: paid_repair=82 came from "ซ่อมของ 82% → 100%" without "จ่าย"
+            new JsonObject { ["t"] = "2026-12-23T01:05:00Z", ["sid"] = "s", ["type"] = "shop_trip", ["detail"] = "ต้ม red_l +10 จ่าย 190 · ขายอุปกรณ์ 5 ชิ้น ได้ 5,000 · ซื้อ ไม่ได้ซื้อ · ซ่อมของ 82% → 100%", ["sold"] = 5_000, ["paid_potions"] = 190, ["paid_repair"] = 82 },
+            new JsonObject { ["t"] = "2026-12-23T01:10:00Z", ["sid"] = "s", ["type"] = "market_post", ["deposit"] = 2_000 },
+            new JsonObject { ["t"] = "2026-12-23T01:15:00Z", ["sid"] = "s", ["type"] = "shop_trip", ["detail"] = "ต้ม red_l +20 จ่าย 380 · ขายอุปกรณ์ 10 ชิ้น ได้ 10,000 · ซื้อ blue_l +10 จ่าย 1,200, ขนนก +2 จ่าย 1,600 · ซ่อมของ 70% → 100% จ่าย 450", ["sold"] = 10_000, ["paid_brew"] = 380, ["paid_buy"] = 1_200, ["paid_feathers"] = 1_600, ["paid_repair"] = 450 },
+            new JsonObject { ["t"] = "2026-12-23T01:20:00Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = 109_180 },
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(570, sum.BrewSpent);
+        Assert.Equal(1_200, sum.BuyPotionsSpent);
+        Assert.Equal(1_600, sum.FeathersSpent);
+        Assert.Equal(450, sum.RepairSpent);
+        Assert.Equal(2_000, sum.MarketDepositSpent);
+        Assert.Equal(0, sum.OtherSpent);
+        Assert.Equal(15_000, sum.Sold);
+        Assert.Equal(5_820, sum.GoldSpent);
+        Assert.Equal(9_180, sum.GoldGained);
+        var txt = sum.ToThaiText(TimeZoneInfo.Utc);
+        Assert.Contains("ต้มยา -570", txt);
+        Assert.Contains("ซื้อยา -1,200", txt);
+        Assert.Contains("ขนนกไออุ่น -1,600", txt);
+        Assert.Contains("ซ่อมอุปกรณ์ -450", txt);
+        Assert.Contains("มัดจำตลาดกลาง -2,000", txt);
+    }
+
+    [Fact]
+    public void Summary_PendingMailClaimBeforeNextProgress_ReflectsInGoldGainedAndLastGold()
+    {
+        var ev = new[]
+        {
+            new JsonObject { ["t"] = "2026-12-23T14:05:46Z", ["sid"] = "s", ["type"] = "progress", ["lv"] = 99, ["exp"] = 100.0, ["gold"] = 132_209 },
+            new JsonObject { ["t"] = "2026-12-23T14:08:42Z", ["sid"] = "s", ["type"] = "mail_claim", ["key"] = "mailall:1:63:1448328", ["gold"] = 1_448_328, ["market_gold"] = 1_195_999, ["other_gold"] = 252_329, ["letters"] = 63 },
+            new JsonObject { ["t"] = "2026-12-23T14:08:50Z", ["sid"] = "s", ["type"] = "warp", ["cost"] = 3_494 },
+        };
+        var sum = NightSummary.Build(ev, "s");
+        Assert.Equal(1_448_328, sum.GoldEarned);
+        Assert.Equal(3_494, sum.GoldSpent);
+        Assert.Equal(1_577_043, sum.LastGold);
+        Assert.Equal(1_444_834, sum.GoldGained);
+    }
+
+    [Fact]
+    public async Task Engine_DuplicateMoneyEventsAcrossRestart_And_PreSessionEvents_AreSkipped()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.FromHours(7));
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-dupe-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var clock = new ManualClock(t0);
+            var s = new AppSettings { MainMap = new() { Region = "เมือง", Name = FakeWorld.Main } };
+            var statePath = Path.Combine(dir, "state.json");
+            var logDir = Path.Combine(dir, "logs");
+
+            var world1 = new FakeWorld(clock);
+            var store1 = new StateStore(statePath);
+            var e1 = new Engine(world1, clock, s, store1, new EventLog(logDir, clock, s.Log, "boot"));
+            // สร้างอีเวนต์ในเซสชันแรก + อีเวนต์เก่าก่อนเริ่มเซสชัน
+            var obsField = new Observation
+            {
+                Screen = GameScreen.InGame, MapName = FakeWorld.Main, CharName = "Rush Bullet", Level = 99, Hp = 1000, HpMax = 1000, Gold = 100_000, AutoOn = true,
+                MailClaims =
+                [
+                    new("mail:old_pre", 999_000, 999_000, 0, 1, t0.AddHours(-2).ToUnixTimeMilliseconds()),
+                    new("mail:cur_ok", 500_000, 500_000, 0, 1, t0.AddSeconds(10).ToUnixTimeMilliseconds()),
+                ],
+                VaultMoves =
+                [
+                    new("v:cur_ok", "coinsIn", 200_000, 200_000, "Rush Bullet", t0.AddSeconds(10).ToUnixTimeMilliseconds()),
+                ],
+            };
+            // จำลอง ObserveAsync ส่งคืนค่าชุดเดียวกันทั้งสองรอบ (ก่อนและหลังปิด-เปิดแอปใหม่)
+            var obsGame = new FixedObsGame(world1, obsField);
+            var e1b = new Engine(obsGame, clock, s, new StateStore(statePath), new EventLog(logDir, clock, s.Log, "boot"));
+            await e1b.TickAsync(CancellationToken.None);
+
+            // เปิด Engine รอบที่ 2 ด้วย state.json เดิม แต่เบราว์เซอร์ยังส่งคีย์เก่ากลับมาอีก
+            var clock2 = new ManualClock(t0.AddMinutes(30));
+            var e2 = new Engine(obsGame, clock2, s, new StateStore(statePath), new EventLog(logDir, clock2, s.Log, "boot"));
+            await e2.TickAsync(CancellationToken.None);
+
+            var events = EventLog.ReadAll(logDir).ToList();
+            Assert.Single(events, ev => ev["type"]?.GetValue<string>() == "mail_claim");
+            Assert.Equal(500_000, events.First(ev => ev["type"]?.GetValue<string>() == "mail_claim")["gold"]?.GetValue<long>());
+            Assert.Single(events, ev => ev["type"]?.GetValue<string>() == "vault_coin");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    sealed class FixedObsGame(IGame inner, Observation fixedObs) : IGame
+    {
+        public Task<Observation> ObserveAsync(CancellationToken ct) => Task.FromResult(fixedObs);
+        public Task<CommandResult> ExecuteAsync(GameCommand command, CancellationToken ct) => inner.ExecuteAsync(command, ct);
+        public Task<MapAdvice?> ReadMapAdviceAsync(MapRef target, CancellationToken ct) => inner.ReadMapAdviceAsync(target, ct);
+    }
 }
 
 public sealed class ServerMaintenanceTests

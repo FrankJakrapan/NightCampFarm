@@ -137,7 +137,7 @@ public sealed partial class Engine
         // ยังวางไม่ได้ (ชั้นเต็ม เกมไม่ตอบ): ไม่กลับไปลองทุกรอบ รอ 20 นาที
         _marketRetryAt = r.Waiting.Count > 0 ? now + TimeSpan.FromMinutes(20) : default;
         _marketNow = false;
-        _log.Write("market_post", new { listed = r.Listed.Select(x => $"{names.GetValueOrDefault(x.Key, x.Key)} {x.Value}"), gone = r.Gone.Count, failed = r.Failed.Values.Distinct(), waiting = r.Waiting.Values.Distinct() });
+        _log.Write("market_post", new { listed = r.Listed.Select(x => $"{names.GetValueOrDefault(x.Key, x.Key)} {x.Value}"), gone = r.Gone.Count, failed = r.Failed.Values.Distinct(), waiting = r.Waiting.Values.Distinct(), deposit = r.DepositTotal });
     }
 
     volatile bool _storeCheck;
@@ -166,9 +166,10 @@ public sealed partial class Engine
     MapRef FarmTarget => State.TestQueue == null && State.Avoid is { } av ? av.To : NormalTarget;
 
     /// <summary>แมปที่จะฟาร์มถ้าไม่ต้องหลบบอส</summary>
-    MapRef NormalTarget => State.TestQueue != null || State.Goal == FarmGoal.Main || _s.BackupMaps.Count == 0
-        ? MainTarget
-        : BackupInRange() ?? _s.BackupMaps[State.BackupIndex % _s.BackupMaps.Count];
+    MapRef NormalTarget => State.TestQueue != null ? MainTarget
+        : State.Goal == FarmGoal.Main || _s.BackupMaps.Count == 0
+            ? (_s.MatQuotaOn && State.QuotaMap is { } qm ? qm : MainTarget)
+            : BackupInRange() ?? _s.BackupMaps[State.BackupIndex % _s.BackupMaps.Count];
 
     /// <summary>
     /// เปิด "จำกัดช่วงเลเวลมอน" ไว้ แล้วเลเวลมอนของแมป (จากสมุดแมปของเกม) ไม่อยู่ในช่วง Lv ตัว − LevelBelow ถึง Lv ตัว + LevelAbove
@@ -202,7 +203,7 @@ public sealed partial class Engine
     {
         var why = LevelBlock(MainTarget);
         bool canBackup = _s.BackupEnabled && BackupInRange() != null;
-        if (State.Goal == FarmGoal.Main && why != null && canBackup && !(_mainLevelHoldUntil is { } h && now < h))
+        if (State.Goal == FarmGoal.Main && why != null && canBackup && State.QuotaMap == null && !(_mainLevelHoldUntil is { } h && now < h))
         {
             SetGoal(FarmGoal.Backup, "แมปหลัก " + why + " → ไปแมปสำรอง", now);
             State.MainOffLevel = true;
@@ -221,7 +222,7 @@ public sealed partial class Engine
 
     bool IsCamp(string? map) => map != null && _s.CampNames.Contains(map);
     bool IsKnownFarmMap(string? map) => map != null &&
-        (map == _s.MainMap.Name || map == State.AutoMain?.Name || _s.BackupMaps.Any(b => b.Name == map) || map == State.LeftFarmMap
+        (map == _s.MainMap.Name || map == State.AutoMain?.Name || map == State.QuotaMap?.Name || _s.BackupMaps.Any(b => b.Name == map) || map == State.LeftFarmMap
          || State.MapStats.ContainsKey(map) || State.TestQueue?.Any(m => m.Name == map) == true
          || (_s.BossHuntOn || SeasonWantsBoss) && State.BossList?.Any(b => b.MapName == map || b.Area?.Any(a => a.Name == map) == true) == true);
 
@@ -270,6 +271,49 @@ public sealed partial class Engine
         }
         CheckDeadline(now);
         CheckMainLevel(now);
+        var minMoneyAtMs = State.StartedUtc > DateTimeOffset.MinValue.AddMinutes(1)
+            ? State.StartedUtc.AddMinutes(-1).ToUnixTimeMilliseconds()
+            : 0;
+        bool moneyLogged = false;
+        if (obs.VaultMoves is { Count: > 0 } vMoves)
+        {
+            foreach (var m in vMoves)
+            {
+                if (m.Key.Length == 0 || !_seenVaultMoves.Add(m.Key)) continue;
+                if (m.AtMs > 0 && m.AtMs < minMoneyAtMs) continue;
+                if (!State.SeenMoneyKeys.Add(m.Key)) continue;
+                moneyLogged = true;
+                _log.Write("vault_coin", new
+                {
+                    key = m.Key,
+                    op = m.Op == "coinsIn" ? "in" : "out",
+                    coins = m.Coins,
+                    vault_coins = m.VaultCoins,
+                    hero = m.Hero,
+                    map = obs.MapName,
+                });
+            }
+        }
+        if (obs.MailClaims is { Count: > 0 } mClaims)
+        {
+            foreach (var m in mClaims)
+            {
+                if (m.Key.Length == 0 || !_seenMailClaims.Add(m.Key)) continue;
+                if (m.AtMs > 0 && m.AtMs < minMoneyAtMs) continue;
+                if (!State.SeenMoneyKeys.Add(m.Key)) continue;
+                moneyLogged = true;
+                _log.Write("mail_claim", new
+                {
+                    key = m.Key,
+                    gold = m.Gold,
+                    market_gold = m.MarketGold,
+                    other_gold = m.OtherGold,
+                    letters = m.Letters,
+                    map = obs.MapName,
+                });
+            }
+        }
+        if (moneyLogged) Save();
         if (obs.Screen == GameScreen.InGame && obs.Level is { } plv && obs.ExpPercent is { } pexp
             && (State.LastProgressLogUtc is not { } lp || now - lp >= TimeSpan.FromMinutes(_s.ProgressLogMinutes)))
         {
@@ -279,14 +323,15 @@ public sealed partial class Engine
             if (obs.Gold is > 0) _lastLoggedGold = obs.Gold;
             _log.Write("progress", new
             {
-                lv = plv, exp = pexp, gold = obs.Gold, gold_delta = goldDelta, kills = obs.Kills,
+                lv = plv, exp = pexp, gold = obs.Gold, gold_delta = goldDelta, vault_gold = obs.VaultCoins, kills = obs.Kills,
                 weight = obs.Weight, weight_max = obs.WeightMax, red = obs.RedPotions, blue = obs.BluePotions,
                 dur = obs.MinDurability, ch = obs.Channel, map = obs.MapName, auto = obs.AutoOn,
             });
         }
 
         // ตารางบอส (อ่านอย่างเดียว) แล้วเลือกบอสที่จะล่าตอนนี้
-        if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadMonBookAsync(now, ct); }
+        if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadMonBookAsync(now, ct); await MaybeReadMatEconomyAsync(now, ct); }
+        CheckMatQuota(now);
         _fightBoss = obs.Screen == GameScreen.InGame && !obs.IsDead && obs.FightingBoss is { Length: > 0 } fid ? (fid, obs.FightingBossName ?? fid) : null;
         UpdateBoss(now);
         UpdateAvoid(obs, now);
@@ -589,6 +634,14 @@ public sealed partial class Engine
                 RejectAvoidMap(res.Detail switch { FailCodes.NoWarp => "ยังไม่เคยไป วาร์ปไม่ได้", FailCodes.LevelOutOfRange => "เลเวลมอนเกินช่วงที่รับได้", FailCodes.MapNotFound => "หาแมปไม่เจอ", _ => res.Detail ?? "ไปไม่ได้" }, now);
                 return Report(obs, plan + " · ไปไม่ได้ เปลี่ยนแมปที่หลบบอส", cmd);
             }
+            if (cmd is TravelCmd && res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp && State.QuotaMap is { } rqm && State.Goal == FarmGoal.Main)
+            {
+                State.RejectedMaps[rqm.Name] = now + TimeSpan.FromHours(6);
+                _log.Write("mat_quota_map", new { action = "reject_unreachable", map = rqm.Name, detail = res.Detail });
+                State.QuotaMap = null;
+                State.Attempts.Remove(key);
+                return Report(obs, $"{plan} · ไป {rqm.Name} ไม่ได้ ({res.Detail}) เลือกแมปโควต้าอื่น", cmd);
+            }
             if (cmd is TravelCmd && res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp && State.Goal == FarmGoal.Backup)
             {
                 var why = res.Detail switch
@@ -670,13 +723,25 @@ public sealed partial class Engine
         }
         if (cmd is ShopTripCmd)
         {
+            if (_matEcon is { } eq) State.QuotaSoldDay = eq.MarketDay;
+            _matEcon = null;
             State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}";
+            var paidBrew = res.ShopBrewPaid ?? NightSummary.BrewIn(res.Detail);
+            var paidBuy = res.ShopBuyPaid ?? 0;
+            var paidFeathers = res.ShopFeathersPaid ?? NightSummary.FeathersIn(res.Detail);
+            var paidPotions = res.ShopBrewPaid != null || res.ShopBuyPaid != null || res.ShopFeathersPaid != null
+                ? paidBrew + paidBuy + paidFeathers
+                : NightSummary.PaidIn(res.Detail);
+            var paidRepair = res.ShopRepairPaid ?? NightSummary.RepairIn(res.Detail);
             _log.Write("shop_trip", new
             {
                 detail = res.Detail,
-                sold = NightSummary.SoldIn(res.Detail),
-                paid_potions = NightSummary.PaidIn(res.Detail),
-                paid_repair = NightSummary.RepairIn(res.Detail),
+                sold = res.ShopSold ?? NightSummary.SoldIn(res.Detail),
+                paid_potions = paidPotions,
+                paid_brew = paidBrew,
+                paid_buy = paidBuy,
+                paid_feathers = paidFeathers,
+                paid_repair = paidRepair,
                 gold_before = obs.Gold,
             });
         }
@@ -900,8 +965,11 @@ public sealed partial class Engine
         var target = Target;
         var goalText = _boss is { } gb ? $"ล่าบอส {gb.Name}" + (gb.Area is { Count: > 0 } ga ? $" ย่าน{gb.MapName} แมป {Math.Min(State.BossAreaIndex + 1, ga.Count)}/{ga.Count}" : "") + (gb.End is { } ge ? $" (หมดรอบ {ToLocal(ge):HH:mm})" : "")
             : State.Avoid is { } ga2 ? $"หลบบอส {ga2.Boss} Lv {ga2.Lv} ที่ {ga2.From} ถึง {ToLocal(ga2.UntilUtc):HH:mm}"
+            : State.QuotaMap is { } qtm ? $"แมปโควต้า {qtm.Name}"
+            : State.QuotaBackup ? "สำรองโควต้า"
             : State.Goal == FarmGoal.Main ? "รอบหลัก" : $"รอบสำรอง ถึง {(State.BackupDeadlineUtc is { } d ? ToLocal(d).ToString("HH:mm") : "(เริ่มนับเมื่อยืนยันฟาร์ม)")}";
 
+        if (_s.MatQuotaOn && _boss == null && State.Avoid == null && State.QuotaNote is { Length: > 0 } qn) goalText += $" · {qn}";
         if (_avoidNone != null) goalText += " · " + _avoidNone;
         // ยืนอยู่แมปที่มีบอส: ออกเดี๋ยวนี้ ไม่รอดูว่าไล่มอนข้ามเขต ไม่รอเลือด
         bool fleeing = _boss == null && State.Avoid is { } fa && o.MapName == fa.From;
@@ -1492,6 +1560,10 @@ public sealed partial class Engine
         // ของใกล้พัง: เดิมซ่อมแค่ตอนบังเอิญกลับไปขายของ (อาวุธเหลือ 19% ก็ยังไม่กลับ)
         if (!_s.UsePremiumShop && _s.RepairBelowPercent > 0 && o.MinDurability is { } dur && dur < _s.RepairBelowPercent)
             return $"ความทนอุปกรณ์เหลือ {dur}%";
+        if (!_s.UsePremiumShop && _s.MatQuotaOn && _s.MatQuotaSellFromStore && _s.SellMonsterMaterials
+            && _matEcon is { } me && State.QuotaSoldDay != me.MarketDay
+            && MatQuotaPlanner.ResetSellableStorePieces(_s, me) >= 50)
+            return "ขึ้นวันใหม่ (ราคา 100%): เบิกวัสดุในคลังมาขาย";
         return null;
     }
 
@@ -1526,6 +1598,7 @@ public sealed partial class Engine
             KeepGearKinds = _s.GearKeepKinds(),
             KeepWeaponTypes = [.. _s.KeepWeaponTypes],
             KeepBestWeaponOnly = _s.KeepBestWeaponOnly,
+            KeepBestWeaponCount = Math.Clamp(_s.KeepBestWeaponCount, 1, 20),
             SellWeaponsFromStore = _s.SellWeaponsFromStore,
             KeepItemIds = [.. _s.KeepItems.Select(k => k.Id)],
             DepositKeptGear = _s.DepositKeptGear,
@@ -1534,6 +1607,8 @@ public sealed partial class Engine
             RepairEveryTrip = _s.RepairEveryTrip,
             KeepReviveLeaves = _s.KeepReviveLeaves,
             KeepFeathers = _s.KeepFeathers,
+            MatQuotaMinPercent = _s.MatQuotaOn ? Math.Clamp(_s.MatQuotaMinPercent, 40, 100) : 0,
+            MatQuotaSellFromStore = _s.MatQuotaOn && _s.MatQuotaSellFromStore,
         };
     }
 
@@ -1754,10 +1829,11 @@ public sealed partial class Engine
             NextTestMap(now);
             return;
         }
-        if (State.FightBacks.Count < 2 || !_s.AutoPickMap || State.AutoMain?.Name != target) return;
+        if (State.FightBacks.Count < 2 || (!_s.AutoPickMap || State.AutoMain?.Name != target) && State.QuotaMap?.Name != target) return;
         State.RejectedMaps[target] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
         _log.Write("route_unsafe", new { map = target, fight_backs = State.FightBacks.Count });
         State.FightBacks.Clear();
+        if (State.QuotaMap?.Name == target) { State.QuotaMap = null; EndFarm("ทางไปอันตราย เลือกแมปโควต้าใหม่"); return; }
         State.AutoMain = null; State.AutoMainExp = null;
         State.LastMapCheckUtc = null;
         EndFarm($"ทางไป {target} อันตราย เลือกแมปใหม่");
@@ -2260,7 +2336,7 @@ public sealed partial class Engine
     /// อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม
     /// </summary>
     /// <summary>2 = ไม่มีดันเจี้ยนรายวันในรายชื่อแมป · 3 = มีอันดับ "แมพที่เหมาะกับเรา" ของเกม</summary>
-    public const int MapBookVersion = 4;
+    public const int MapBookVersion = 5;
 
     async Task MaybeReadMapBookAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
@@ -2472,6 +2548,8 @@ public sealed partial class Engine
     public const string LifeFarmId = "homefarm";
     DateTimeOffset? _lifeWarpAt;
     long? _lastLoggedGold;
+    readonly HashSet<string> _seenVaultMoves = [];
+    readonly HashSet<string> _seenMailClaims = [];
     readonly Dictionary<string, DateTimeOffset> _lifeSpotSkip = [];
 
     bool AtLifeFarm(Observation o) => State.LifeJob != null && (o.MapId ?? _obsMapId) == (State.LifeMapId ?? LifeFarmId);
@@ -2952,6 +3030,14 @@ public sealed partial class Engine
             EndFarm("ตายซ้ำ เลือกแมปใหม่");
             return;
         }
+        if (State.Goal == FarmGoal.Main && State.QuotaMap is { } qm)
+        {
+            State.RejectedMaps[qm.Name] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+            _log.Write("death_guard", new { action = "quota_map_rejected", map = qm.Name, until = State.RejectedMaps[qm.Name] });
+            State.QuotaMap = null;
+            EndFarm("ตายซ้ำ เลือกแมปโควต้าใหม่");
+            return;
+        }
         if (State.Goal == FarmGoal.Main && _s.BackupEnabled && _s.BackupMaps.Count > 0)
         {
             // พักแมปหลักเท่ากับเวลาฟาร์มแมปสำรอง: ครบแล้วกลับแมปเดิมเลย
@@ -2978,11 +3064,13 @@ public sealed partial class Engine
 
     void CheckDeadline(DateTimeOffset now)
     {
+        bool quotaWait = State.QuotaBackup && _s.MatQuotaOn && _matEcon is { } me
+            && MatQuotaPlanner.IsMapSaturated(BookInfo(MainTarget), _s, me);
         if (State.Goal == FarmGoal.Backup && State.BackupDeadlineUtc is { } d0 && now >= d0
-            && (State.MainUnsafeUntilUtc is { } unsafeUntil && now < unsafeUntil || State.MainOffLevel))
+            && (State.MainUnsafeUntilUtc is { } unsafeUntil && now < unsafeUntil || State.MainOffLevel || quotaWait))
         {
             State.BackupDeadlineUtc = d0 + TimeSpan.FromMinutes(_s.BackupMinutes);
-            _log.Write("backup_extended", new { deadline = State.BackupDeadlineUtc, reason = State.MainOffLevel ? "แมปหลักเลเวลเกินช่วงที่ตั้ง" : "แมปหลักยังถูกพักเพราะตายซ้ำ" });
+            _log.Write("backup_extended", new { deadline = State.BackupDeadlineUtc, reason = State.MainOffLevel ? "แมปหลักเลเวลเกินช่วงที่ตั้ง" : quotaWait ? "แมปหลักครบโควต้าวัสดุแล้ว" : "แมปหลักยังถูกพักเพราะตายซ้ำ" });
         }
         if (State.Goal == FarmGoal.Backup && State.BackupDeadlineUtc is { } d && now >= d)
         {
