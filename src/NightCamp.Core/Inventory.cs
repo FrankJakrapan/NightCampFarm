@@ -71,6 +71,11 @@ public sealed record BagItem
     public bool Kept { get; init; }
     public bool NoSale { get; init; }
 
+    /// <summary>ความทนที่เหลือ (%) · null = ไม่มีการสึก หรือเกมไม่บอก</summary>
+    public int? Durability { get; init; }
+    /// <summary>เทียบกับชิ้นที่ใส่อยู่ · null = เทียบไม่ได้ (ใส่อยู่แล้ว อาชีพใส่ไม่ได้ ของแฟชั่น)</summary>
+    public WearCompare? Compare { get; init; }
+
     public bool IsWeapon => Slot == "weapon";
     /// <summary>ขายไม่ได้เพราะอะไร · null = เลือกขายได้</summary>
     public string? Blocked => Worn ? "ใส่อยู่" : InSet ? "อยู่ในชุดที่ตั้งไว้" : NoSale ? "ขายไม่ได้" : Kept ? "ล็อกอยู่" : null;
@@ -123,6 +128,8 @@ public sealed record BagSnapshot
     /// <summary>อุปกรณ์ที่ไม่ได้สวมอยู่ (เกมนับชิ้นที่สวมรวมไว้ในกระเป๋าด้วย)</summary>
     [JsonIgnore] public IEnumerable<BagItem> Unworn => Items.Where(i => !i.Worn);
     public List<BagMaterial> Materials { get; init; } = [];
+    /// <summary>ของที่ใส่อยู่แต่ละช่อง · ไฟล์จากเวอร์ชันก่อนไม่มี (ว่าง)</summary>
+    public List<EquipSlot> Equip { get; init; } = [];
 }
 
 public enum ItemAdvice { Keep, Market, Sell, Depends }

@@ -307,8 +307,9 @@ public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั�
 /// <summary>ไปขายเฉพาะของที่ผู้ใช้เลือกไว้ในลิสต์ (หน้ากระเป๋าและคลัง) ไม่ซื้อยา ไม่ขายอย่างอื่น</summary>
 public sealed record SellPicksCmd(MapRef Camp, IReadOnlyList<SellPick> Picks) : GameCommand($"ขายของในลิสต์ {Picks.Count} รายการให้ลุงโกโก้");
 
-/// <summary>ไปยืนข้างลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของในคลังและกระเป๋า (ไม่ซื้อ ไม่ขาย ไม่ฝาก)</summary>
-public sealed record CheckStoreCmd(MapRef Camp) : GameCommand("ไปหาลุงโกโก้เพื่อตรวจของในคลัง");
+/// <summary>ไปยืนข้างลุงโกโก้ เปิดหน้าคลัง ฝากของที่ผู้ใช้เลือก (Put · null = ไม่ฝาก) แล้วอ่านของในคลังและกระเป๋า (ไม่ซื้อ ไม่ขาย)</summary>
+public sealed record CheckStoreCmd(MapRef Camp, IReadOnlyList<DepositPick>? Put = null)
+    : GameCommand(Put == null ? "ไปหาลุงโกโก้เพื่อตรวจของในคลัง" : $"ไปหาลุงโกโก้เพื่อฝากของ {Put.Count} รายการ");
 
 /// <summary>ไปยืนที่ร้านลุงโกโก้ แล้ววางขายของในคิวตลาดกลาง (ไม่ซื้อ ไม่ขายให้ร้าน)</summary>
 public sealed record MarketPostCmd(MapRef Camp, IReadOnlyList<MarketOrder> Orders) : GameCommand($"วางขายในตลาดกลาง {Orders.Count} รายการ");
@@ -446,6 +447,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public MarketPostResult? MarketPost { get; init; }
     /// <summary>ของที่อ่านได้ตอนยืนตรวจคลัง</summary>
     public BagSnapshot? Bag { get; init; }
+    /// <summary>ผลการฝากของที่ผู้ใช้เลือก</summary>
+    public DepositResult? Deposit { get; init; }
     /// <summary>ไปร้านไม่สำเร็จเพราะกลับไม่ถึงแคมป์ (ยังยืนอยู่ในแมปมอน)</summary>
     public bool CampUnreachable { get; init; }
     /// <summary>ตามตีบอส: เห็นบอสในแมปนี้</summary>

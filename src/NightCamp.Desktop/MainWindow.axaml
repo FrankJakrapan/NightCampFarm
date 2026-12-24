@@ -1814,6 +1814,19 @@
             <!-- ================= กระเป๋าและคลัง ================= -->
             <TabItem x:Name="TabBag" Header="กระเป๋าและคลัง">
                 <DockPanel x:Name="BagContent" Margin="0,10,0,0">
+                    <!-- ของที่เลือกฝากเข้าคลัง -->
+                    <Border x:Name="PutBar" DockPanel.Dock="Bottom" Classes="card" Padding="16,10" Margin="0,12,0,0" IsVisible="False">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button x:Name="BtnPutNow" Content="📦 ฝากเข้าคลังตอนนี้" Click="PutNow_Click" Classes="btn" Background="{DynamicResource Accent}" Padding="14,7" Margin="8,0,0,0"/>
+                                <Button x:Name="BtnPutClear" Content="ล้างที่เลือก" Click="PutClear_Click" Classes="btn2" Padding="14,7" Margin="8,0,0,0"/>
+                            </WrapPanel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="TxtPutSum" Foreground="{DynamicResource Ink}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="TxtPutState" Classes="label" FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <!-- ลิสต์ที่จะขาย -->
                     <Border DockPanel.Dock="Bottom" Classes="card" Padding="16,10" Margin="0,12,0,0">
                         <DockPanel>
@@ -1865,7 +1878,8 @@
                                     <CheckBox x:Name="CbBagNotOurs" Content="ซ่อนของอาชีพเรา" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center" ToolTip.Tip="ซ่อนทุกชิ้นที่อาชีพเราใส่ได้ เหลือแต่อาวุธของอาชีพอื่น (เสื้อ กางเกง หมวก เครื่องประดับ โล่ นับว่าใส่ได้ทุกอาชีพ จึงถูกซ่อนด้วย)"/>
                                     <CheckBox x:Name="CbBagHide" Content="ซ่อนของที่ขายไม่ได้" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center"/>
                                     <Button x:Name="BtnLockAll" Content="🔒 ล็อกอุปกรณ์ทั้งหมด" Click="LockAll_Click" Classes="btn2" Padding="10,5" Margin="0,0,8,8" ToolTip.Tip="ล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
-                                    <Button x:Name="BtnUnlockAll" Content="🔓 ปลดล็อกอุปกรณ์ทั้งหมด" Click="UnlockAll_Click" Classes="btn2" Padding="10,5" Margin="0,0,0,8" ToolTip.Tip="ปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
+                                    <Button x:Name="BtnUnlockAll" Content="🔓 ปลดล็อกอุปกรณ์ทั้งหมด" Click="UnlockAll_Click" Classes="btn2" Padding="10,5" Margin="0,0,8,8" ToolTip.Tip="ปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
+                                    <Button x:Name="BtnPutAll" Content="📦 เลือกฝากทุกชิ้นที่เห็น" Click="PutAll_Click" Classes="btn2" Padding="10,5" Margin="0,0,0,8" ToolTip.Tip="เลือกของในกระเป๋าทุกชิ้นที่แสดงอยู่ตามตัวกรอง (รวมที่ล็อก · เว้นที่ติ๊กขายไว้) แล้วกดฝากทีเดียว · กดอีกครั้ง = เลิกเลือก"/>
                                 </WrapPanel>
                             </StackPanel>
                             <Border x:Name="BagHead" DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="4,2,12,6">
@@ -1904,11 +1918,12 @@
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
                                                         <TextBlock Text="{Binding Kind}" Classes="label" FontSize="12.5"/>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
-                                                            <Button Content="รายละเอียด ›" Click="BagDetail_Click" Classes="linkbtn" FontSize="12" ToolTip.Tip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
-                                                            <Button Content="{Binding LockText}" Click="BagLock_Click" Classes="linkbtn" FontSize="12" Margin="14,0,0,0" ToolTip.Tip="{Binding LockTip}" IsVisible="{Binding CanLock}"/>
-                                                            <Button Content="{Binding KeepText}" Click="BagKeep_Click" Classes="linkbtn" FontSize="12" Margin="14,0,0,0" ToolTip.Tip="{Binding KeepTip}" IsVisible="{Binding CanKeep}"/>
-                                                        </StackPanel>
+                                                        <WrapPanel Margin="0,1,0,0">
+                                                            <Button Content="รายละเอียด ›" Click="BagDetail_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
+                                                            <Button Content="{Binding LockText}" Click="BagLock_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="{Binding LockTip}" IsVisible="{Binding CanLock}"/>
+                                                            <Button Content="{Binding KeepText}" Click="BagKeep_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="{Binding KeepTip}" IsVisible="{Binding CanKeep}"/>
+                                                            <Button Content="{Binding PutText}" Click="BagPut_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="เลือกฝากเข้าคลังลุงโกโก้ (วัสดุฝากทั้งกอง) · ของที่ล็อกไว้ก็ฝากได้ ไม่ต้องปลดล็อก" IsVisible="{Binding CanPut}"/>
+                                                        </WrapPanel>
                                                     </StackPanel>
                                                 </DockPanel>
                                                 <TextBlock Grid.Column="2" Text="{Binding Where}" FontSize="13.5" VerticalAlignment="Center"/>
@@ -1968,6 +1983,33 @@
                             </Grid>
                         </DockPanel>
                     </Border>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= สวมใส่ ================= -->
+            <TabItem x:Name="TabWear" Header="สวมใส่">
+                <DockPanel Margin="4,10,4,4">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="wear" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Classes="btn" Background="{DynamicResource Accent}" Padding="14,6" Margin="0" ToolTip.Tip="เปิดกระเป๋าในเกมแล้วอ่านของที่ใส่อยู่และของที่มีใหม่ทั้งหมด"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtWearSum" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtWearState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,14,0">
+                            <Border x:Name="BoxWearEmpty" Classes="card" Padding="28">
+                                <StackPanel>
+                                    <TextBlock Text="ยังไม่มีข้อมูลของที่ใส่อยู่" Classes="title"/>
+                                    <TextBlock Text="เข้าเกมแล้วกด &quot;ตรวจกระเป๋า&quot; แอปจะอ่านของที่ใส่อยู่ทุกช่อง และหาให้ว่าในกระเป๋าหรือคลังมีชิ้นที่ดีกว่าไหม (ดูอย่างเดียว ไม่เปลี่ยนของให้)" Classes="label" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="PnlWear"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </TabItem>
 

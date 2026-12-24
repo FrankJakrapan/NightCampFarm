@@ -110,6 +110,11 @@ public partial class MainWindow
         public string KeepTip => KeepOn
             ? "อยู่ในลิสต์ของที่เก็บไว้: แอปไม่ขายของชนิดนี้เลย (ทั้งตอนกลับแคมป์และตอนเลือกขายเอง) · กดเพื่อเอาออกจากลิสต์"
             : "ไม่ขายของชนิดนี้: เพิ่มเข้าลิสต์ของที่เก็บไว้ (ทุกชิ้นที่เป็นของชนิดเดียวกัน) แอปจะไม่ขายเลยไม่ว่ากฎอื่นจะว่าอย่างไร";
+        /// <summary>ปุ่ม 📦 ในแถว: เลือกฝากเข้าคลัง (เฉพาะของในกระเป๋า) · ของที่ล็อกก็ฝากได้</summary>
+        public bool CanPut { get; init; }
+        bool _putOn;
+        public bool PutOn { get => _putOn; set { _putOn = value; PropertyChanged?.Invoke(this, new(nameof(PutOn))); PropertyChanged?.Invoke(this, new(nameof(PutText))); } }
+        public string PutText => PutOn ? "✓ จะฝากเข้าคลัง" : "📦 ฝาก";
         public string LockText => LockOn ? "🔓 ปลดล็อก" : "🔒 ล็อก";
         public string LockTip => LockOn
             ? "ปลดล็อกในเกม: กดเพื่อปลดล็อกชิ้นนี้ในเกม (ทั้งในกระเป๋าและคลัง)"
@@ -131,7 +136,8 @@ public partial class MainWindow
         _sellShown = _sellList.When;
         _sellList.Changed += () => Dispatcher.UIThread.Post(SellListChanged); // engine ขายเสร็จแจ้งมาจากเธรดอื่น
         ThemeManager.Changed += ShowBagRows; // สีชื่อกับออปปรับตามพื้นหลังของธีม
-        Closed += (_, _) => ThemeManager.Changed -= ShowBagRows;
+        ThemeManager.Changed += RenderWear;
+        Closed += (_, _) => { ThemeManager.Changed -= ShowBagRows; ThemeManager.Changed -= RenderWear; };
         ShowBag();
     }
 
@@ -179,6 +185,7 @@ public partial class MainWindow
     {
         _bagBusy = busy;
         BtnBagRead.IsEnabled = BtnStoreRead.IsEnabled = BtnLockAll.IsEnabled = BtnUnlockAll.IsEnabled = !busy;
+        ShowPutBar();
     }
 
     async Task ReadBagFromAsync(CdpGame game, CancellationToken ct)
@@ -197,7 +204,8 @@ public partial class MainWindow
         var state = TxtBagState.Text;
         TxtBagState.Text = state + " · กำลังถามราคาตลาดกลาง...";
         var keys = bag.Unworn.Select(i => i.MarketKey).Concat(bag.Materials.Select(m => m.MarketKey)).Distinct().ToList();
-        await LoadIconsAsync(game, keys, ct);
+        await LoadIconsAsync(game, [.. keys.Union(bag.Items.Select(i => i.MarketKey))], ct); // ที่สวมอยู่ก็ต้องมีรูป (แท็บสวมใส่)
+        RenderWear();
         try
         {
             var market = await game.ReadMarketAsync(keys, ct);
@@ -294,24 +302,7 @@ public partial class MainWindow
     async void StoreRead_Click(object sender, RoutedEventArgs e)
     {
         if (_bagBusy) return;
-        if (Farming)
-        {
-            BagBusy(true);
-            _storeWait = true;
-            TxtBagState.Text = "กำลังพาตัวละครไปหาลุงโกโก้เพื่อตรวจคลัง เสร็จแล้วจะกลับไปฟาร์มต่อ...";
-            _engine!.RequestStoreCheck();
-            ShowSellBar();
-            return;
-        }
-        var said = await ErrandAsync("กำลังพาตัวละครไปหาลุงโกโก้เพื่อตรวจคลัง", async (game, ct) =>
-        {
-            TxtBagState.Text = "กำลังพาตัวละครไปหาลุงโกโก้เพื่อตรวจคลัง...";
-            var r = await game.ExecuteAsync(new CheckStoreCmd(_settings.CampMap), ct);
-            if (r.Bag is not { } bag) return "ตรวจคลังไม่สำเร็จ: " + Why(r);
-            await TakeBagAsync(game, bag, null, ct);
-            return null;
-        });
-        if (said != null) TxtBagState.Text = said;
+        await StoreTripAsync(null);
     }
 
     static string? Why(CommandResult r) => r.Detail == FailCodes.NoGold ? "เงินไม่พอค่าวาร์ปกลับแคมป์ · เดินกลับแคมป์เองแล้วกดอีกครั้ง" : r.Detail;
@@ -324,8 +315,8 @@ public partial class MainWindow
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(4));
-            if (r.Bag is { } bag) await WithGameAsync((game, ct) => TakeBagAsync(game, bag, null, ct), limit.Token);
-            else TxtBagState.Text = "ตรวจคลังไม่สำเร็จ: " + Why(r);
+            if (r.Bag is { } bag) await WithGameAsync((game, ct) => StoreDoneAsync(game, bag, r.Deposit, ct), limit.Token);
+            else { TxtBagState.Text = StoreFailed(r); if (_putTrip) _putNote = TxtBagState.Text; }
         }
         catch (Exception ex) { TxtBagState.Text = "ตรวจคลังไม่สำเร็จ: " + ex.Message; }
         finally { BagBusy(false); ShowSellBar(); }
@@ -488,9 +479,12 @@ public partial class MainWindow
             TxtBagState.Text = $"{b.Character} · ตรวจล่าสุด {b.ReadUtc.ToLocalTime():d MMM HH:mm} · กระเป๋า {b.Unworn.Count(i => !i.InStore)}/{b.BagCap} ชิ้น · คลัง {b.StoreUsed}/{b.StoreCap} ชิ้น"
                 + (b.Items.Count(i => i.Worn) is > 0 and var worn ? $" · ไม่รวมที่สวมอยู่ {worn} ชิ้น" : "");
         PnlBagFilter.IsVisible = !(_bag == null); BagHead.IsVisible = !(_bag == null); BoxBagWhere.IsVisible = !(_bag == null);
+        PrunePut();
         BuildBagFilters();
         ShowBagRows();
         ShowSellBar();
+        ShowPutBar();
+        RenderWear();
     }
 
     /// <summary>ตัวกรองขึ้นเฉพาะชนิดที่มีของอยู่จริง พร้อมจำนวน · อ่านใหม่แล้วยังคงตัวที่เลือกไว้</summary>
@@ -632,7 +626,7 @@ public partial class MainWindow
         {
             U = i.U, MarketKey = i.MarketKey, BaseName = i.Name, Icon = IconOf(i.MarketKey), Sell = i.Blocked == null && !keep ? Pick(i) : null,
             CanKeep = i.Id.Length > 0 && !i.NoSale, KeepOn = keep,
-            CanLock = !locked, LockOn = i.Kept,
+            CanLock = !locked, LockOn = i.Kept, CanPut = DepositPick.Can(i), PutOn = _put.Contains(i.U),
             Name = i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""),
             NameBrush = GameColor(i.RarityColor, "Ink"),
             Kind = string.Join(" · ", new[] { i.WTypeName ?? i.SlotName, i.ElementName, i.RarityName, i.Level > 0 ? $"Lv {i.Level}" : null, i.Usable ? null : "อาชีพเราใส่ไม่ได้" }.Where(x => !string.IsNullOrEmpty(x))),
@@ -717,7 +711,7 @@ public partial class MainWindow
         {
             U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 && !keep ? Pick(x) : null,
             CanKeep = x.Id.Length > 0 && x.CanSell, KeepOn = keep, Picked = _sellList.Has(x.U), Mat = x,
-            CanLock = x.Id.Length > 0 && (x.CanSell || x.Locked), LockOn = x.Locked,
+            CanLock = x.Id.Length > 0 && (x.CanSell || x.Locked), LockOn = x.Locked, CanPut = DepositPick.Can(x), PutOn = _put.Contains(x.U),
             Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ", Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",
@@ -789,6 +783,7 @@ public partial class MainWindow
         _sellShown = _sellList.When;
         _sellCancelled = false;
         if (_errand == null) _sellNote = null;
+        SyncPutRows();
         if (done && _sale != null) HideSale();
         BuildBagFilters();
         if (_bagWhere == PickPlace) ShowBagRows();
@@ -824,7 +819,7 @@ public partial class MainWindow
         BtnSellNow.IsVisible = idle || extra > 0;
         BtnSellNow.Content = extra > 0 ? $"ขายที่เพิ่มด้วย {extra} รายการ" : "ขายให้ลุงโกโก้ตอนนี้";
         BtnSellCancel.IsVisible = !(idle);
-        BtnSellCancel.Content = _errand != null ? "หยุด" : _storeWait ? "ไม่ตรวจคลังแล้ว" : "ยกเลิกการขาย";
+        BtnSellCancel.Content = _errand != null ? "หยุด" : _storeWait ? _putTrip ? "ไม่ฝากแล้ว" : "ไม่ตรวจคลังแล้ว" : "ยกเลิกการขาย";
         BtnSellNow.IsEnabled = BtnSellNext.IsEnabled = picks.Count > 0;
         BtnSellCancel.IsEnabled = !_saleStopping;
         BtnSellClear.IsEnabled = idle && picks.Count > 0;
