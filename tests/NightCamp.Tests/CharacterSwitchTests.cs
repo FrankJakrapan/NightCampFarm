@@ -172,7 +172,7 @@ public sealed class CharacterSwitchTests : IDisposable
         "_wikiTriedAt", "_wikiLoaded", "_wikiRefresh", "_monLoaded", "_monRefresh", "_monTriedAt", "<MonBook>k__BackingField",
         "<BossReadError>k__BackingField", "_bossRefresh", "_bossTriedAt", "_bossSightings", "_bossNews",
         "_bookRefresh", "_seasonRefresh", // ตั้งใจสั่งอ่านใหม่ทันทีหลังเปลี่ยนตัว
-        "_pauseCut", "_pauseLock", // ปุ่มพักของแอป ไม่ใช่ของตัวละคร
+        "_dpsLock", "_pauseCut", "_pauseLock", // ปุ่มพักของแอป ไม่ใช่ของตัวละคร
         "_enterWant", // ตัวที่แอปเพิ่งกดเข้าเล่น ต้องอยู่ข้ามการเปลี่ยนตัวไปจดช่องให้ตัวใหม่
     ];
 

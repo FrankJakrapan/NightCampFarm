@@ -384,7 +384,7 @@ public sealed class StateStore(string path)
     }
 
     /// <summary>ไฟล์ที่เปลี่ยนตามตัวละคร (ชื่อเดียวกันทั้งตอนใช้อยู่และตอนเก็บ)</summary>
-    (string Live, string File)[] CharacterFiles => [(ExpTestStore.PathNextTo(Path), "exptest.json"), (ExpTestStore.MoneyPathNextTo(Path), "moneytest.json"), (Path, "state.json")];
+    (string Live, string File)[] CharacterFiles => [(ExpTestStore.PathNextTo(Path), "exptest.json"), (ExpTestStore.MoneyPathNextTo(Path), "moneytest.json"), (DpsStore.PathNextTo(Path), "dps.json"), (Path, "state.json")];
 
     public bool HasKept(string name) => CharacterFiles.Any(f => File.Exists(System.IO.Path.Combine(CharacterDir(Path, name), f.File)));
 

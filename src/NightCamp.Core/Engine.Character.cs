@@ -42,6 +42,7 @@ public sealed partial class Engine
         State.Pending = null;
         _log.Write("character_change", new { from, to = name });
         Save();
+        SaveDps();
         var old = State;
         _store.Keep(from);
         State = _store.Take(name) is { HaltReason: null } kept ? Reopened(kept) : new RunState { StartedUtc = now };
@@ -79,6 +80,7 @@ public sealed partial class Engine
     void ForgetCharacter()
     {
         Economy = new();
+        lock (_dpsLock) { Dps = DpsStore.Load(DpsPath); _dpsDirty = false; _dpsSavedAt = default; } // ไฟล์ของตัวใหม่ย้ายเข้ามาแล้ว
         PotionPlan = SpPlan = null;
         _lastPlan = _lastMap = null; _lastScreen = null; _lastAuto = null;
         _boss = null; _bossMap = null; _bossLook = null; _fightBoss = null;
