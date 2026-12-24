@@ -253,6 +253,39 @@ public sealed partial class CdpGame
     }
 
     /// <summary>
+    /// ล็อกหรือปลดล็อกเฉพาะที่เลือก (อุปกรณ์รายชิ้น · วัสดุทั้งชนิด) ในคำสั่งเดียว ไม่แตะของที่สวมอยู่และชุดที่ตั้งไว้สลับ
+    /// คืนที่เป็นไปตามสั่งแล้ว (รวมที่เป็นอยู่ก่อน) · null = ยังไม่ได้อยู่ในเกม หรือเกมไม่รับคำสั่ง
+    /// </summary>
+    public async Task<(List<long> Us, List<string> Mats)?> LockPicksAsync(IReadOnlyList<long> us, IReadOnlyList<string> mats, bool on, CancellationToken ct)
+    {
+        string onJs = on ? "true" : "false", args = $"{JsonSerializer.Serialize(us)}, {JsonSerializer.Serialize(mats)}, {onJs}";
+        if (!await EvalAsync<bool>($"({LockPicksJs.Replace("GUARD", GuardFnJs)})({args})", ct)) return null;
+        LockState state = new([], []);
+        // นับจากที่เซิร์ฟเวอร์ตอบกลับ (kp) ไม่ใช่ที่เกมโชว์ไปก่อน
+        for (int i = 0; i < 20 && state.Us.Count + state.Mats.Count < us.Count + mats.Count; i++)
+        {
+            await Wait(400, ct);
+            state = JsonSerializer.Deserialize<LockState>(await EvalAsync<string>($"({LockStateJs})({args})", ct) is { Length: > 0 } js ? js : """{"Us":[],"Mats":[]}""")!;
+        }
+        return (state.Us, state.Mats);
+    }
+
+    sealed record LockState(List<long> Us, List<string> Mats);
+
+    const string LockPicksJs = """
+        (us, mats, on) => { const g = window.__nc && window.__nc.game, p = g && g.player;
+          if (!p || !window.NC || !NC.GEAR || !NC.GearKeep || !NC.GearKeep.many || !NC.invLocked) return false;
+          const guard = GUARD, s = new Set(us);
+          const u = [...NC.GEAR.bag(p), ...NC.GEAR.store(p)].filter(c => s.has(c.u) && !['worn', 'set'].includes(guard(c)) && NC.GearKeep.is(c) !== on).map(c => c.u);
+          const m = mats.filter(id => !!NC.invLocked(id) !== on);
+          return !(u.length + m.length) || !!NC.GearKeep.many(g, u, m, on); }
+        """;
+    const string LockStateJs = """
+        (us, mats, on) => { const p = window.__nc && window.__nc.game && window.__nc.game.player; if (!p) return ''; const s = new Set(us);
+          return JSON.stringify({ Us: [...NC.GEAR.bag(p), ...NC.GEAR.store(p)].filter(c => s.has(c.u) && !!c.kp === on).map(c => c.u), Mats: mats.filter(id => !!NC.invLocked(id) === on) }); }
+        """;
+
+    /// <summary>
     /// ล็อกหรือปลดล็อกไอเทมรายชิ้นในเกม (ทั้งในกระเป๋าและคลัง): อุปกรณ์ใช้ uid (c.u), วัสดุใช้ matId
     /// คืน true = สำเร็จตามที่สั่ง · false = ไม่สำเร็จ/ไม่พบชิ้น · null = ยังไม่เข้าเกมหรือไม่มีคำสั่งนี้
     /// </summary>
