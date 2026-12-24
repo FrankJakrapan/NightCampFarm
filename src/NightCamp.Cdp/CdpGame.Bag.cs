@@ -27,6 +27,15 @@ public sealed partial class CdpGame
           const mine = new Set(NC.jobWeaponTypes(p.job)), ranks = Object.keys(NC.RARITY || {}), th = (o, k) => o && o[k] && (typeof o[k] === 'string' ? o[k] : o[k].th || o[k].name);
           const sub = r => !r.sub ? null : r.k === 'stat' ? th(NC.STAT_INFO, r.sub) || r.sub : /race/i.test(r.k) ? th(NC.RACES, r.sub) || r.sub
             : /^(el|resEl|elDmg)$/.test(r.k) ? th(NC.ELEMENT_INFO, r.sub) || r.sub : th((NC.HS || {}).ST, r.sub) || th(NC.STATUS, r.sub) || th(NC.ELEMENT_INFO, r.sub) || th(NC.STAT_INFO, r.sub) || r.sub;
+          // เทียบกับชิ้นที่ใส่อยู่ด้วยตัวเทียบของเกม (NC.WCmp ชุดเดียวกับลูกศรขึ้น/ลงในกระเป๋า) · ชุดยาวแทนเสื้อกับกางเกง เทียบทีละช่องไม่ได้
+          const n1 = v => Math.round(v * 10) / 10, eq = p.equip || {};
+          const cmp = (c, it) => tryOr(() => { if (!NC.WCmp || !NC.WCmp.compare || it.rarity === 'fashion' || it.slot === 'hair') return null;
+            if (it.slot === 'robe' ? !eq.robe : eq.robe && /^(top|pants|shoes)$/.test(it.slot)) return null;
+            const why = String(tryOr(() => NC.Inv.whyNot(p, c.id), '') || '');
+            if (it.slot === 'weapon' && !mine.has(it.wtype)) return null;
+            const r = NC.WCmp.compare(p, c); if (!r || r.worn || !Number.isFinite(r.power)) return null;
+            return { Key: r.key, Power: n1(r.power), Off: n1(r.off), Def: n1(r.def), Why: why || null,
+              DropsShield: it.slot === 'weapon' && !!eq.shield && ((NC.WTYPES || {})[it.wtype] || {}).h === 2 }; }, null);
           const one = (c, store) => { const it = I[c.id]; if (!it) return null;
             const wp = it.slot === 'weapon', rar = (NC.RARITY || {})[it.rarity] || {}, b = c.sc == null ? null : tryOr(() => NC.ItemScore.band(c.sc), null), why = guard(c);
             return { U: c.u, Id: c.id, Name: String(it.name || c.id), InStore: store, Slot: it.slot || '', SlotName: String((NC.SLOT_NAME || {})[it.slot] || it.slot || ''),
@@ -39,6 +48,7 @@ public sealed partial class CdpGame
                 return { Name: String(O.th || r.k), Sub: sub(r), Value: +tryOr(() => NC.optRowValue(r), r.v) || 0, Tier: r.tier | 0, TierName: T.th || null, Color: T.color || null }; }),
               OptMax: it.inst && !it.ngSet ? (W.MAX_ROWS | 0) : 0,
               Price: Math.round(tryOr(() => W.sellPrice(c), 0)), Usable: !wp || mine.has(it.wtype),
+              Durability: tryOr(() => { const d = NC.DurUI.pct(c); return Number.isFinite(d) ? Math.round(d) : null; }, null), Compare: why === 'worn' ? null : cmp(c, it),
               Worn: why === 'worn', InSet: why === 'set', NoSale: why === 'nosale', Kept: why === 'kept' }; };
           // หมวดใช้ตัวแบ่งแท็บกระเป๋าของเกมเอง · เกมเปลี่ยนจนเรียกไม่ได้ = แยกขยะกับของมีค่าจากข้อมูลชิ้น ที่เหลือเป็นวัสดุ
           const M = NC.MATERIALS || {}, S = NC.SQ || {}, group = id => /^fc_/.test(id) ? 'fashion'
@@ -55,7 +65,9 @@ public sealed partial class CdpGame
             CanSell: tryOr(() => NC.QUIBag.canSellMat(id), false), Locked: !(M[id] || {}).noNpc && tryOr(() => NC.invLocked(id), false), Quote: Math.round(tryOr(() => NC.QUIBag.quoteMat(id, n, p), 0)),
             Kind: (M[id] || {}).kindTh || null, Group: group(id), Count: n, InStore: store, Price: (M[id] || {}).noNpc ? 0 : Math.round((M[id] || {}).price || 0) }));
           const bag = W.bag(p), store = W.store(p);
-          return JSON.stringify({ Character: String(p.name || ''), BagUsed: bag.filter(c => guard(c) !== 'worn').length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
+          const equip = Object.entries(eq).filter(([k, id]) => id && I[id] && k !== 'hair' && I[id].rarity !== 'fashion').map(([k, id]) => { const c = tryOr(() => W.wornIn(p, k), null);
+            return { Key: k, SlotName: String((NC.SLOT_NAME || {})[I[id].slot] || k) + (k === 'acc1' ? ' 1' : k === 'acc2' ? ' 2' : ''), U: c && c.u || 0, Id: id, Name: String(I[id].name || id) }; });
+          return JSON.stringify({ Character: String(p.name || ''), Equip: equip, BagUsed: bag.filter(c => guard(c) !== 'worn').length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
             MarketTax: +tryOr(() => NC.FreeTrade.taxPct(), 0) || 0, Items: [...bag.map(c => one(c, false)), ...store.map(c => one(c, true))].filter(Boolean),
             Materials: [...mats(p.mats, false), ...mats(p.matStore, true)] }); })()
         """;
@@ -90,7 +102,7 @@ public sealed partial class CdpGame
         catch (InputBlockedException ex) { return (first, $"เปิดกระเป๋าในเกมไม่ได้ ({ex.Message}) อ่านจากข้อมูลของเกมแทน"); }
     }
 
-    /// <summary>ไปยืนข้างลุงโกโก้ เปิดร้าน (กระเป๋ากับคลังเปิดขึ้นมาข้างกัน) แล้วอ่านของ</summary>
+    /// <summary>ไปยืนข้างลุงโกโก้ เปิดร้าน (กระเป๋ากับคลังเปิดขึ้นมาข้างกัน) ฝากของที่เลือก แล้วอ่านของ</summary>
     async Task<CommandResult> CheckStore(CheckStoreCmd c, CancellationToken ct)
     {
         if (await ReachCamp(c.Camp, ct) is { } fail) return fail;
@@ -98,6 +110,15 @@ public sealed partial class CdpGame
         if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)");
         await Wait(1200, ct);
         bool store = await WindowShown("store", ct);
+        if (c.Put is { } put)
+        {
+            var note = await DepositPicks(put, ct);
+            var after = await ReadBagDataAsync(ct);
+            await CloseWindows(ct);
+            if (after == null) return CommandResult.Fail("ฝากของแล้วแต่อ่านกระเป๋าไม่ได้");
+            var done = DepositResult.Check(put, after, note);
+            return CommandResult.Success(done.Text) with { Bag = after, Deposit = done };
+        }
         var bag = store ? await ReadBagDataAsync(ct) : null;
         await CloseWindows(ct);
         return bag != null ? CommandResult.Success($"ของในคลัง {bag.StoreUsed} ชิ้น") with { Bag = bag }

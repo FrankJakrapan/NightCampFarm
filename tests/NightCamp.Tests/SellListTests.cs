@@ -385,6 +385,21 @@ public sealed class SellListTests : IDisposable
         Assert.True(_w.AutoOn);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("เดินไปหาลุงโกโก้ไม่ถึง")]
+    public async Task Deposit_SendsThePicksOnce_ThenFarmsAgain(string? fails)
+    {
+        _w.PickShopFails = fails;
+        var got = new List<CommandResult>();
+        DepositPick[] put = [new(7, "sword", "ดาบ"), new(-3, "ore", "แร่", true)];
+        await Run(TimeSpan.FromMinutes(6), e => { e.StoreChecked += got.Add; e.RequestStoreCheck(true, put); });
+        Assert.Equal(put, Assert.IsType<CheckStoreCmd>(Assert.Single(_w.Commands, c => c.cmd is CheckStoreCmd).cmd).Put);
+        Assert.Equal(fails == null ? 2 : null, Assert.Single(got).Deposit?.Done);
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.True(_w.AutoOn);
+    }
+
     [Fact]
     public async Task BetweenTicks_HoldsTheEngineUntilTheWorkIsDone()
     {

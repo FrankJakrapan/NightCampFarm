@@ -142,16 +142,20 @@ public sealed partial class Engine
     }
 
     volatile bool _storeCheck;
+    volatile IReadOnlyList<DepositPick>? _storePut;
     /// <summary>ปุ่มตรวจของในคลังตอนกำลังฟาร์ม: รอบถัดไปพาไปหาลุงโกโก้ อ่านของ แล้วกลับไปฟาร์ม · ผลแจ้งทาง StoreChecked</summary>
-    public void RequestStoreCheck(bool on = true) => _storeCheck = on;
+    /// <param name="put">ของที่จะฝากเข้าคลังด้วยในเที่ยวเดียวกัน</param>
+    public void RequestStoreCheck(bool on = true, IReadOnlyList<DepositPick>? put = null) { _storePut = on ? put : null; _storeCheck = on; }
     /// <summary>ตรวจคลังเสร็จหรือไม่สำเร็จ (มาจากเธรดของ engine)</summary>
     public event Action<CommandResult>? StoreChecked;
 
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? StoreCheckStep(Observation o, DateTimeOffset now)
     {
         if (!_storeCheck) return null;
-        if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp("ตรวจของในคลัง · กลับแคมป์ไปหาลุงโกโก้", now);
-        return ("ตรวจของในคลัง · ไปหาลุงโกโก้", new CheckStoreCmd(_s.CampMap), ("store-check", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
+        var put = _storePut;
+        var what = put == null ? "ตรวจของในคลัง" : $"ฝากของเข้าคลัง {put.Count} รายการ";
+        if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(what + " · กลับแคมป์ไปหาลุงโกโก้", now);
+        return (what + " · ไปหาลุงโกโก้", new CheckStoreCmd(_s.CampMap, put), ("store-check", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
     }
 
     MapRef Target => _boss is { } tb ? BossMap(tb) : FarmTarget;
@@ -560,7 +564,9 @@ public sealed partial class Engine
         {
             // ทำครั้งเดียวต่อการกด: ไม่สำเร็จก็บอกผู้ใช้ แล้วกลับไปฟาร์ม
             _storeCheck = false;
+            _storePut = null;
             _log.Write("store_check", new { ok = res.Ok, detail = res.Detail });
+            if (res.Deposit is { } dep) _log.Write("deposit", new { done = dep.Done, left = dep.Left, note = dep.Note });
             StoreChecked?.Invoke(res);
             if (!res.Ok && !res.CampUnreachable)
             {

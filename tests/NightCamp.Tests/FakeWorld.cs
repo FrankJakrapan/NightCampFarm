@@ -386,7 +386,10 @@ public sealed class FakeWorld : IGame
             ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel++; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; LifeDepleted = false; }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
-            CheckStoreCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { Bag = new BagSnapshot { Character = "h" } },
+            CheckStoreCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with
+            {
+                Bag = new BagSnapshot { Character = "h" }, Deposit = c.Put is { } put ? new DepositResult(put.Count, []) : null,
+            },
             MarketPostCmd c when Screen == GameScreen.InGame => Do(() => { MarketPosts.Add(c); Map = Camp; AutoOn = false; _resting = false; }) with { MarketPost = Post(c.Orders) },
             SellPicksCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { PickSale = SellPicks(c.Picks) },
             ShopTripCmd c when Screen == GameScreen.InGame && ShopWorks => Do(() =>

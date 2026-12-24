@@ -980,13 +980,14 @@ public sealed partial class CdpGame
               const s = [...new Set(window.__ncDepSaid || [])]; window.__ncDepSaid = null; return s.slice(0, 3).join(' / '); })()
             """;
         const string Put = """
-            ((only) => { const g = window.__nc && window.__nc.game, p = g && g.player, W = NC.GEAR, S = NC.Shop;
+            ((only, picked) => { const g = window.__nc && window.__nc.game, p = g && g.player, W = NC.GEAR, S = NC.Shop;
               if (!p || !W || !NC.invAct || !S) return JSON.stringify({ err: 'ไม่เจอระบบคลังของเกม' });
               if (!(S.canStock || S.canTrade)(g)) return JSON.stringify({ err: 'ไม่ได้ยืนใกล้ลุงโกโก้' });
               const sets = new Set([].concat(...(Array.isArray(p.wsets) ? p.wsets : []).map(x => x ? [x.weapon, x.shield] : [])).filter(Boolean));
               const worn = W.wornUids ? W.wornUids(p) : new Set();
               const room = W.storeCap(p) - W.store(p).length;
-              let us = W.bag(p).filter(c => !sets.has(c.id) && !sets.has(c.u) && !worn.has(c.u)).map(c => c.u);
+              const guard = picked ? __GUARD__ : null;
+              let us = W.bag(p).filter(c => guard ? !/^(worn|set)$/.test(guard(c)) : !sets.has(c.id) && !sets.has(c.u) && !worn.has(c.u)).map(c => c.u);
               if (only) us = us.filter(u => only.includes(u));
               us = us.slice(0, Math.max(0, room));
               for (const u of us) { try { NC.invAct(g, 'gb:put:' + u); } catch (e) { (window.__ncDepSaid || []).push(String(e && e.message || e)); } }
@@ -1003,7 +1004,7 @@ public sealed partial class CdpGame
             List<long>? only = these;
             for (int round = 0; round < 2; round++)
             {
-                var js = await EvalAsync<string>($"{Put}({(only == null ? "null" : JsonSerializer.Serialize(only))})", ct);
+                var js = await EvalAsync<string>($"{Put.Replace("__GUARD__", GuardFnJs)}({(only == null ? "null" : JsonSerializer.Serialize(only))}, {(these != null ? "true" : "false")})", ct);
                 if (string.IsNullOrEmpty(js)) { note = "อ่านกระเป๋าไม่ได้"; break; }
                 var r = JsonDocument.Parse(js).RootElement;
                 if (r.TryGetProperty("err", out var err)) { note = err.GetString(); break; }
@@ -1030,6 +1031,34 @@ public sealed partial class CdpGame
             if (!string.IsNullOrEmpty(said) && (note != null || moved == 0)) note = note != null ? $"{note} · เกม: {said}" : "เกม: " + said;
         }
         return (moved, note);
+    }
+
+    /// <summary>
+    /// ฝากของที่ผู้ใช้เลือกไว้ (ยืนอยู่ที่ร้านแล้ว) รวมชิ้นที่ล็อกในเกม: ปุ่มฝากทั้งหมดของเกมข้ามของล็อก แต่ฝากทีละชิ้นได้
+    /// ส่งอุปกรณ์รอบละ 10 ชิ้น รอให้เข้าคลังก่อนส่งรอบถัดไป · คืนเหตุผลถ้ามีที่ไม่เข้า (จะเข้าครบไหมดูจากกระเป๋าที่อ่านใหม่)
+    /// </summary>
+    async Task<string?> DepositPicks(IReadOnlyList<DepositPick> picks, CancellationToken ct)
+    {
+        string? note = null;
+        foreach (var part in picks.Where(p => !p.Material).Select(p => p.U).Chunk(10))
+        {
+            var (n, why) = await DepositGear(ct, [.. part]);
+            note = why ?? note;
+            if (n == 0 && why != null) break; // คลังเต็ม หรือเกมไม่รับ: รอบต่อไปก็ไม่เข้าเหมือนกัน
+        }
+        var mats = picks.Where(p => p.Material).Select(p => p.Id).Distinct().ToList();
+        foreach (var id in mats)
+        {
+            var key = JsonSerializer.Serialize(id);
+            await EvalAsync<bool>($$"""
+                (() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, n = (p && p.mats && p.mats[{{key}}]) || 0;
+                  return n > 0 && !!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('put', {{key}}, n)); })()
+                """, ct);
+            await Wait(400, ct); // เซิร์ฟเวอร์รับได้ไม่กี่คำสั่งต่อวินาที
+        }
+        string Left = $"(() => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && p.mats ? {JsonSerializer.Serialize(mats)}.filter(id => p.mats[id] > 0).length : 0; }})()";
+        for (int i = 0; mats.Count > 0 && i < 16 && await EvalAsync<double?>(Left, ct) is > 0; i++) await Wait(500, ct);
+        return note;
     }
 
     /// <summary>ฝากวัสดุเข้าคลังลุงโกโก้ · คืนจำนวนชนิดที่ออกจากกระเป๋า + ชื่อที่ฝากไม่เข้า

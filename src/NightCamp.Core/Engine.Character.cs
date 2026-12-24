@@ -82,6 +82,7 @@ public sealed partial class Engine
         Economy = new();
         lock (_dpsLock) { Dps = DpsStore.Load(DpsPath); _dpsDirty = false; _dpsSavedAt = default; } // ไฟล์ของตัวใหม่ย้ายเข้ามาแล้ว
         PotionPlan = SpPlan = null;
+        _storePut = null; // ของที่เลือกฝากเป็นของตัวเดิม
         _lastPlan = _lastMap = null; _lastScreen = null; _lastAuto = null;
         _boss = null; _bossMap = null; _bossLook = null; _fightBoss = null;
         _fightHoldSince = null; _fightHoldId = null; _fightHoldWarned = false;
