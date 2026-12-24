@@ -97,6 +97,29 @@ public static class MarketText
 
     /// <summary>มัดจำตอนวางขาย (% ของยอดรวม คืนตามส่วนที่ขายได้) ตามกติกาของเกม</summary>
     public const double DepositPct = 2;
+
+    /// <summary>ข้อความแถวตลาดกลาง (แถบซ้ายมือ): จำนวนรายการที่ตั้งขายอยู่ตอนนี้ + ยอดขายออกใน 7 วันล่าสุด</summary>
+    public static (string Listings, string Sales, bool HasSales) ShelfActivity(MarketCard c, MarketPrice? hist, bool histReady) =>
+        ($"{c.Count:N0} ชิ้น · ตั้งขาย {c.Listings:N0} รายการ",
+            !histReady ? "" : hist is { Sales: > 0 }
+                ? $"ขายออก {hist.Sales:N0} ครั้ง" + (hist.Pieces > hist.Sales ? $" ({hist.Pieces:N0} ชิ้น)" : "") + " · 7 วัน"
+                : "7 วัน ยังขายไม่ออก",
+            hist is { Sales: > 0 });
+
+    /// <summary>ข้อความราคาต่ำสุด + สถิติตั้งขาย/ขายออก (7 วัน) สำหรับแถบซ้ายมือใน "วางขายของฉัน"</summary>
+    public static (string AskTop, bool HasAsk, string Summary) HeldSummary(MarketAsk? ask, MarketPrice? hist, bool statsReady, string currency = "coin")
+    {
+        if (!statsReady && ask == null && hist == null)
+            return ("กำลังอ่านราคา...", false, "กำลังอ่านราคาต่ำสุดและสถิติ 7 วัน...");
+        var top = ask is { Cheapest: > 0 } ? "ถูกสุด " + Price(ask.Cheapest, currency) : "ไม่มีคนวางขาย";
+        var listed = ask is { Listings: > 0 } ? $"ตั้งขาย {ask.Listings:N0} รายการ" : "ตั้งขาย 0 รายการ";
+        var bought = hist is { Sales: > 0 }
+            ? $"ขายออก {hist.Sales:N0} ครั้ง"
+                + (hist.Pieces > hist.Sales ? $" / {hist.Pieces:N0} ชิ้น" : "")
+                + " (7 วัน" + (hist.Median > 0 ? $" · กลาง {Price(hist.Median, currency)}" : "") + ")"
+            : "7 วัน ยังขายไม่ออก";
+        return (top, ask is { Cheapest: > 0 }, $"ตลาด: {listed} · {bought}");
+    }
 }
 
 /// <summary>ของในกระเป๋าที่วางขายในตลาดกลางได้ (ชุดเดียวกับที่หน้าวางขายของเกมให้เลือก) · K = item / mat / pot / rune · Count = จำนวนจริงที่ขายได้ตอนอ่าน</summary>
@@ -200,7 +223,7 @@ public sealed record MarketOrder(string Ref, string K, string Id, long U, string
 /// ผลการวางขายรอบหนึ่ง · Listed = วางแล้ว (Ref → ข้อความ) · Gone = ไม่มีของแล้ว · Failed = วางไม่ได้ ต้องแก้ก่อน (ไม่ลองเองอีก)
 /// Waiting = ยังวางไม่ได้ตอนนี้ (ชั้นเต็ม เกมไม่ตอบ) ลองใหม่รอบหน้า
 /// </summary>
-public sealed record MarketPostResult(IReadOnlyDictionary<string, string> Listed, IReadOnlyList<string> Gone, IReadOnlyDictionary<string, string> Failed, IReadOnlyDictionary<string, string> Waiting)
+public sealed record MarketPostResult(IReadOnlyDictionary<string, string> Listed, IReadOnlyList<string> Gone, IReadOnlyDictionary<string, string> Failed, IReadOnlyDictionary<string, string> Waiting, long DepositTotal = 0)
 {
     public string Text => (Listed.Count > 0 ? $"วางขายแล้ว {Listed.Count} รายการ" : "ยังไม่ได้วางขาย")
         + (Gone.Count > 0 ? $" · ไม่มีของแล้ว {Gone.Count} รายการ" : "")

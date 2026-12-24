@@ -25,7 +25,9 @@ public partial class MainWindow
     MarketHeld? _mkSel;
     MarketListings? _mkLastList;
     MarketPrice? _mkLastHist;
-    bool _mkHeldBusy, _mkPosting;
+    Dictionary<string, MarketPrice> _mkHeldHist = [];
+    Dictionary<string, MarketAsk> _mkHeldAsks = [];
+    bool _mkHeldBusy, _mkHeldStatsReady, _mkPosting;
     DateTimeOffset? _mkPostShown;
     string? _mkPostSaid;
     TextBox? _mkPrice, _mkCount;
@@ -150,9 +152,30 @@ public partial class MainWindow
             _mkQueue.Owner = got.Character;
             int gone = _mkQueue.Sync(got);
             if (_mkSel != null) _mkSel = got.Items.FirstOrDefault(h => h.Ref == _mkSel.Ref);
+            _mkHeldHist.Clear();
+            _mkHeldAsks.Clear();
+            _mkHeldStatsReady = got.Items.Count == 0;
             ShowMarketHeld();
             if (gone > 0) TxtMkHeldState.Text += $" · เอาออกจากคิว {gone} รายการ (ไม่มีของแล้ว)";
             ShowSellForm();
+            var keys = got.Items.Select(h => h.Key).Distinct().ToList();
+            if (keys.Count > 0)
+            {
+                TxtMkHeldState.Text = $"{got.Character} · ของที่วางขายได้ {got.Items.Count} รายการ · กำลังอ่านราคาต่ำสุดและสถิติตลาด...";
+                using var statsLimit = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                await WithGameAsync(async (game, ct) =>
+                {
+                    try
+                    {
+                        if (await game.ReadMarketAsync(keys, ct) is { } hist) _mkHeldHist = hist;
+                        if (await game.ReadAsksAsync(keys, ct) is { } asks) _mkHeldAsks = asks;
+                    }
+                    catch (Exception ex) when (ex is CdpException or OperationCanceledException or System.Text.Json.JsonException) { }
+                }, statsLimit.Token);
+                _mkHeldStatsReady = true;
+                ShowMarketHeld();
+                if (gone > 0) TxtMkHeldState.Text += $" · เอาออกจากคิว {gone} รายการ (ไม่มีของแล้ว)";
+            }
         }
         catch (Exception ex) { TxtMkHeldState.Text = "อ่านของไม่สำเร็จ: " + ex.Message; }
         finally { _mkHeldBusy = false; BtnMkHeldRead.IsEnabled = true; }
@@ -180,6 +203,7 @@ public partial class MainWindow
 
     Control HeldRow(MarketHeld i)
     {
+        var mk = MarketText.HeldSummary(_mkHeldAsks.GetValueOrDefault(i.Key), _mkHeldHist.GetValueOrDefault(i.Key), _mkHeldStatsReady);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var name = MkText(i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""), 15.5, "Ink", bold: true);
         if (TryBrush(i.Color) is { } nb && i.K == "item") name.Foreground = nb;
@@ -190,8 +214,14 @@ public partial class MainWindow
         var subText = MkText(string.Join(" · ", sub), 13.5, "Muted");
         subText.TextWrapping = TextWrapping.Wrap;
         text.Children.Add(subText);
-        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 4, 0), MinWidth = 96 };
-        right.Children.Add(MkText(i.Single ? "1 ชิ้น" : $"มี {i.Count:N0}", 15.5, "Ink", bold: true, right: true));
+        var mkText = MkText(mk.Summary, 12.5, "Muted");
+        mkText.TextWrapping = TextWrapping.Wrap;
+        text.Children.Add(mkText);
+        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 4, 0), MinWidth = 136 };
+        var pAsk = MkText(mk.AskTop, mk.HasAsk ? 14 : 12.5, mk.HasAsk ? "InfoText" : "Muted", bold: mk.HasAsk, right: true);
+        pAsk.TextWrapping = TextWrapping.NoWrap;
+        right.Children.Add(pAsk);
+        right.Children.Add(MkText(i.Single ? "1 ชิ้น" : $"มี {i.Count:N0}", 14.5, "Ink", bold: true, right: true));
         var where = i.Single ? (i.InStore ? "ในคลัง" : null) : i.StoreCount <= 0 ? null : i.StoreCount >= i.Count ? "ในคลัง" : $"คลัง {i.StoreCount:N0}";
         if (where != null) right.Children.Add(MkText(where, 13, "Muted", right: true));
         if (i.Locked) right.Children.Add(MkText("🔒 ล็อกอยู่", 13, "Muted", right: true));
@@ -204,7 +234,7 @@ public partial class MainWindow
         if (sel) b.SetResourceReference(Border.BackgroundProperty, "NavHover");
         b.PointerEntered += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "NavHover");
         b.PointerExited += (_, _) => { if (!sel) b.Background = Brushes.Transparent; };
-        Avalonia.Automation.AutomationProperties.SetName(b, $"ตั้งขาย {i.Name}");
+        Avalonia.Automation.AutomationProperties.SetName(b, $"ตั้งขาย {i.Name} {mk.AskTop}");
         b.Tapped += (_, _) => SelectHeld(i);
         b.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; SelectHeld(i); } };
         return b;

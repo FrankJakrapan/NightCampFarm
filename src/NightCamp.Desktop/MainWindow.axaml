@@ -1152,10 +1152,19 @@
                                                                 </CheckBox>
                                                                 <CheckBox x:Name="CbKeepBestWeapon" Classes="switch" Margin="0,14,0,0">
                                                                     <StackPanel>
-                                                                        <TextBlock Text="เก็บอาวุธชื่อละชิ้น (ชิ้นที่ดีที่สุด)" TextWrapping="Wrap"/>
-                                                                        <TextBlock Text="ชื่อซ้ำกัน เก็บชิ้นคะแนนสูงสุดไว้ ที่เหลือขาย · ทับกฎเก็บอาวุธอื่นทั้งหมด · อาวุธบอส ชิ้นที่ใส่อยู่ และชิ้นที่ล็อกในเกม ไม่ขาย" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="เก็บอาวุธที่ดีที่สุดไว้ตามจำนวน" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ชื่อซ้ำกัน เก็บชิ้นคะแนนสูงสุดไว้ตามจำนวน ที่เหลือขาย (ถ้าติ๊กขายในตาราง + เปิดขายสายอื่น/ผิดธาตุ ยังขายหมดเป็น 0 · จะเก็บสะสมระดับไหนให้เอาติ๊กช่องนั้นในตารางออก) · อาวุธบอสแท้ ชิ้นที่ใส่อยู่ และชิ้นที่ล็อกในเกม ไม่ขาย" Classes="label" FontSize="13" TextWrapping="Wrap"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <StackPanel Margin="28,8,0,0" IsVisible="{Binding #CbKeepBestWeapon.IsChecked}">
+                                                                    <TextBlock Text="เก็บไว้ชื่อละ" Classes="flabel"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbKeepBestWeaponCount|-1" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBox Text="" x:Name="TbKeepBestWeaponCount" Classes="stepbox"/>
+                                                                        <Button Content="+" Tag="TbKeepBestWeaponCount|1" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBlock Text="ชิ้น" Classes="unit" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
                                                                 <CheckBox x:Name="CbSellWeaponsStore" Classes="switch" Margin="0,14,0,0">
                                                                     <StackPanel>
                                                                         <TextBlock Text="ขายอาวุธในคลังด้วย" TextWrapping="Wrap"/>
@@ -1177,6 +1186,69 @@
                                                                         <TextBlock Text="อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน" Classes="label" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <StackPanel IsVisible="{Binding IsChecked, ElementName=CbSellMats}" Margin="0,14,0,0">
+                                                                    <CheckBox x:Name="CbMatQuotaOn" Classes="switch" IsCheckedChanged="MatQuotaUi_Changed" Margin="0">
+                                                                        <StackPanel>
+                                                                            <TextBlock Text="คุมราคาขายตาม % + ตุนคลัง" TextWrapping="Wrap"/>
+                                                                            <TextBlock Text="หยุดขายวัสดุเมื่อราคาลดต่ำกว่า % ที่ตั้ง แล้วฝากส่วนเกินเข้าคลังรอขายวันใหม่" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                                                                        </StackPanel>
+                                                                    </CheckBox>
+                                                                    <StackPanel Margin="28,10,0,0" IsVisible="{Binding IsChecked, ElementName=CbMatQuotaOn}">
+                                                                        <TextBlock Text="ขายจนราคาเหลือกี่ %" Classes="flabel"/>
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <Button Content="−" Tag="TbMatQuotaMinPct|-1" Click="Step_Click" Classes="stepbtn"/>
+                                                                            <TextBox Text="" x:Name="TbMatQuotaMinPct" Classes="stepbox" TextChanged="MatQuotaText_Changed"/>
+                                                                            <Button Content="+" Tag="TbMatQuotaMinPct|1" Click="Step_Click" Classes="stepbtn"/>
+                                                                            <TextBlock Text="%" Classes="unit" Margin="10,0,0,0"/>
+                                                                        </StackPanel>
+                                                                        <TextBlock x:Name="TxtMatQuotaPctHint" Classes="label" FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                                                                        <CheckBox x:Name="CbMatQuotaAutoStore" Classes="switch" IsCheckedChanged="MatQuotaUi_Changed" Margin="0,0,0,8">
+                                                                            <StackPanel>
+                                                                                <TextBlock Text="คำนวณเพดานเก็บเข้าคลังอัตโนมัติ" TextWrapping="Wrap"/>
+                                                                                <TextBlock Text="ตั้งเป็น 1 วันเต็มจาก % ข้างบน เพื่อรอขายเมื่อขึ้นวันใหม่" Classes="label" FontSize="12" TextWrapping="Wrap"/>
+                                                                            </StackPanel>
+                                                                        </CheckBox>
+                                                                        <StackPanel x:Name="PanMatQuotaManualCap" Margin="28,0,0,8">
+                                                                            <TextBlock Text="เก็บเข้าคลังชนิดละ" Classes="flabel"/>
+                                                                            <StackPanel Orientation="Horizontal">
+                                                                                <Button Content="−" Tag="TbMatQuotaStoreCap|-100" Click="Step_Click" Classes="stepbtn"/>
+                                                                                <TextBox Text="" x:Name="TbMatQuotaStoreCap" Classes="stepbox" MinWidth="84" TextChanged="MatQuotaText_Changed"/>
+                                                                                <Button Content="+" Tag="TbMatQuotaStoreCap|100" Click="Step_Click" Classes="stepbtn"/>
+                                                                                <TextBlock Text="ชิ้น" Classes="unit" Margin="10,0,0,0"/>
+                                                                            </StackPanel>
+                                                                        </StackPanel>
+                                                                        <TextBlock x:Name="TxtMatQuotaStoreHint" Classes="label" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                                                                        <CheckBox x:Name="CbMatQuotaSellStore" Classes="switch" Margin="0,0,0,10">
+                                                                            <StackPanel>
+                                                                                <TextBlock Text="ขึ้นวันใหม่เบิกของจากคลังมาขายให้" TextWrapping="Wrap"/>
+                                                                                <TextBlock Text="เช็กเวลา 00:00 น. + ราคากลับมา 100% ก่อนค่อยเบิกมาขายตามโควต้า" Classes="label" FontSize="12" TextWrapping="Wrap"/>
+                                                                            </StackPanel>
+                                                                        </CheckBox>
+                                                                        <CheckBox x:Name="CbMatQuotaRotate" Classes="switch" IsCheckedChanged="MatQuotaUi_Changed" Margin="0,0,0,8">
+                                                                            <StackPanel>
+                                                                                <TextBlock Text="เต็มโควต้าแล้ว → สลับไปแมปสำรอง / ย้ายแมป" TextWrapping="Wrap"/>
+                                                                                <TextBlock Text="ปิด = แค่คุมราคาและฝากคลังต่อที่แมปเดิม ไม่ย้ายไปแมปสำรองหรือแมปอื่น" Classes="label" FontSize="12" TextWrapping="Wrap"/>
+                                                                            </StackPanel>
+                                                                        </CheckBox>
+                                                                        <StackPanel Margin="28,0,0,0" IsVisible="{Binding IsChecked, ElementName=CbMatQuotaRotate}">
+                                                                            <CheckBox x:Name="CbMatQuotaAutoMap" Classes="switch" IsCheckedChanged="MatQuotaUi_Changed" Margin="0">
+                                                                                <StackPanel>
+                                                                                    <TextBlock Text="แมปหลัก/สำรองเต็มโควต้า → หาแมปต่ออัตโนมัติ" TextWrapping="Wrap"/>
+                                                                                    <TextBlock Text="เลือกจากจำนวนมอนที่เกิด × มูลค่าของดรอปที่ยังเหลือโควต้า" Classes="label" FontSize="12" TextWrapping="Wrap"/>
+                                                                                </StackPanel>
+                                                                            </CheckBox>
+                                                                            <StackPanel x:Name="PanMatQuotaAutoLv" Margin="28,8,0,0" IsVisible="{Binding IsChecked, ElementName=CbMatQuotaAutoMap}">
+                                                                                <TextBlock Text="ไม่ต่ำกว่ามอนเลเวล" Classes="flabel"/>
+                                                                                <StackPanel Orientation="Horizontal">
+                                                                                    <Button Content="−" Tag="TbMatQuotaMinLv|-1" Click="Step_Click" Classes="stepbtn"/>
+                                                                                    <TextBox Text="" x:Name="TbMatQuotaMinLv" Classes="stepbox"/>
+                                                                                    <Button Content="+" Tag="TbMatQuotaMinLv|1" Click="Step_Click" Classes="stepbtn"/>
+                                                                                    <TextBlock Text="ขึ้นไป" Classes="unit" Margin="10,0,0,0"/>
+                                                                                </StackPanel>
+                                                                            </StackPanel>
+                                                                        </StackPanel>
+                                                                    </StackPanel>
+                                                                </StackPanel>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Classes="setcard" local:ResponsiveColumns.Column="1">
@@ -1792,6 +1864,7 @@
                                                         <TextBlock Text="{Binding Kind}" Classes="label" FontSize="12.5"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
                                                             <Button Content="รายละเอียด ›" Click="BagDetail_Click" Classes="linkbtn" FontSize="12" ToolTip.Tip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
+                                                            <Button Content="{Binding LockText}" Click="BagLock_Click" Classes="linkbtn" FontSize="12" Margin="14,0,0,0" ToolTip.Tip="{Binding LockTip}" IsVisible="{Binding CanLock}"/>
                                                             <Button Content="{Binding KeepText}" Click="BagKeep_Click" Classes="linkbtn" FontSize="12" Margin="14,0,0,0" ToolTip.Tip="{Binding KeepTip}" IsVisible="{Binding CanKeep}"/>
                                                         </StackPanel>
                                                     </StackPanel>
@@ -2697,22 +2770,33 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="0"/>
+                                                    <ColumnDefinition Width="0"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Border Grid.Column="0" Background="{DynamicResource GoodText}"/>
                                                 <Border Grid.Column="1" Background="{DynamicResource BadText}"/>
+                                                <Border Grid.Column="2" Background="{DynamicResource Accent}"/>
                                             </Grid>
                                         </Border>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                            <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource GoodText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBlock x:Name="TxtSumEarnLegend" Classes="label" FontWeight="SemiBold" Margin="0,0,18,0"/>
-                                            <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource BadText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBlock x:Name="TxtSumSpendLegend" Classes="label" FontWeight="SemiBold"/>
-                                        </StackPanel>
+                                        <WrapPanel Margin="0,0,0,14">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource GoodText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock x:Name="TxtSumEarnLegend" Classes="label" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource BadText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock x:Name="TxtSumSpendLegend" Classes="label" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                            <StackPanel x:Name="SumVaultLegendWrap" Orientation="Horizontal" Margin="0,0,0,4" IsVisible="False">
+                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock x:Name="TxtSumVaultLegend" Classes="label" Foreground="{DynamicResource DirtyText}" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </WrapPanel>
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                             <StackPanel x:Name="SumMoneyIn" Grid.Column="0"/>
                                             <StackPanel x:Name="SumMoneyOut" Grid.Column="2"/>
                                         </Grid>
+                                        <StackPanel x:Name="SumMoneyVault" Margin="0,12,0,0" IsVisible="False"/>
                                     </StackPanel>
                                 </Border>
 

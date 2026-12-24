@@ -26,8 +26,8 @@ public sealed record ItemOption(string Name, string? Sub, double Value, int Tier
     [JsonIgnore] public string Text => Full ?? (FullName.EndsWith('−') || FullName.EndsWith('-') ? $"{FullName}{Value:0.##}" : $"{FullName} +{Value:0.##}");
 }
 
-/// <summary>ราคาที่ผู้เล่นซื้อขายกันจริงในตลาดกลางช่วงไม่กี่วันล่าสุด (ทุกคะแนน ทุกออปของชื่อนี้รวมกัน)</summary>
-public sealed record MarketPrice(long Median, long Low, long High, long Last, int Sales);
+/// <summary>ราคาที่ผู้เล่นซื้อขายกันจริงในตลาดกลางช่วง 7 วันล่าสุด (ทุกคะแนน ทุกออปของชื่อนี้รวมกัน)</summary>
+public sealed record MarketPrice(long Median, long Low, long High, long Last, int Sales, int Pieces = 0);
 
 /// <summary>ของชื่อนี้ที่วางขายอยู่ในตลาดกลางตอนนี้: ราคาถูกสุดต่อชิ้น และกี่รายการ · Cheapest 0 = ไม่มีใครวางขาย</summary>
 public sealed record MarketAsk(long Cheapest, int Listings);

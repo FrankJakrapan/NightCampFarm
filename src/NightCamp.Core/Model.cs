@@ -40,6 +40,12 @@ public sealed record Observation
     public int? Hp { get; init; }
     public int? HpMax { get; init; }
     public long? Gold { get; init; }
+    /// <summary>เหรียญล่าสุดในคลังร่วมไอดี (vault) · null = ยังไม่ได้เปิดดูคลังในรอบหน้าเว็บนี้</summary>
+    public long? VaultCoins { get; init; }
+    /// <summary>รายการฝาก/ถอนเหรียญกับคลังร่วมไอดีที่เพิ่งเกิดขึ้น</summary>
+    public IReadOnlyList<VaultCoinMove>? VaultMoves { get; init; }
+    /// <summary>รายการรับเงินจากจดหมายที่เพิ่งเกิดขึ้น</summary>
+    public IReadOnlyList<MailCoinClaim>? MailClaims { get; init; }
     public int? Weight { get; init; }
     public int? WeightMax { get; init; }
     /// <summary>ความทนต่ำสุดของอุปกรณ์ที่ใส่อยู่ (%) · null = อ่านไม่ได้</summary>
@@ -124,6 +130,12 @@ public sealed class MapRef
 /// <summary>แมปหนึ่งในย่านที่บอส "ย่าน" สุ่มไปเกิด · Weight มาก = มีโอกาสมาก</summary>
 /// <summary>เกมประกาศว่าบอสย่านอยู่แมปไหน (แชนแนลที่เราอยู่)</summary>
 public sealed record BossSpotNews(string BossId, string MapId, string MapName);
+
+/// <summary>รายการฝาก/ถอนเหรียญกับคลังร่วมไอดี (event vault จากเกม)</summary>
+public sealed record VaultCoinMove(string Key, string Op, long Coins, long VaultCoins, string? Hero, long AtMs);
+
+/// <summary>การรับเงินจากจดหมาย (nc_mail_claim / nc_mail_claim_all)</summary>
+public sealed record MailCoinClaim(string Key, long Gold, long MarketGold, long OtherGold, int Letters, long AtMs = 0);
 
 public sealed record BossSpot(string Id, string Name, int Weight);
 
@@ -321,8 +333,9 @@ public sealed class ShopPlan
     public bool KeepLuckTop { get; init; }
     /// <summary>"ชนิด|ระดับ" ของอุปกรณ์ที่ไม่ขายเลย (เช่น "hat|legend")</summary>
     public List<string> KeepGearKinds { get; init; } = [];
-    /// <summary>อาวุธชื่อเดียวกันเก็บชิ้นที่ดีที่สุดชิ้นเดียว ที่เหลือขาย (อาวุธบอสไม่ขายเลย)</summary>
+    /// <summary>อาวุธชื่อเดียวกันเก็บชิ้นที่ดีที่สุดไว้ N ชิ้น ที่เหลือขาย (อาวุธบอสไม่ขายเลย)</summary>
     public bool KeepBestWeaponOnly { get; init; }
+    public int KeepBestWeaponCount { get; init; } = 1;
     /// <summary>อาวุธในคลังที่เข้ากฎขายด้วย: เบิกออกมาขาย</summary>
     public bool SellWeaponsFromStore { get; init; }
     /// <summary>ชนิดอาวุธ (wtype) ที่ไม่ขายเลย เช่น "katana"</summary>
@@ -339,6 +352,31 @@ public sealed class ShopPlan
     public int KeepReviveLeaves { get; init; }
     /// <summary>ขนนกไออุ่นให้มีในตัวเท่านี้: ขาดซื้อเพิ่มที่ร้าน · 0 = ไม่ซื้อ</summary>
     public int KeepFeathers { get; init; }
+    /// <summary>โควต้า % ขั้นต่ำสำหรับขายวัสดุแต่ละชนิด (0 = ปิด, ขายทั้งหมดตามเดิม · 40–100 = จำกัดจำนวนขายต่อวัน)</summary>
+    public int MatQuotaMinPercent { get; init; }
+    /// <summary>ขึ้นวันใหม่ (soldToday == 0 และราคา >= base) ให้เบิกวัสดุจากคลังมาขายตามโควต้าด้วย</summary>
+    public bool MatQuotaSellFromStore { get; init; }
+}
+
+/// <summary>วัสดุดรอปในแมป (สำหรับคำนวณความคุ้มค่าและตรวจความอิ่มตัวของแมป)</summary>
+public sealed record MapMatDrop(string Id, string Name, int BasePrice, double RatePerKill, bool Core);
+
+/// <summary>สถานะราคาตลาดขายวัสดุของวันปัจจุบัน (เทียบ market.day กับ econ.day และ market.prices กับ base)</summary>
+public sealed record MatEconomySnapshot(
+    int MarketDay,
+    int EconDay,
+    IReadOnlyDictionary<string, int> SoldToday,
+    IReadOnlyDictionary<string, int> MarketPrices,
+    IReadOnlyDictionary<string, int> MatBases,
+    IReadOnlyDictionary<string, int> BagCounts,
+    IReadOnlyDictionary<string, int> StoreCounts,
+    IReadOnlySet<string>? BossMatIds = null)
+{
+    public int SoldCount(string id) => EconDay == MarketDay && SoldToday.TryGetValue(id, out var n) ? n : 0;
+
+    /// <summary>ยืนยันว่าเซิร์ฟเวอร์รีเซ็ตวันใหม่แล้วจริงสำหรับวัสดุชนิดนี้: ยอดขายวันนี้เป็น 0 และราคารับซื้อกลับมา >= 100% ของราคาเต็ม</summary>
+    public bool IsDayReset(string id) =>
+        SoldCount(id) == 0 && MarketPrices.TryGetValue(id, out var mp) && MatBases.TryGetValue(id, out var mb) && mb > 0 && mp >= mb;
 }
 
 public sealed record MapCandidate(string Name, string Region, int? LvMin, int? LvMax, int ExpPercent, bool Usable, string? Note);
@@ -367,6 +405,10 @@ public sealed record MapInfo(string Region, string Name, int LvMin, int LvMax)
     public int? Rank { get; init; }
     /// <summary>เกมบอกว่าแมปนี้เข้ากับอาชีพเราแค่ไหน: เหมาะ / พอได้ / ลำบาก</summary>
     public string? Fit { get; init; }
+    /// <summary>จำนวนมอนที่เกิดในแมป (ผลรวม spawns จาก NC.MAPS)</summary>
+    public double Spawns { get; init; }
+    /// <summary>วัตถุดิบที่ขายให้ลุงโกโก้ได้ในแมปนี้ (จาก NC.MAT_DROPS × สัดส่วนมอนในแมป)</summary>
+    public IReadOnlyList<MapMatDrop>? MatDrops { get; init; }
 }
 
 /// <summary>Turn AUTO on/off. WarpBack: null = leave the Premium "warp to saved spot" switch alone.</summary>
@@ -423,6 +465,12 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public int? ChannelWaitSeconds { get; init; }
     /// <summary>ค่าวาร์ปที่ใช้จริงตอนสั่ง Travel/WarpToCamp (เหรียญ)</summary>
     public long? WarpCost { get; init; }
+    /// <summary>สรุปยอดเงินของรอบกลับร้านลุงโกโก้แยกหมวด (เหรียญ)</summary>
+    public long? ShopSold { get; init; }
+    public long? ShopBrewPaid { get; init; }
+    public long? ShopBuyPaid { get; init; }
+    public long? ShopFeathersPaid { get; init; }
+    public long? ShopRepairPaid { get; init; }
     public static CommandResult Success(string? detail = null) => new(true, detail);
     public static CommandResult Fail(string detail) => new(false, detail);
 }
@@ -456,6 +504,8 @@ public interface IGame
     Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult<SeasonInfo?>(null);
     /// <summary>จุดฟาร์มอาชีพเสริมทุกแมปที่เข้าได้ (อ่านจากข้อมูลแมปในเกม) · null = อ่านไม่ได้</summary>
     Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<LifeSpot>?>(null);
+    /// <summary>สถานะราคาตลาดขายวัสดุและจำนวนในคลังของวันปัจจุบัน · null = อ่านไม่ได้</summary>
+    Task<MatEconomySnapshot?> ReadMatEconomyAsync(CancellationToken ct) => Task.FromResult<MatEconomySnapshot?>(null);
 }
 
 public interface IClock

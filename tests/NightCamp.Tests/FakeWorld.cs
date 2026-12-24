@@ -47,6 +47,8 @@ public sealed class FakeWorld : IGame
     /// <summary>รายชื่อแมปฟาร์มที่เกมให้แอปอ่าน (null = ไม่มี)</summary>
     public List<MapInfo>? Book { get; set; }
     public Task<IReadOnlyList<MapInfo>?> ReadMapBookAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapInfo>?>(Book);
+    public MatEconomySnapshot? MatEcon { get; set; }
+    public Task<MatEconomySnapshot?> ReadMatEconomyAsync(CancellationToken ct) => Task.FromResult(MatEcon);
     /// <summary>แมปที่วาร์ปไปไม่ได้เสมอ (เช่นกดหมุดในแผนที่ไม่ติด)</summary>
     public HashSet<string> FailTravelTo { get; } = [];
     public List<(DateTimeOffset at, GameCommand cmd)> Commands { get; } = [];

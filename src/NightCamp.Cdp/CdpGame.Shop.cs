@@ -299,38 +299,57 @@ public sealed partial class CdpGame
         if (await ReachCamp(plan.Camp, ct) is { } fail) return fail;
         // ต้มยาที่ป้าหมีหม้อดำ ซ่อมของที่ป๋าหมูหริ่ง (ตามบทบาท NPC ของเกม) แล้วค่อยไปลุงโกโก้
         // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
+        long gBrew0 = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await SettledGold(ct) : 0;
         var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
-        var repair = plan.RepairEveryTrip ? await RepairIfWorn(100, ct)
-            : plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : null;
+        long brewCost = brewed != null ? Math.Max(0, gBrew0 - await SettledGold(ct)) : 0;
+        var (repair, repairCost) = plan.RepairEveryTrip ? await RepairIfWorn(100, ct)
+            : plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : (null, 0L);
         if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
         // คิววางขายในตลาดกลาง: วางก่อนขายของให้ร้าน
         if (plan.MarketOrders.Count > 0) _shopPosted = await PostMarket(plan.MarketOrders, ct);
         // ของที่ผู้ใช้เลือกไว้ขายเอง: ขายก่อนตัวกรองอัตโนมัติ
         var picked = plan.Picks.Count > 0 ? (await SellPicks(plan.Picks, ct)).sale : null;
-        if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)") with { PickSale = picked };
+        if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)") with { PickSale = picked, ShopBrewPaid = brewCost, ShopRepairPaid = repairCost };
 
         long gold0 = await SettledGold(ct);
-        var (gear, mats, unsold) = await SellByFilter(plan, ct);
+        var storeSoldNote = plan.MatQuotaMinPercent > 0 && plan.MatQuotaSellFromStore
+            ? await SellStoredMaterialsByQuota(plan, ct)
+            : null;
+        var (gear, mats, unsold, quotaNote) = await SellByFilter(plan, ct);
+        var shopQuotaNote = string.Join(" · ", new[] { storeSoldNote, quotaNote }.Where(x => !string.IsNullOrEmpty(x)));
         // ใบชุบ: ขายส่วนที่เกินจำนวนที่ให้มีในตัว (ล็อกไว้ในกระเป๋า = ขายไม่ได้ ฝากคลังแทนตอนท้าย)
         var leafSale = plan.KeepReviveLeaves > 0 ? await SellDownTo("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
         // ขายทั้งหมดเงินเข้าช้ากว่าตอนกด: รอเงินนิ่งก่อนค่อยอ่าน (เคยอ่านเร็วไป ยอดขายขาด แล้วยอดจ่ายติดลบ)
         long gold1 = await SettledGold(ct);
+        long sold = Math.Max(0, gold1 - gold0);
         var bought = await BuyPotions(plan, ct);
+        long gBuy1 = await SettledGold(ct);
+        long buyCost = Math.Max(0, gold1 - gBuy1);
         var feathers = plan.KeepFeathers > 0 ? await BuyFeathers(plan, ct) : null;
         long gold2 = await SettledGold(ct);
+        long featherCost = Math.Max(0, gBuy1 - gold2);
         long spent = Math.Max(0, gold1 - gold2);
         // ฝากคลังหลังปิดหน้าต่างร้าน และรอให้เซิร์ฟเวอร์ตอบการซื้อขายก่อน (ฝากทันทีหลังซื้อ = ไม่เคยเข้าคลังสักชิ้น)
-        if (plan.DepositKeptGear || plan.DepositCards) { await CloseWindows(ct); await Wait(1500, ct); }
+        bool storeMats = plan.DepositKeptGear || plan.MatQuotaMinPercent > 0;
+        if (plan.DepositKeptGear || plan.DepositCards || storeMats) { await CloseWindows(ct); await Wait(1500, ct); }
         var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
-        var (matsDeposited, matsNote) = plan.DepositKeptGear || plan.DepositCards ? await DepositMaterials(ct, plan.DepositKeptGear, plan.DepositCards) : (0, null);
+        var (matsDeposited, matsNote) = storeMats || plan.DepositCards ? await DepositMaterials(ct, storeMats, plan.DepositCards) : (0, null);
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
         // ไม่ได้ตั้งให้ซื้อยาฟ้า (ใช้ HP แทน SP) = ยาฟ้าในตัวฝากคลังให้หมด ไม่ให้เกมหยิบกิน/ถ่วงกระเป๋า
         var blues = !PotionJobs(plan).Any(j => j.id.StartsWith("blue")) ? await StoreAllPotions("blue", "ยาฟ้า", ct) : null;
         if (blues != null) leaves = leaves == null ? blues : leaves + " · " + blues;
         await CloseWindows(ct);
         return CommandResult.Success(
-            (picked != null ? SaleText(picked) + " · " : "") + (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (leafSale != null ? " " + leafSale : "") + $" ได้ {Math.Max(0, gold1 - gold0):N0} · ซื้อ {bought}" + (feathers != null ? ", " + feathers : "") + (spent > 0 ? $" จ่าย {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (matsNote != null ? $" ({matsNote})" : "") + (leaves != null ? " · " + leaves : "")
-            + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : "")) with { PickSale = picked };
+            (picked != null ? SaleText(picked) + " · " : "") + (brewed != null ? brewed + " · " : "") + $"ขายอุปกรณ์ {gear} ชิ้น วัตถุดิบ {mats} ชนิด" + (shopQuotaNote.Length > 0 ? $" ({shopQuotaNote})" : "") + (leafSale != null ? " " + leafSale : "") + $" ได้ {sold:N0} · ซื้อ {bought}" + (buyCost > 0 ? $" จ่าย {buyCost:N0}" : "") + (feathers != null ? ", " + feathers + (featherCost > 0 ? $" จ่าย {featherCost:N0}" : "") : "") + (spent > 0 ? $" · รวมซื้อ {spent:N0}" : "") + $" · ฝากคลัง {deposited} ชิ้น" + (gearNote != null ? $" ({gearNote})" : "") + (matsDeposited > 0 ? $" วัสดุ {matsDeposited} ชนิด" : "") + (matsNote != null ? $" ({matsNote})" : "") + (leaves != null ? " · " + leaves : "")
+            + (repair != null ? " · " + repair : "") + (unsold.Count > 0 ? " · ขายไม่ออก: " + string.Join(",", unsold) : "")) with
+        {
+            PickSale = picked,
+            ShopSold = sold,
+            ShopBrewPaid = brewCost,
+            ShopBuyPaid = buyCost,
+            ShopFeathersPaid = featherCost,
+            ShopRepairPaid = repairCost,
+        };
     }
 
     async Task<long> Gold(CancellationToken ct) =>
@@ -441,19 +460,20 @@ public sealed partial class CdpGame
           const N = window.NC, pl = window.__nc.game.player, I = N.ITEMS;
           const mine = new Set(N.jobWeaponTypes(pl.job));
           const w = document.querySelector('#sq .win[data-sq=shop]');
-          const gear = [], mats = [];
+          const gear = [], mats = []; let quotaSkip = 0;
           // ของจากบอส (ตั้งให้ไม่ขาย): อุปกรณ์บอส/ชุดบอส/หมวกบอส และวัสดุที่ดรอปจากบอสเท่านั้น (บอสโลก/ดันเจี้ยน/บอสเนื้อเรื่อง)
           // วัสดุที่มอนธรรมดาดรอปด้วย (เช่นเปลือกไข่มังกร: ลูกมังกรไพรก็ดรอป) = ของฟาร์ม ขายตามปกติ
           const bossMat = new Set(), bossSp = new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]);
           if (cfg.boss) { const common = new Set();
             for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
             for (const m of common) bossMat.delete(m); }
-          // อุปกรณ์ของบอส = บอสดรอป และมอนธรรมดาไม่ดรอป (กติกาเดียวกับวัสดุด้านบน)
+          // อุปกรณ์ของบอส = บอสดรอปเท่านั้น และมอนธรรมดาไม่ดรอป (LD.world เป็นพูลมอนทั่วไปในโลก ไม่ใช่ของบอส)
           // BOSS_GEAR_NEW = { ของมอนธรรมดา: ของบอสที่คู่กัน } (เช่น คัมภีร์จันทร์เพ็ญของผลึกดาวมีชีวิต) = ของบอสคือฝั่งค่า
-          // ตารางดรอปบอส (LOOT_DATA.bosses/world) ครอบของบอสที่ไม่มีป้าย bossGear ด้วย (เช่น ดาบใหญ่ราชาค้างคาว)
           const LD = N.LOOT_DATA || {}, normalGear = new Set(), bossDrop = new Set();
-          for (const sp in (LD.species || {})) for (const x of LD.species[sp] || []) normalGear.add(x[0]);
-          for (const t of [LD.bosses, LD.world]) for (const sp in (t || {})) for (const x of [].concat(t[sp] || [])) bossDrop.add(Array.isArray(x) ? x[0] : x);
+          for (const sp in (LD.species || {})) for (const x of LD.species[sp] || []) normalGear.add(Array.isArray(x) ? x[0] : x);
+          for (const x of (LD.world || [])) normalGear.add(Array.isArray(x) ? x[0] : x);
+          for (const sp in (LD.bosses || {})) for (const x of [].concat(LD.bosses[sp] || [])) bossDrop.add(Array.isArray(x) ? x[0] : x);
+          if (N.Loot && N.Loot.bossItem) for (const id in I) if (N.Loot.bossItem(id)) bossDrop.add(id);
           const bossIds = new Set([...((N.BOSS_GEAR || {}).list || []), ...Object.values(N.BOSS_GEAR_NEW || {})]);
           const isBoss = (d) => !normalGear.has(d.id)
             && !!(d.bossGear || d.bossOf || d.bossHatOf || d.bossSet || d.hc === 'boss' || bossIds.has(d.id) || bossDrop.has(d.id));
@@ -473,12 +493,13 @@ public sealed partial class CdpGame
               if (!keepW(c, d) && ruleSell(d)) { sellW.add(String(c.u)); if (inStore) stash.push(c.u); continue; }
               // ชื่อละชิ้น: อาวุธบอสเก็บทุกชิ้น
               if (cfg.bestW && !isBoss(d)) (byId.get(c.id) || byId.set(c.id, []).get(c.id)).push([c, inStore]); }
-            // ชิ้นที่ดีที่สุดของแต่ละชื่อ = คะแนนชิ้นสูงสุด (เท่ากันดูขั้นตีบวก แล้วจำนวนออป) · ชิ้นที่ใส่อยู่ไม่ขายอยู่แล้ว ไม่นับแข่ง
+            // ชิ้นที่ดีที่สุด N ชิ้นของแต่ละชื่อ = คะแนนชิ้นสูงสุด (เท่ากันดูขั้นตีบวก แล้วจำนวนออป) · ชิ้นที่ใส่อยู่ไม่ขายอยู่แล้ว ไม่นับแข่ง
             const rank = (c) => [c.sc == null ? -1 : +c.sc, c.ref | 0, (c.rows || []).length];
             const better = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i]; return a.u < b.u; };
+            const keepN = Math.max(1, cfg.bestWCount | 0 || 1);
             for (const list of byId.values()) {
-              let top = list[0][0]; for (const [c] of list) if (better(c, top)) top = c;
-              for (const [c, inStore] of list) if (c !== top) { sellW.add(String(c.u)); if (inStore) stash.push(c.u); } }
+              list.sort((a, b) => better(a[0], b[0]) ? -1 : better(b[0], a[0]) ? 1 : 0);
+              for (let i = keepN; i < list.length; i++) { const [c, inStore] = list[i]; sellW.add(String(c.u)); if (inStore) stash.push(c.u); } }
           }
           for (const b of w.querySelectorAll('[data-sellg]')) {
             const u = b.dataset.sellg; const it = pl.bag.find(i => String(i.u) === u); if (!it) continue;
@@ -499,14 +520,32 @@ public sealed partial class CdpGame
           if (cfg.mats) for (const b of w.querySelectorAll('[data-sellm]')) {
             // ห้ามขายเด็ดขาด (ไม่ขึ้นกับการตั้งค่า): กล่องรูน/รูน/การ์ด/กล่องสุ่ม และหินออฟทุกแบบ (รวมผูกตัว) หินเจาะออฟ หินขัด
             const k = b.dataset.sellm; if (!k.startsWith('m:mat_') || /rune|card|box|chest/i.test(k)) continue;
-            if (/^m:mat_(opt_stone|drill_stone|polish)(_|$)/.test(k) || bossMat.has(k.slice(2))) continue;
-            if (cfg.keep.includes(k.slice(2))) continue; mats.push(k);
+            const id = k.slice(2);
+            if (/^mat_(opt_stone|drill_stone|polish)(_|$)/.test(id) || bossMat.has(id)) continue;
+            if (cfg.keep.includes(id)) continue;
+            if (cfg.matQuota > 0) {
+              const MM = (N.MATERIALS || {})[id] || {}, base = +(MM.base || MM.price || 0);
+              const sn = N.Online && N.Online.snap ? (typeof N.Online.snap === 'function' ? N.Online.snap() : N.Online.snap) : null;
+              const self = sn && sn.self, est = N.Econ && N.Econ.state || {};
+              const mkt = (self && self.market) || {}, eco = (self && self.econ) || est;
+              const mDay = (mkt.day ?? est.day) | 0, eDay = (eco.day ?? est.day) | 0;
+              const sold = (eDay === mDay ? (eco.sold && eco.sold[id]) : 0) || 0;
+              const mktPrice = (mkt.prices && mkt.prices[id] != null ? +mkt.prices[id] : (N.Econ && N.Econ.priceOf ? +N.Econ.priceOf(id, pl) : 0)) || 0;
+              // ขึ้นวันใหม่แล้วยังไม่ได้รับราคา 100% จากเซิร์ฟเวอร์ = ยังไม่ขาย
+              if (sold === 0 && base > 0 && mktPrice < base) { quotaSkip++; continue; }
+              const allow = Math.max(0, (cfg.matQuota | 0) - sold);
+              if (allow <= 0) { quotaSkip++; continue; }
+              const have = ((pl.mats && pl.mats[id]) || 0) | 0;
+              mats.push({ k, n: have > allow ? allow : 0 });
+            } else {
+              mats.push({ k, n: 0 });
+            }
           }
-          return JSON.stringify({ gear, mats, store: cfg.fromStore ? stash : [] });
+          return JSON.stringify({ gear, mats, quotaSkip, store: cfg.fromStore ? stash : [] });
         })
         """;
 
-    async Task<(int gear, int mats, List<string> unsold)> SellByFilter(ShopPlan plan, CancellationToken ct)
+    async Task<(int gear, int mats, List<string> unsold, string? quotaNote)> SellByFilter(ShopPlan plan, CancellationToken ct)
     {
         await ClickSelector("#sq .win[data-sq=shop] [data-tab=sell]", ct);
         await Wait(600, ct);
@@ -514,17 +553,20 @@ public sealed partial class CdpGame
         // กลับเป็น "ทั้งหมด" และ "ทุกหมวด" ก่อนทุกครั้ง
         if (await ClickSelector("#sq .win[data-sq=shop] [data-filt=all]", ct)) await Wait(300, ct);
         if (await ClickSelector("#sq .win[data-sq=shop] [data-mcat='']", ct)) await Wait(300, ct);
+        int quota = plan.MatQuotaMinPercent > 0 ? MatQuotaPlanner.DailyQuota(plan.MatQuotaMinPercent) : 0;
         var cfg = JsonSerializer.Serialize(new
         {
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
             keepWtypes = plan.KeepWeaponTypes, keepIds = plan.KeepItemIds, keepUs = plan.KeepUids.Select(x => x.ToString()).ToList(),
             mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
-            bestW = plan.KeepBestWeaponOnly, fromStore = plan.SellWeaponsFromStore,
+            bestW = plan.KeepBestWeaponOnly, bestWCount = Math.Max(1, plan.KeepBestWeaponCount), fromStore = plan.SellWeaponsFromStore,
+            matQuota = quota,
         });
         var js = await EvalAsync<string>($"{SellPlanJs.Replace("GUARD", GuardFnJs)}({cfg})", ct);
-        if (string.IsNullOrEmpty(js)) return (0, 0, []);
+        if (string.IsNullOrEmpty(js)) return (0, 0, [], null);
         var doc = JsonDocument.Parse(js).RootElement;
+        int quotaSkip = doc.TryGetProperty("quotaSkip", out var qs) ? qs.GetInt32() : 0;
         int g = 0, m = 0;
         var unsold = new List<string>();
         foreach (var u in doc.GetProperty("gear").EnumerateArray().Select(e => e.GetString()!))
@@ -534,16 +576,23 @@ public sealed partial class CdpGame
             await Wait(350, ct);
             if (!await EvalAsync<bool>($"!!document.querySelector({JsonSerializer.Serialize(sel)})", ct)) g++;
         }
-        var matKeys = doc.GetProperty("mats").EnumerateArray().Select(e => e.GetString()!).ToList();
-        // ปุ่ม "ขายวัสดุทั้งหมด" ของเกม: ใช้เฉพาะเมื่อวัสดุที่ขายได้ทุกชิ้นในรายการเป็นของที่เราจะขายอยู่แล้ว
-        // (ไม่มีกล่องรูน/การ์ด/ของที่ตั้งให้เก็บ) ไม่งั้นขายทีละชนิดแบบเดิม
-        if (matKeys.Count > 1 && await SellAllMaterialsIfSafe(matKeys, ct) is { } all)
+        var matRows = doc.GetProperty("mats").EnumerateArray()
+            .Select(e => (K: e.GetProperty("k").GetString()!, N: e.GetProperty("n").GetInt32())).ToList();
+        int quotaPart = matRows.Count(x => x.N > 0);
+        // ปุ่ม "ขายวัสดุทั้งหมด" ของเกม: ใช้เฉพาะเมื่อไม่ได้จำกัดโควต้า % และไม่มีของต้องเก็บปนอยู่
+        if (quota <= 0 && matRows.Count > 1 && await SellAllMaterialsIfSafe(matRows.Select(x => x.K).ToList(), ct) is { } all)
         {
             m += all;
-            matKeys.Clear();
+            matRows.Clear();
         }
-        foreach (var k in matKeys)
+        foreach (var (k, n) in matRows)
         {
+            if (n > 0)
+            {
+                if (await SellPartialMaterial(k[2..], n, ct)) m++;
+                else unsold.Add(k[2..]);
+                continue;
+            }
             var sel = $"#sq .win[data-sq=shop] [data-sellm=\"{k}\"]";
             if (!await ClickScroll(sel, ct)) { unsold.Add(k[2..]); continue; } // opens the amount row (defaults to all)
             await Wait(400, ct);
@@ -557,7 +606,119 @@ public sealed partial class CdpGame
         // อาวุธในคลังที่เข้ากฎขาย: เบิกออกมาขายทีละเท่าที่กระเป๋ามีที่ (ขายของในกระเป๋าไปก่อนแล้ว)
         var stash = doc.GetProperty("store").EnumerateArray().Select(e => e.GetInt64()).ToList();
         if (stash.Count > 0) g += await SellFromStore(stash, ct);
-        return (g, m, unsold);
+        var qParts = new List<string>();
+        if (quotaPart > 0) qParts.Add($"ขายตามโควต้า {quotaPart} ชนิด");
+        if (quotaSkip > 0) qParts.Add($"เกินโควต้าฝากคลัง {quotaSkip} ชนิด");
+        return (g, m, unsold, qParts.Count > 0 ? string.Join(", ", qParts) : null);
+    }
+
+    /// <summary>ขายวัสดุ id จำนวน n ชิ้น (เหลือนอกจากนี้ไว้ฝากคลัง) · true = ยอดในตัวลดลงแล้ว</summary>
+    async Task<bool> SellPartialMaterial(string id, int n, CancellationToken ct)
+    {
+        if (n <= 0) return false;
+        string key = JsonSerializer.Serialize(id);
+        string Bag = $"(() => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return (p && p.mats && p.mats[{key}]) || 0; }})()";
+        int bag = (int)(await EvalAsync<double?>(Bag, ct) ?? 0);
+        if (bag <= 0) return false;
+        int want = Math.Min(bag, n);
+        var r = await EvalAsync<string>($$"""
+            (() => { const id = {{key}}, en = NC.invEntryAt && NC.invEntryAt('m:' + id), Q = NC.QUIBag;
+              if (!en || !Q || !Q.sellGoods || en.locked || (NC.invLocked && NC.invLocked(id))) return 'no';
+              if (!(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return 'no';
+              en.sell = {{want}}; Q.sellGoods([en]); return 'ok'; })()
+            """, ct);
+        if (r != "ok") return false;
+        int now = bag;
+        for (int i = 0; i < 10 && now >= bag; i++)
+        {
+            await Wait(450, ct);
+            now = (int)(await EvalAsync<double?>(Bag, ct) ?? bag);
+        }
+        return now < bag;
+    }
+
+    /// <summary>
+    /// ขึ้นวันใหม่แล้ว (soldToday == 0 และราคาเกม >= base): เบิกวัสดุจากคลังมาขายตามโควต้า % ของวันนั้นเป็นรอบตามน้ำหนักที่แบกไหว
+    /// </summary>
+    async Task<string?> SellStoredMaterialsByQuota(ShopPlan plan, CancellationToken ct)
+    {
+        if (!plan.SellMaterials || plan.MatQuotaMinPercent <= 0) return null;
+        int dailyQuota = MatQuotaPlanner.DailyQuota(plan.MatQuotaMinPercent);
+        var listJs = await EvalAsync<string>($$"""
+            (() => { const N = window.NC, g = window.__nc && window.__nc.game, pl = g && g.player;
+              if (!pl || !N || !N.MATERIALS || !N.MatStore || !N.Weight || !N.QUIBag) return '';
+              const keep = new Set({{JsonSerializer.Serialize(plan.KeepMaterialIds)}});
+              const bossSp = new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]);
+              const bossMat = new Set(), common = new Set();
+              if ({{(plan.KeepBossItems ? "true" : "false")}}) {
+                for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
+                for (const m of common) bossMat.delete(m);
+              }
+              const sn = N.Online && N.Online.snap ? (typeof N.Online.snap === 'function' ? N.Online.snap() : N.Online.snap) : null;
+              const self = sn && sn.self, est = N.Econ && N.Econ.state || {};
+              const mkt = (self && self.market) || {}, eco = (self && self.econ) || est;
+              const mDay = (mkt.day ?? est.day) | 0, eDay = (eco.day ?? est.day) | 0;
+              const out = [];
+              for (const [id, stored] of Object.entries(pl.matStore || {})) {
+                if (!(stored > 0) || !id.startsWith('mat_') || /rune|card|box|chest/i.test(id)) continue;
+                if (/^mat_(opt_stone|drill_stone|polish)(_|$)/.test(id) || bossMat.has(id) || keep.has(id)) continue;
+                if (N.invLocked && N.invLocked(id)) continue;
+                const M = N.MATERIALS[id] || {}, base = +(M.base || M.price || 0);
+                if (!(base > 0) || M.noNpc || M.keep || M.handPrice > 0) continue;
+                const sold = (eDay === mDay ? (eco.sold && eco.sold[id]) : 0) || 0;
+                const mktPrice = (mkt.prices && mkt.prices[id] != null ? +mkt.prices[id] : (N.Econ && N.Econ.priceOf ? +N.Econ.priceOf(id, pl) : 0)) || 0;
+                if (sold === 0) { if (mktPrice < base) continue; }
+                else {
+                  if (sold >= {{dailyQuota}}) continue;
+                  if (mktPrice < Math.floor(base * {{plan.MatQuotaMinPercent}} / 100)) continue;
+                }
+                const bag = (pl.mats && pl.mats[id]) || 0;
+                const allow = Math.min(stored, Math.max(0, {{dailyQuota}} - sold - bag));
+                if (allow <= 0) continue;
+                const unit = Math.max(1, N.Weight.matUnit ? N.Weight.matUnit(id) : 1);
+                out.push({ id, allow, unit });
+              }
+              return JSON.stringify(out); })()
+            """, ct);
+        if (string.IsNullOrEmpty(listJs)) return null;
+        using var doc = JsonDocument.Parse(listJs);
+        var items = doc.RootElement.EnumerateArray().ToList();
+        if (items.Count == 0) return null;
+        int kinds = 0, totalSold = 0;
+        foreach (var item in items)
+        {
+            string id = item.GetProperty("id").GetString()!;
+            int remaining = item.GetProperty("allow").GetInt32();
+            int unit = item.GetProperty("unit").GetInt32();
+            string key = JsonSerializer.Serialize(id);
+            bool anyForKind = false;
+            for (int round = 0; round < 12 && remaining > 0; round++)
+            {
+                int freeWt = (int)(await EvalAsync<double?>("(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, w = p && window.NC && NC.Weight && NC.Weight.of ? NC.Weight.of(p) : null; return w ? Math.max(0, w.cap - w.w - 200) : 500; })()", ct) ?? 0);
+                int chunk = Math.Min(remaining, Math.Max(1, freeWt / Math.Max(1, unit)));
+                if (freeWt < unit) break;
+                int beforeBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? 0);
+                if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('take', {key}, {chunk}))", ct))
+                    break;
+                int nowBag = beforeBag;
+                for (int i = 0; i < 10 && nowBag <= beforeBag; i++)
+                {
+                    await Wait(450, ct);
+                    nowBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? beforeBag);
+                }
+                int got = Math.Max(0, nowBag - beforeBag);
+                if (got <= 0) break;
+                if (await SellPartialMaterial(id, got, ct))
+                {
+                    anyForKind = true;
+                    totalSold += got;
+                    remaining -= got;
+                }
+                else break;
+            }
+            if (anyForKind) kinds++;
+        }
+        return totalSold > 0 ? $"เบิกคลังขาย {kinds} ชนิด {totalSold:N0} ชิ้น" : null;
     }
 
     /// <summary>เบิกอาวุธเหล่านี้จากคลังมาขายให้ลุงโกโก้ (ยืนข้างลุงอยู่แล้ว) · เบิกมาแล้วขายไม่ออก ฝากคืนคลัง · คืนจำนวนที่ขายได้</summary>
@@ -999,27 +1160,31 @@ public sealed partial class CdpGame
             (() => { try { const d = JSON.parse(NC.DurUI.sig().split('|')[0]); const v = Object.values(d); return v.length ? Math.min(...v) : null; } catch (e) { return null; } })()
             """, ct);
 
-    async Task<string?> RepairIfWorn(int belowPercent, CancellationToken ct)
+    async Task<(string? text, long cost)> RepairIfWorn(int belowPercent, CancellationToken ct)
     {
-        if (await MinDurability(ct) is not { } min || min >= belowPercent) return null;
+        if (await MinDurability(ct) is not { } min || min >= belowPercent) return (null, 0);
         // ทางเดียวกับปุ่ม "ไปซ่อม" ของเกม: เดินไปหาป๋าหมูหริ่งแล้วเปิดหน้าซ่อมของเอง (กด T/Y เองเปิดหน้าต่างของ NPC ที่คุยล่าสุดแทน
         // เช่นป้าหมีหม้อดำหลังต้มยา = ไม่มีหน้าซ่อม)
         await CloseWindows(ct);
         if (!await EvalAsync<bool>("!!(window.NC && NC.CraftGo && NC.CraftGo.walkForge && (NC.CraftGo.walkForge('repair'), true))", ct))
-            return $"ความทน {min}% แต่เปิดทางไปซ่อมของเกมไม่ได้";
+            return ($"ความทน {min}% แต่เปิดทางไปซ่อมของเกมไม่ได้", 0);
         bool ready = false;
         for (int i = 0; i < 60 && !ready; i++)
         {
             await Wait(1000, ct);
             ready = await EvalAsync<bool>("!!document.querySelector('#sq .win[data-sq=craft] [data-durfix]')", ct);
         }
-        if (!ready) { await CloseWindows(ct); return $"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่ง/เปิดหน้าซ่อมไม่ได้"; }
+        if (!ready) { await CloseWindows(ct); return ($"ความทน {min}% แต่เดินไปหาป๋าหมูหริ่ง/เปิดหน้าซ่อมไม่ได้", 0); }
         await Pause(ct);
+        long g0 = await SettledGold(ct);
         bool clicked = await ClickSelector("#sq .win[data-sq=craft] [data-durfix]", ct);
         await Wait(1500, ct);
         var after = await MinDurability(ct);
+        long cost = clicked && after > min ? Math.Max(0, g0 - await SettledGold(ct)) : 0;
         await CloseWindows(ct);
-        return clicked && after > min ? $"ซ่อมของ {min}% → {after}%" : $"ซ่อมของไม่สำเร็จ (ความทน {min}%)";
+        return clicked && after > min
+            ? ($"ซ่อมของ {min}% → {after}%" + (cost > 0 ? $" จ่าย {cost:N0}" : ""), cost)
+            : ($"ซ่อมของไม่สำเร็จ (ความทน {min}%)", 0);
     }
 
     // ---------- map advice ----------

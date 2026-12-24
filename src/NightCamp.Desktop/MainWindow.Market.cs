@@ -15,8 +15,9 @@ public partial class MainWindow
     const int MarketMaxPages = 10; // รายการของชื่อเดียว หน้าละ 20 = ดูได้ 200 รายการแรก (ถูกสุดก่อน)
     MarketShelf? _mkShelf;
     int _mkPage;
-    bool _mkBusy, _mkDetailBusy;
+    bool _mkBusy, _mkDetailBusy, _mkShelfHistReady;
     string? _mkKey, _mkName, _mkKind;
+    Dictionary<string, MarketPrice> _mkShelfHist = [];
 
     static string Tag(ComboBox cb, string fallback) => (cb.SelectedItem as ComboBoxItem)?.Tag as string ?? fallback;
 
@@ -60,7 +61,25 @@ public partial class MainWindow
             bool up = await WithGameAsync(async (game, ct) =>
             {
                 got = await game.ReadMarketShelfAsync(Tag(CbMarketShelf, "all"), (TbMarketSearch.Text ?? "").Trim(), Tag(CbMarketSort, "new"), page, ct); err = game.MarketError;
-                if (got != null) await LoadIconsAsync(game, [.. got.Cards.Select(c => c.Key)], ct);
+                if (got != null)
+                {
+                    var keys = got.Cards.Select(c => c.Key).Distinct().ToList();
+                    await LoadIconsAsync(game, keys, ct);
+                    _mkShelfHist.Clear();
+                    _mkShelfHistReady = false;
+                    if (keys.Count > 0)
+                    {
+                        try
+                        {
+                            if (await game.ReadMarketAsync(keys, ct) is { } hist)
+                            {
+                                _mkShelfHist = hist;
+                                _mkShelfHistReady = true;
+                            }
+                        }
+                        catch (Exception ex) when (ex is CdpException or OperationCanceledException or System.Text.Json.JsonException) { }
+                    }
+                }
             }, limit.Token);
             if (!up) { TxtMarketState.Text = NoGame; return; }
             if (got == null) { TxtMarketState.Text = err != null ? $"เกมไม่ให้ดูตลาดตอนนี้: {err}" : "ตลาดกลางไม่ตอบ (เกมยังโหลดไม่เสร็จ หรือถามถี่เกินไป) · รอสักครู่แล้วกดค้นหาอีกครั้ง"; return; }
@@ -92,6 +111,8 @@ public partial class MainWindow
 
     Control MarketCardRow(MarketCard c, DateTimeOffset now)
     {
+        var hist = _mkShelfHist.GetValueOrDefault(c.Key);
+        var act = MarketText.ShelfActivity(c, hist, _mkShelfHistReady);
         var icon = MkIcon(c.Key);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         var title = MkText(c.Name, 14.5, "Ink", bold: true);
@@ -99,16 +120,23 @@ public partial class MainWindow
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(title);
         var sub = c.Kind + $" · ผู้ขาย {c.Sellers} คน" + (c.ScoreMax is { } sc ? $" · คะแนนสูงสุด {sc}" : "")
+            + (hist is { Median: > 0 } ? $" · กลาง 7 วัน {MarketText.Price(hist.Median, c.Currency)}" : "")
             + (c.LastAt is { } at ? $" · ลงล่าสุด {MarketText.Span(now - at)}ที่แล้ว" : "");
         text.Children.Add(MkText(sub, 12.5, "Muted"));
 
-        var price = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 140 };
+        var price = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 168 };
         var pTop = MkText("ถูกสุด " + MarketText.Price(c.Cheapest, c.Currency), 14.5, "Ink", bold: true, right: true);
         pTop.TextWrapping = TextWrapping.NoWrap;
-        var pSub = MkText($"{c.Count:N0} ชิ้น · {c.Listings:N0} รายการ", 12.5, "Muted", right: true);
+        var pSub = MkText(act.Listings, 12.5, "Muted", right: true);
         pSub.TextWrapping = TextWrapping.NoWrap;
         price.Children.Add(pTop);
         price.Children.Add(pSub);
+        if (act.Sales.Length > 0)
+        {
+            var pSales = MkText(act.Sales, 12.5, act.HasSales ? "InfoText" : "Muted", right: true);
+            pSales.TextWrapping = TextWrapping.NoWrap;
+            price.Children.Add(pSales);
+        }
 
         var row = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -165,6 +193,8 @@ public partial class MainWindow
                 ShowMarketHead(_mkName!, _mkKind!, got, hist, null);
                 ShowMarketListings(got);
                 _mkLastList = got; _mkLastHist = hist;
+                if (hist != null) { _mkShelfHist[want!] = hist; _mkHeldHist[want!] = hist; }
+                _mkHeldAsks[want!] = new MarketAsk(got.Cheapest ?? 0, got.Total);
                 ShowSellForm();
                 return;
             }
@@ -207,7 +237,7 @@ public partial class MainWindow
         }
         if (list != null || hist != null)
             PnlMarketHead.Children.Add(MkText(hist is { } h
-                ? $"ซื้อขายจริง 7 วันล่าสุด: ขายไป {h.Sales:N0} ครั้ง · ราคากลาง {h.Median:N0} · ต่ำสุด {h.Low:N0} · สูงสุด {h.High:N0} · ล่าสุด {h.Last:N0}"
+                ? $"ซื้อขายจริง 7 วันล่าสุด: ขายไป {h.Sales:N0} ครั้ง" + (h.Pieces > 0 ? $" ({h.Pieces:N0} ชิ้น)" : "") + $" · ราคากลาง {h.Median:N0} · ต่ำสุด {h.Low:N0} · สูงสุด {h.High:N0} · ล่าสุด {h.Last:N0}"
                 : "ซื้อขายจริง 7 วันล่าสุด: ยังไม่มีใครซื้อชิ้นนี้", 13, "Muted", margin: new Thickness(0, 0, 0, 10)));
     }
 

@@ -99,6 +99,9 @@ public sealed partial class Engine
         _seasonTriedAt = _claimTriedAt = null; _seasonRefresh = true; _claimFailed.Clear();
         _lifeWarpAt = null;
         _lastLoggedGold = null;
+        _matEcon = null; _matEconAt = default; _matQuotaWaitDay = null;
+        _seenVaultMoves.Clear();
+        _seenMailClaims.Clear();
         _lifeSpotSkip.Clear();
         _avoidBad.Clear(); _avoidNone = null;
     }

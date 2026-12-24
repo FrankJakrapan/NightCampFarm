@@ -68,8 +68,8 @@ public partial class MainWindow
         /// <summary>หัวคอลัมน์ออปของแถว เช่น "ออป 1/4" · ไม่มีช่องออป = ""</summary>
         public string OptCount { get; init; } = "";
         /// <summary>ชิ้นต้นทาง (อุปกรณ์ / วัสดุ) ไว้เปิดหน้ารายละเอียด</summary>
-        public BagItem? Item { get; init; }
-        public BagMaterial? Mat { get; init; }
+        public BagItem? Item { get; set; }
+        public BagMaterial? Mat { get; set; }
         public string Price { get; init; } = "";
         public string PriceSub { get; init; } = "";
         public string Ask { get; init; } = "";
@@ -92,16 +92,26 @@ public partial class MainWindow
         /// <summary>ปุ่ม 📌 ในแถว: เพิ่ม/เอาออกจากลิสต์ของที่เก็บไว้ (ทั้งชนิด ทุกชิ้นที่เป็นของชนิดเดียวกัน)</summary>
         public bool CanKeep { get; init; }
         public bool KeepOn { get; set; }
-        /// <summary>กด 📌 แล้ว: เอาค่าจากแถวที่คิดใหม่มาใส่แถวเดิม (รายการไม่กระโดดกลับไปบนสุด)</summary>
+        /// <summary>ปุ่ม 🔒 ล็อกในแถว: ล็อก/ปลดล็อกในเกม (เฉพาะชิ้นสำหรับอุปกรณ์, ทั้งชนิดสำหรับวัสดุ) ทั้งในกระเป๋าและคลัง</summary>
+        public bool CanLock { get; init; }
+        public bool LockOn { get; set; }
+        /// <summary>กด 📌 หรือ 🔒 แล้ว: เอาค่าจากแถวที่คิดใหม่มาใส่แถวเดิม (รายการไม่กระโดดกลับไปบนสุด)</summary>
         public void TakeKeep(BagRow from)
         {
-            (Sell, KeepOn, Advice, AdviceBrush, Why, _picked) = (from.Sell, from.KeepOn, from.Advice, from.AdviceBrush, from.Why, from.Picked);
+            (Item, Mat, Sell, KeepOn, LockOn, Blocked, Advice, AdviceBrush, Why, _picked) =
+                (from.Item, from.Mat, from.Sell, from.KeepOn, from.LockOn, from.Blocked, from.Advice, from.AdviceBrush, from.Why, from.Picked);
             PropertyChanged?.Invoke(this, new(null));
         }
         public string KeepText => KeepOn ? "📌 เก็บไว้แล้ว" : "📌 ไม่ขาย";
         public string KeepTip => KeepOn
             ? "อยู่ในลิสต์ของที่เก็บไว้: แอปไม่ขายของชนิดนี้เลย (ทั้งตอนกลับแคมป์และตอนเลือกขายเอง) · กดเพื่อเอาออกจากลิสต์"
             : "ไม่ขายของชนิดนี้: เพิ่มเข้าลิสต์ของที่เก็บไว้ (ทุกชิ้นที่เป็นของชนิดเดียวกัน) แอปจะไม่ขายเลยไม่ว่ากฎอื่นจะว่าอย่างไร";
+        public string LockText => LockOn ? "🔓 ปลดล็อก" : "🔒 ล็อก";
+        public string LockTip => LockOn
+            ? "ปลดล็อกในเกม: กดเพื่อปลดล็อกชิ้นนี้ในเกม (ทั้งในกระเป๋าและคลัง)"
+            : Item != null
+                ? "ล็อกในเกม (เฉพาะชิ้นนี้): ป้องกันขาย ทิ้ง หรือแลกเปลี่ยน ทั้งในกระเป๋าและคลัง แม้จะอยู่ในหมวดที่ตั้งขายไว้"
+                : "ล็อกในเกม (ชนิดนี้): ป้องกันขายหรือทิ้งในเกม ทั้งในกระเป๋าและคลัง";
         bool _picked;
         public bool Picked { get => _picked; set { _picked = value; PropertyChanged?.Invoke(this, new(nameof(Picked))); } }
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -628,6 +638,7 @@ public partial class MainWindow
         {
             U = i.U, MarketKey = i.MarketKey, BaseName = i.Name, Icon = IconOf(i.MarketKey), Sell = i.Blocked == null && !keep ? Pick(i) : null,
             CanKeep = i.Id.Length > 0 && !i.NoSale, KeepOn = keep,
+            CanLock = !locked, LockOn = i.Kept,
             Name = i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""),
             NameBrush = GameColor(i.RarityColor, "Ink"),
             Kind = string.Join(" · ", new[] { i.WTypeName ?? i.SlotName, i.ElementName, i.RarityName, i.Level > 0 ? $"Lv {i.Level}" : null, i.Usable ? null : "อาชีพเราใส่ไม่ได้" }.Where(x => !string.IsNullOrEmpty(x))),
@@ -712,6 +723,7 @@ public partial class MainWindow
         {
             U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 && !keep ? Pick(x) : null,
             CanKeep = x.Id.Length > 0 && x.CanSell, KeepOn = keep, Picked = _sellList.Has(x.U), Mat = x,
+            CanLock = x.Id.Length > 0 && (x.CanSell || x.Locked), LockOn = x.Locked,
             Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ", Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",

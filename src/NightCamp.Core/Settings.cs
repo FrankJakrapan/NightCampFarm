@@ -189,6 +189,24 @@ public sealed class AppSettings
     public bool SellMonsterMaterials { get; set; } = true;
     /// <summary>ไม่ขายของจากบอส (อุปกรณ์/ชุด/หมวกบอส และวัสดุที่ดรอปจากบอสเท่านั้น) · ของที่เหลือฝากคลังตามปกติ</summary>
     public bool KeepBossItems { get; set; } = true;
+
+    // ---------- คุมราคาขายวัสดุ + ตุนคลัง + ย้ายแมปอัตโนมัติ ----------
+    /// <summary>เปิดระบบขายวัสดุตาม % ราคาที่ตั้งไว้ แล้วเก็บส่วนเกินเข้าคลังจนครบจำนวน ก่อนสลับไปแมปอื่น (ปิด = ฟาร์มและขายตามปกติ)</summary>
+    public bool MatQuotaOn { get; set; }
+    /// <summary>ขายวัสดุแต่ละชนิดเฉพาะตอนราคารับซื้อยังได้อย่างน้อยกี่ % ของราคาเต็ม (40–100 · เช่น 80% = ขายได้ 1,400 ชิ้น/วัน, 73% = 1,750 ชิ้น/วัน)</summary>
+    public int MatQuotaMinPercent { get; set; } = 80;
+    /// <summary>คำนวณเพดานเก็บเข้าคลังต่อชนิดอัตโนมัติจาก % ราคา (400 + (100 - %) × 50 = โควต้า 1 วันเต็มสำหรับขายวันถัดไป)</summary>
+    public bool MatQuotaStoreAuto { get; set; } = true;
+    /// <summary>จำนวนชิ้นเป้าหมายในคลังต่อชนิดเมื่อปิด Auto (เช่น 2,000 ชิ้น)</summary>
+    public int MatQuotaStoreCap { get; set; } = 2000;
+    /// <summary>ขึ้นวันใหม่ (รีเซ็ต 00:00 น. และราคาเกมกลับมา >= 100%): เบิกวัสดุจากคลังมาขายลุงโกโก้ตามโควต้า % ของวันนั้น</summary>
+    public bool MatQuotaSellFromStore { get; set; } = true;
+    /// <summary>เมื่อแมปหลักเต็มโควต้า (ขายถึง % + เก็บเข้าคลังครบ) ให้สลับไปแมปสำรอง / หาแมปต่อ (ปิด = หยุดขายแล้วฝากคลังต่อที่แมปเดิม ไม่ย้ายแมป)</summary>
+    public bool MatQuotaRotateMap { get; set; } = true;
+    /// <summary>เมื่อแมปหลักและแมปสำรองครบโควต้า (หรือไม่ได้ตั้งแมปสำรอง) ให้หาแมปที่คุ้มค่าฟาร์มต่ออัตโนมัติ</summary>
+    public bool MatQuotaAutoFindMap { get; set; } = true;
+    /// <summary>หาแมปใหม่อัตโนมัติ: เลเวลมอนต่ำสุดของแมปที่จะไปฟาร์ม (ดูจาก LvMax ของมอนในแมป · เช่น 70)</summary>
+    public int MatQuotaMinMonsterLv { get; set; } = 70;
     /// <summary>วัตถุดิบที่ไม่ขายแม้ขึ้นต้นด้วย mat_ (หินออฟ หินขัดเกรด)</summary>
     public List<string> KeepMaterialIds { get; set; } = ["mat_opt_stone", "mat_polish"];
     /// <summary>ขายอาวุธที่อาชีพเราใส่ไม่ได้ทั้งหมด</summary>
@@ -207,9 +225,11 @@ public sealed class AppSettings
     /// null = ยังไม่เคยตั้ง: เก็บชุดระดับตำนานทุกชนิดตาม KeepLegendArmor เดิม
     /// </summary>
     public List<string>? KeepGearKinds { get; set; }
-    /// <summary>อาวุธชื่อเดียวกันเก็บไว้ชิ้นเดียว (คะแนนชิ้นสูงสุด) ที่เหลือขาย ทับกฎเก็บอื่นของอาวุธ
+    /// <summary>อาวุธชื่อเดียวกันเก็บไว้ N ชิ้นที่ดีที่สุด (คะแนนชิ้นสูงสุด) ที่เหลือขาย ทับกฎเก็บอื่นของอาวุธ
     /// ไม่ขายเลย: ชิ้นที่ใส่อยู่/อยู่ในชุดสลับ อาวุธบอส ชิ้นที่ล็อกในเกม และชิ้นที่รอวางขายในตลาดกลาง</summary>
     public bool KeepBestWeaponOnly { get; set; }
+    /// <summary>จำนวนชิ้นต่อชื่ออาวุธที่จะเก็บไว้เมื่อเปิด KeepBestWeaponOnly (1–20)</summary>
+    public int KeepBestWeaponCount { get; set; } = 1;
     /// <summary>ขายอาวุธที่อยู่ในคลังด้วย (ตามกฎอาวุธทั้งหมด) · เบิกจากคลังมาขายตอนกลับแคมป์ · false = ขายเฉพาะในกระเป๋า</summary>
     public bool SellWeaponsFromStore { get; set; }
     /// <summary>ชนิดอาวุธในเกม (wtype) ที่ไม่ขายเลย ทุกระดับ ทุกสาย ทุกธาตุ เช่น "katana" "nodachi"</summary>
