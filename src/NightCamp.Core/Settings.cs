@@ -123,6 +123,11 @@ public sealed class AppSettings
     /// <summary>ตายครบกี่ครั้งภายใน DeathWindowMinutes ถึงจะเลิกไปแมปนั้น (ตั้งได้ในแท็บตั้งค่า การ์ด "ตายซ้ำ")</summary>
     public int MaxDeaths { get; set; } = 3;
     public int DeathWindowMinutes { get; set; } = 60;
+    /// <summary>ตายครบ MaxDeaths ใน DeathWindowMinutes แล้วพักที่แคมป์ DeathRestMinutes ก่อน แล้วกลับไปฟาร์มแมปเดิม · false = ย้ายแมปตามเดิม (แมปสำรอง/แมปใหม่)</summary>
+    public bool DeathRestOn { get; set; }
+    public int DeathRestMinutes { get; set; } = 10;
+    /// <summary>กดรีเซ็ตค่าในหน้าสรุปเมื่อไหร่: สรุปนับตั้งแต่เวลานี้ (ไฟล์ log ไม่ถูกลบ) · null = นับทั้งรอบ</summary>
+    public DateTimeOffset? SummarySinceUtc { get; set; }
     /// <summary>หลังเลิกแมปหลักเพราะตายซ้ำ จะอยู่แมปสำรองนานเท่านี้</summary>
     public int MainUnsafeHours { get; set; } = 3;
     public int MaxAttemptsPerStep { get; set; } = 3;

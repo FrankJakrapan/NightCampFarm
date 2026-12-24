@@ -61,6 +61,11 @@ public sealed class FakeWorld : IGame
     /// <summary>ยาแดงที่ดื่มไประหว่างฟาร์มแต่ละแมป (ขวด/นาที)</summary>
     public Dictionary<string, double> PotionRates { get; } = [];
     double _potAcc;
+    /// <summary>ตัวที่ตีเราตาย (โชว์ตอนอยู่หน้าตาย) · null = เกมไม่ได้บอก</summary>
+    public KillerInfo? Killer { get; set; }
+    /// <summary>ก้อนดาเมจที่เกมจะส่งให้รอบถัดไป</summary>
+    public DpsStats? NextDps { get; set; }
+    public DpsStats? TakeDps() { var d = NextDps; NextDps = null; return d; }
 
     public FakeWorld(ManualClock clock)
     {
@@ -308,7 +313,7 @@ public sealed class FakeWorld : IGame
                 RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
                 LootValue = Loot is { } lv ? (long)lv : null,
             },
-            GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981 },
+            GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981, KilledBy = Killer },
             GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected], EnteringGame = EnterLocked, CharacterNames = ShowCharNames ? Characters : null },
             _ => new Observation { Screen = Screen },
         };

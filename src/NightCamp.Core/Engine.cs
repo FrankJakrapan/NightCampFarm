@@ -70,6 +70,7 @@ public sealed partial class Engine
             log.Write("session_start", new { character = settings.CharacterName, main = settings.MainMap.Name });
         }
         Save();
+        Dps = DpsStore.Load(DpsPath);
     }
 
     public MapRef MainTarget => State.AutoMain ?? _s.MainMap;
@@ -231,6 +232,7 @@ public sealed partial class Engine
         var now = _clock.UtcNow;
         var obs = await _game.ObserveAsync(ct);
         await UseCharacterAsync(obs, now, ct);
+        AddDps(now);
         _obsMapId = obs.MapId;
         if (obs.Level is { } olv) _obsLevel = olv;
         CancelTestIfAsked(now);
@@ -859,13 +861,13 @@ public sealed partial class Engine
                 if (_boss is { } db)
                 {
                     // ตายตอนล่าบอส: นับแยกของบอสตัวนั้น ไม่นับเป็นความผิดของแมปหลัก/สำรอง
-                    _log.Write("dead", new { map = o.MapName ?? _lastAlive?.MapName, goal = "Boss", boss = db.Name, cause = "ล่าบอส" });
+                    _log.Write("dead", new { map = o.MapName ?? _lastAlive?.MapName, goal = "Boss", boss = db.Name, cause = "ล่าบอส", by = o.KilledBy?.Name, by_lv = o.KilledBy?.Lv, by_kind = o.KilledBy?.Kind });
                     NoteBossDeath(db, now);
                 }
                 else
                 {
                     var cause = SystemDeathCause(now);
-                    _log.Write("dead", new { map = o.MapName ?? _lastAlive?.MapName, goal = State.Goal.ToString(), cause = cause ?? "สู้แพ้ (AUTO ทำงาน)" });
+                    _log.Write("dead", new { map = o.MapName ?? _lastAlive?.MapName, goal = State.Goal.ToString(), cause = cause ?? "สู้แพ้ (AUTO ทำงาน)", by = o.KilledBy?.Name, by_lv = o.KilledBy?.Lv, by_kind = o.KilledBy?.Kind });
                     NoteDeath(now, cause);
                 }
             }
@@ -2990,6 +2992,16 @@ public sealed partial class Engine
             NextTestMap(now);
             return;
         }
+        if (_s.DeathRestOn)
+        {
+            // เลือกพักก่อน: นับทุกการตาย (ไม่ว่าสาเหตุไหน แมปไหน ยกเว้นตอนล่าบอสและทดสอบแมป) ครบแล้วพักตามที่ตั้ง แล้วกลับไปฟาร์มแมปเดิม ไม่ย้ายแมป
+            State.Deaths.Add(now);
+            State.Deaths.RemoveAll(t => now - t > TimeSpan.FromMinutes(_s.DeathWindowMinutes));
+            if (State.Deaths.Count < _s.MaxDeaths) return;
+            State.Deaths.Clear();
+            StartRest(now, _s.DeathRestMinutes, $"ตาย {_s.MaxDeaths} ครั้งใน {_s.DeathWindowMinutes} นาที", toMain: false);
+            return;
+        }
         if (systemCause != null)
         {
             // ไม่นับเป็นความผิดของแมป (ไม่ย้ายไปแมปสำรอง) · ตายแบบนี้ 2 ครั้งใน 30 นาที = พักที่แคมป์ 10 นาทีก่อนลองใหม่
@@ -3216,6 +3228,43 @@ public sealed partial class Engine
         _log.Write("session_pause", new { reason });
         _log.FlushRepeats();
         Save();
+        SaveDps();
+    }
+
+    // ---------- DPS ----------
+
+    string DpsPath => DpsStore.PathNextTo(_store.Path);
+    readonly object _dpsLock = new();
+    DateTimeOffset _dpsSavedAt;
+    bool _dpsDirty;
+    /// <summary>ดาเมจที่ตัวนี้ทำได้ตั้งแต่กดเริ่มนับใหม่ในหน้า DPS · null = ยังไม่มี</summary>
+    public DpsStats? Dps { get; private set; }
+
+    void AddDps(DateTimeOffset now)
+    {
+        var got = _game.TakeDps();
+        lock (_dpsLock)
+        {
+            if (got != null) { Dps = Dps?.Merge(got) ?? got; _dpsDirty = true; }
+            else if (Dps is { Now: > 0 } d) Dps = d with { Now = 0 };
+        }
+        // เขียนไฟล์ห่างกันอย่างน้อย 30 วิ (ตอนฟาร์มค่าเปลี่ยนทุกรอบ)
+        if (_dpsDirty && now - _dpsSavedAt >= TimeSpan.FromSeconds(30)) { SaveDps(); _dpsSavedAt = now; }
+    }
+
+    void SaveDps()
+    {
+        lock (_dpsLock)
+        {
+            if (_dpsDirty) DpsStore.Save(DpsPath, Dps);
+            _dpsDirty = false;
+        }
+    }
+
+    /// <summary>ปุ่ม "เริ่มนับใหม่" ในหน้า DPS</summary>
+    public void ResetDps()
+    {
+        lock (_dpsLock) { Dps = null; _dpsDirty = false; DpsStore.Save(DpsPath, null); }
     }
 
     /// <summary>

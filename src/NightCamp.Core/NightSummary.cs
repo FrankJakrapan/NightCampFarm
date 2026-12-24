@@ -3,6 +3,16 @@ using System.Text.Json.Nodes;
 
 namespace NightCamp.Core;
 
+/// <summary>ตายหนึ่งครั้ง · By = ชื่อตัวที่ตีเราตาย (null = ไม่รู้) · Cause = สาเหตุที่แอปบันทึก · Boss = บอสที่กำลังล่าอยู่</summary>
+public sealed record DeathNote(DateTimeOffset At, string? Map, string? By, int? ByLv, string? ByKind, string? Cause, string? Boss)
+{
+    public string Killer => By == null ? "ไม่ทราบว่าโดนตัวอะไร"
+        : (ByKind switch { "boss" => "บอส ", "elite" => "มอนพิเศษ ", _ => "" }) + By + (ByLv is { } lv ? $" (Lv {lv})" : "");
+    /// <summary>บรรทัดเดียวในหน้าสรุป: ที่ไหน + รายละเอียดที่ช่วยแก้ปัญหา (กระเป๋าหนัก AUTO ไม่ติด กำลังล่าบอส)</summary>
+    public string Where => string.Join(" · ", new[] { Map, Boss != null ? $"ตอนล่าบอส {Boss}" : Cause?.StartsWith("สู้แพ้", StringComparison.Ordinal) == true ? null : Cause }
+        .Where(x => !string.IsNullOrEmpty(x)));
+}
+
 /// <summary>Morning report built from the JSONL log of one session.</summary>
 public sealed class NightSummary
 {
@@ -22,6 +32,14 @@ public sealed class NightSummary
     public (int lv, double exp)? First { get; init; }
     public (int lv, double exp)? Last { get; init; }
     public int Deaths { get; init; }
+    /// <summary>ตายแต่ละครั้ง: เมื่อไหร่ ที่ไหน โดนตัวอะไร (เรียงตามเวลา)</summary>
+    public List<DeathNote> DeathNotes { get; init; } = [];
+    /// <summary>ตายเพราะตัวไหนกี่ครั้ง มากสุดก่อน · ครั้งที่ไม่รู้ว่าโดนตัวอะไร (log เก่า หรือเกมไม่ได้บอก) รวมไว้ท้ายสุด</summary>
+    public IReadOnlyList<(string Killer, bool Known, IReadOnlyList<DeathNote> Notes)> DeathsByKiller => DeathNotes
+        .GroupBy(d => d.By).Select(g => (Killer: g.Last().Killer, Known: g.Key != null, Notes: (IReadOnlyList<DeathNote>)g.ToList()))
+        .OrderByDescending(x => x.Known).ThenByDescending(x => x.Notes.Count).ThenByDescending(x => x.Notes[^1].At).ToList();
+    /// <summary>นับตั้งแต่เวลานี้ เพราะกดรีเซ็ตค่ากลางรอบ · null = นับทั้งรอบ</summary>
+    public DateTimeOffset? Since { get; init; }
     public int Potions { get; init; }
     public long? FirstGold { get; init; }
     public long? LastGold { get; init; }
@@ -76,17 +94,19 @@ public sealed class NightSummary
     public TimeSpan FarmTotal => FarmByMap.Values.Aggregate(TimeSpan.Zero, (a, b) => a + b);
 
     /// <summary>Latest session in the log directory (or a given one).</summary>
-    public static NightSummary? FromDirectory(string dir, string? sessionId = null)
+    public static NightSummary? FromDirectory(string dir, string? sessionId = null, DateTimeOffset? since = null)
     {
         var all = EventLog.ReadAll(dir).ToList();
         sessionId ??= all.LastOrDefault()?["sid"]?.GetValue<string>();
         if (sessionId == null) return null;
-        return Build(all.Where(e => e["sid"]?.GetValue<string>() == sessionId), sessionId);
+        return Build(all.Where(e => e["sid"]?.GetValue<string>() == sessionId), sessionId, since);
     }
 
-    public static NightSummary Build(IEnumerable<JsonObject> events, string sessionId)
+    /// <summary>since = นับตั้งแต่เวลานี้ (รีเซ็ตค่า) · เหตุการณ์ก่อนหน้ายังอ่าน เพื่อรู้ว่าตอนรีเซ็ตฟาร์มแมปไหน เลเวล เงิน และจำนวนมอนเท่าไหร่</summary>
+    public static NightSummary Build(IEnumerable<JsonObject> events, string sessionId, DateTimeOffset? since = null)
     {
         var list = events.OrderBy(e => T(e)).ToList();
+        if (list.Count == 0 || since <= T(list[0])) since = null; // รอบนี้เริ่มหลังกดรีเซ็ต = นับทั้งรอบ
         var farm = new Dictionary<string, TimeSpan>();
         string? farmMap = null;
         DateTimeOffset farmSince = default;
@@ -98,6 +118,7 @@ public sealed class NightSummary
         var backups = new List<DateTimeOffset>();
         (int, double)? first = null, last = null;
         int deaths = 0, potions = 0, trips = 0;
+        var deathNotes = new List<DeathNote>();
         long? firstGold = null, lastGold = null, prevGold = null, prevKills = null, lastVaultGold = null;
         long earned = 0, spent = 0, sold = 0, pickSold = 0, mailMarket = 0, mailOther = 0, vaultIn = 0, vaultOut = 0;
         long brewSpent = 0, buyPotionsSpent = 0, feathersSpent = 0, repairSpent = 0, warpSpent = 0, marketDepositSpent = 0, lifeBuySpent = 0, killsTotal = 0;
@@ -114,9 +135,31 @@ public sealed class NightSummary
             farmMap = null;
         }
 
+        // รีเซ็ตกลางรอบ: ตัวนับกลับเป็น 0 แต่จำสถานะตอนนั้นไว้ (ฟาร์มอยู่แมปไหน หลุดอยู่ไหม เลเวล/เงิน/มอนที่ฆ่า ณ ตอนนั้น = จุดเริ่มนับใหม่)
+        void Reset(DateTimeOffset at)
+        {
+            farm.Clear();
+            farmSince = at;
+            if (discSince != null) discSince = at;
+            disc = TimeSpan.Zero;
+            ok = fail = deaths = potions = trips = 0;
+            lastStep = lastFail = null;
+            returns.Clear(); backups.Clear(); deathNotes.Clear();
+            first = last;
+            // ขาย/จ่าย/โอนก่อนรีเซ็ตที่ยอดเงินยังไม่ขยับตาม: คิดเข้ายอดตั้งต้นเลย ไม่งั้นจะไปโผล่เป็นรายรับ-รายจ่ายหลังรีเซ็ต
+            if (prevGold is { } g)
+                prevGold = Math.Max(0, g + pendingShopSold + pendingPickSold + pendingMailGold + pendingVaultOut - pendingShopPaid - pendingWarpCost - pendingVaultIn);
+            firstGold = lastGold = prevGold;
+            earned = spent = sold = pickSold = mailMarket = mailOther = vaultIn = vaultOut = 0;
+            brewSpent = buyPotionsSpent = feathersSpent = repairSpent = warpSpent = marketDepositSpent = lifeBuySpent = killsTotal = 0;
+            pendingShopSold = pendingShopPaid = pendingPickSold = pendingWarpCost = pendingMailGold = pendingVaultIn = pendingVaultOut = 0;
+        }
+
+        bool reset = since == null;
         foreach (var e in list)
         {
             var t = T(e);
+            if (!reset && t >= since!.Value) { Reset(since.Value); reset = true; }
             var type = S(e, "type");
             switch (type)
             {
@@ -285,6 +328,8 @@ public sealed class NightSummary
                     break;
                 case "dead":
                     deaths++;
+                    deathNotes.Add(new DeathNote(t, e["map"]?.ToString(), e["by"]?.ToString() is { Length: > 0 } by ? by : null,
+                        int.TryParse(e["by_lv"]?.ToString(), out var byLv) ? byLv : null, e["by_kind"]?.ToString(), e["cause"]?.ToString(), e["boss"]?.ToString()));
                     break;
                 case "potion":
                     potions++;
@@ -301,8 +346,10 @@ public sealed class NightSummary
             }
         }
 
-        var start = list.Count > 0 ? T(list[0]) : (DateTimeOffset?)null;
+        if (!reset) Reset(since!.Value); // ยังไม่มีอะไรเกิดขึ้นหลังรีเซ็ต
+        var start = since ?? (list.Count > 0 ? T(list[0]) : null);
         var end = list.Count > 0 ? T(list[^1]) : (DateTimeOffset?)null;
+        if (end < start) end = start;
         if (end is { } en)
         {
             CloseFarm(en);
@@ -325,6 +372,7 @@ public sealed class NightSummary
         return new NightSummary
         {
             SessionId = sessionId,
+            Since = since,
             Start = start,
             End = end,
             FarmByMap = farm,
@@ -339,6 +387,7 @@ public sealed class NightSummary
             First = first,
             Last = last,
             Deaths = deaths,
+            DeathNotes = deathNotes,
             Potions = potions,
             FirstGold = firstGold,
             LastGold = lastGold,
@@ -369,7 +418,7 @@ public sealed class NightSummary
         string L(DateTimeOffset? t) => t is { } v ? TimeZoneInfo.ConvertTime(v, tz).ToString("dd/MM HH:mm") : "-";
         static string D(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours} ชม. {t.Minutes} นาที" : $"{(int)t.TotalMinutes} นาที";
         var sb = new StringBuilder();
-        sb.AppendLine($"รอบ {SessionId}");
+        sb.AppendLine($"รอบ {SessionId}" + (Since != null ? " (นับตั้งแต่กดรีเซ็ตค่า)" : ""));
         sb.AppendLine($"เริ่ม {L(Start)}  ถึง {L(End)}  ({D((End ?? default) - (Start ?? default))})");
         if (First is { } f && Last is { } l)
         {
@@ -411,6 +460,7 @@ public sealed class NightSummary
         if (Kills is { } km)
             sb.AppendLine($"ฆ่ามอน {km:N0} ตัว" + (KillsPerHour is { } kph ? $" ({kph:N0} ตัว/ชม.)" : ""));
         sb.AppendLine($"ตาย {Deaths} ครั้ง · แอปกินยาแดงให้ {Potions} ครั้ง");
+        foreach (var k in DeathsByKiller) sb.AppendLine($"  • {k.Killer}: {k.Notes.Count} ครั้ง ({string.Join(", ", k.Notes.Select(d => TimeZoneInfo.ConvertTime(d.At, tz).ToString("HH:mm")))})");
         sb.AppendLine($"ฟาร์มที่ยืนยันได้รวม {D(FarmTotal)}");
         foreach (var kv in FarmByMap.OrderByDescending(k => k.Value))
             sb.AppendLine($"  • {kv.Key}: {D(kv.Value)}");

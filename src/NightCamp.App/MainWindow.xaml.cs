@@ -190,6 +190,7 @@ public partial class MainWindow : Window
         SetPill("หยุดแล้ว (" + reason + ")", PillIdle);
         TxtPlan.Text = $"แอปหยุดทำงานแล้ว ({reason}) · กด ▶ เริ่มฟาร์ม เพื่อทำต่อ";
         ShowSummary();
+        RenderDps();
         BagFarmStopped();
         ShowSellBar();
     }
@@ -348,6 +349,7 @@ public partial class MainWindow : Window
         ShowLive(r.Observation);
         RefreshExpTest(r.Observation);
         RefreshMoneyTest(r.Observation);
+        if (Tabs.SelectedItem == TabDps) RenderDps();
         if (_engine is { } en)
         {
             var s = en.State;
@@ -483,6 +485,8 @@ public partial class MainWindow : Window
         TbInstanceName.Text = s.InstanceName;
         CbBackup.IsChecked = s.BackupEnabled;
         TbBackupMin.Text = s.BackupMinutes.ToString();
+        CbDeathRest.IsChecked = s.DeathRestOn;
+        TbDeathRestMin.Text = s.DeathRestMinutes.ToString();
         CbAvoidBoss.IsChecked = s.AvoidBoss;
         TbAvoidBossLv.Text = s.AvoidBossLvBelow.ToString();
         CbChannelHop.IsChecked = s.ChannelHop;
@@ -827,6 +831,8 @@ public partial class MainWindow : Window
             s.BackupEnabled = CbBackup.IsChecked == true;
             s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon ? m.Info.Id : null }).ToList();
             s.BackupMinutes = I(TbBackupMin.Text, 5, 240);
+            s.DeathRestOn = CbDeathRest.IsChecked == true;
+            s.DeathRestMinutes = I(TbDeathRestMin.Text, 1, 480);
             s.AvoidBoss = CbAvoidBoss.IsChecked == true;
             s.AvoidBossLvBelow = I(TbAvoidBossLv.Text, 0, 99);
             s.ChannelHop = CbChannelHop.IsChecked == true;
@@ -1539,7 +1545,7 @@ public partial class MainWindow : Window
         BtnToggleBossFilter.Content = show ? "🔍 ซ่อนค้นหา" : "🔍 ค้นหา";
     }
 
-    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.OriginalSource == sender) ShowSaveBar(); }
+    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.OriginalSource == sender) { ShowSaveBar(); if (IsLoaded) { RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); } } }
 
     /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
     void ShowSaveBar()
@@ -1581,7 +1587,7 @@ public partial class MainWindow : Window
         };
         SelectionChangedEventHandler picked = (_, e) =>
         {
-            if (e.OriginalSource is ComboBox cb && cb != CbBackupRegion && cb != CbBackupMap && cb != CbGpu)
+            if (e.OriginalSource is ComboBox cb && cb != CbBackupRegion && cb != CbBackupMap && cb != CbGpu && cb != CbBossElement)
             {
                 if (cb == CbMainMap && CbMainMap.SelectedItem is MapItem) ShowError(_mainMapErr, null);
                 MarkDirty();
@@ -1669,6 +1675,7 @@ public partial class MainWindow : Window
             !int.TryParse(t.Trim(), out var v) ? "ใส่เป็นตัวเลขจำนวนเต็ม"
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
+        R(TbDeathRestMin, 1, 480);
         R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300); R(TbHopCooldown, 5, 60);
         R(TbMaxDeaths, 1, 20); R(TbDeathWindow, 5, 480);
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbKeepBestWeaponCount, 1, 20);
@@ -1779,16 +1786,44 @@ public partial class MainWindow : Window
     void Summary_Click(object sender, RoutedEventArgs e) => ShowSummary();
 
     NightSummary? _lastSummary;
+    /// <summary>หน้าสรุปเปิดอยู่ = อ่าน log ใหม่ทุก 1 นาที</summary>
+    System.Windows.Threading.DispatcherTimer? _sumClock;
+    int _sumAsk;
+    string? _barShownFor;
 
-    void ShowSummary()
+    void RefreshSummaryIfShown()
     {
+        if (Tabs.SelectedItem == TabSummary && WindowState != WindowState.Minimized) ShowSummary();
+    }
+
+    /// <summary>เริ่มนับใหม่จากตอนนี้ · ไม่ลบ log กด "ดูทั้งรอบ" กลับไปดูยอดเดิมได้</summary>
+    void SummaryReset_Click(object sender, RoutedEventArgs e) => SetSummarySince(DateTimeOffset.UtcNow);
+
+    void SummaryAll_Click(object sender, RoutedEventArgs e) => SetSummarySince(null);
+
+    void SetSummarySince(DateTimeOffset? since)
+    {
+        _settings.SummarySinceUtc = since;
+        _settings.Save(SettingsPath);
+        ShowSummary();
+    }
+
+    async void ShowSummary()
+    {
+        _sumClock ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMinutes(1), System.Windows.Threading.DispatcherPriority.Background,
+            (_, _) => RefreshSummaryIfShown(), Dispatcher);
+        // อ่าน log ทั้งโฟลเดอร์นอกเธรดหน้าจอ (ทำทุกนาที หน้าจอจะได้ไม่กระตุก) · กดซ้ำระหว่างอ่าน = ใช้ผลของครั้งล่าสุด
+        int ask = ++_sumAsk;
+        var since = _settings.SummarySinceUtc;
         try
         {
-            _lastSummary = NightSummary.FromDirectory(LogDir);
+            var got = await Task.Run(() => NightSummary.FromDirectory(LogDir, since: since));
+            if (ask != _sumAsk) return;
+            _lastSummary = got;
             if (_lastSummary == null) ShowSummaryEmpty("กด ▶ เริ่มฟาร์ม แล้วกลับมาดูสรุปที่นี่ แอปจะสรุปให้จากไฟล์ log ของรอบล่าสุด");
             else RenderSummary(_lastSummary);
         }
-        catch (Exception ex) { _lastSummary = null; ShowSummaryEmpty("อ่านไฟล์ log ไม่ได้: " + ex.Message + "\nกด \"เปิดโฟลเดอร์ log\" เพื่อตรวจไฟล์"); }
+        catch (Exception ex) { if (ask != _sumAsk) return; _lastSummary = null; ShowSummaryEmpty("อ่านไฟล์ log ไม่ได้: " + ex.Message + "\nกด \"เปิดโฟลเดอร์ log\" เพื่อตรวจไฟล์"); }
     }
 
     void ShowSummaryEmpty(string text)
@@ -1797,7 +1832,8 @@ public partial class MainWindow : Window
         SumBody.Visibility = Visibility.Collapsed;
         SumEmptyText.Text = text;
         SumSession.Text = "";
-        BtnCopySummary.IsEnabled = false;
+        BtnCopySummary.IsEnabled = BtnSumReset.IsEnabled = false;
+        BtnSumAll.Visibility = false ? Visibility.Visible : Visibility.Collapsed;
     }
 
     static string Dur(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours} ชม. {t.Minutes} นาที" : $"{Math.Max(0, (int)t.TotalMinutes)} นาที";
@@ -1888,14 +1924,35 @@ public partial class MainWindow : Window
         return tb;
     }
 
+    /// <summary>ตายเพราะตัวอะไร: รวมตามตัวที่ตีเราตาย มากสุดก่อน พร้อมเวลาและแมปของ 5 ครั้งล่าสุด · ไม่ตายเลย = ไม่โชว์การ์ด</summary>
+    void RenderDeaths(NightSummary n, Func<DateTimeOffset, string> at)
+    {
+        BoxSumKillers.Visibility = n.DeathNotes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SumKillers.Children.Clear();
+        foreach (var (killer, known, notes) in n.DeathsByKiller)
+        {
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+            var count = Text($"{notes.Count} ครั้ง", "BadText", 15, data: true, weight: FontWeights.SemiBold);
+            DockPanel.SetDock(count, Dock.Right);
+            head.Children.Add(count);
+            head.Children.Add(Text(killer, known ? "Ink" : "Muted", 15, weight: FontWeights.SemiBold));
+            SumKillers.Children.Add(head);
+            foreach (var d in notes.Reverse().Take(5))
+                SumKillers.Children.Add(Text($"{at(d.At)}  {d.Where}", "Muted", 13));
+            if (notes.Count > 5) SumKillers.Children.Add(Text($"และก่อนหน้านั้นอีก {notes.Count - 5} ครั้ง", "Muted", 13));
+            SumKillers.Children.Add(new Border { Height = 12 });
+        }
+    }
+
     void RenderSummary(NightSummary n)
     {
         var tz = Tz();
         string At(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, tz).ToString("HH:mm");
         SumEmpty.Visibility = Visibility.Collapsed;
         SumBody.Visibility = Visibility.Visible;
-        BtnCopySummary.IsEnabled = true;
-        SumSession.Text = "รอบ " + n.SessionId;
+        BtnCopySummary.IsEnabled = BtnSumReset.IsEnabled = true;
+        BtnSumAll.Visibility = n.Since != null ? Visibility.Visible : Visibility.Collapsed;
+        SumSession.Text = $"รอบ {n.SessionId}" + (n.Since is { } sc ? $" · นับใหม่ตั้งแต่ {At(sc)}" : "") + $" · อัปเดต {At(DateTimeOffset.Now)}";
 
         var start = n.Start ?? n.End ?? DateTimeOffset.Now;
         var end = n.End ?? start;
@@ -1919,10 +1976,12 @@ public partial class MainWindow : Window
         SumLegFarm.Text = Dur(n.FarmTotal);
         SumLegWait.Text = Dur(n.Unclear);
         SumLegDisc.Text = Dur(n.Disconnected);
-        if (SystemParameters.ClientAreaAnimation) // ผู้ใช้ปิดแอนิเมชันของ Windows = ไม่ขยับ
+        if (_barShownFor != n.SessionId && SystemParameters.ClientAreaAnimation) // ผู้ใช้ปิดแอนิเมชันของ Windows = ไม่ขยับ · รีเฟรชทุกนาทีไม่ต้องขยับซ้ำ
             SumBarScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty,
                 new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(450))
                 { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
+
+        _barShownFor = n.SessionId;
 
         if (n.First is { } f && n.Last is { } l)
         {
@@ -1954,6 +2013,8 @@ public partial class MainWindow : Window
         SumRecover.Text = n.RecoverOk.ToString();
         SumRecoverFail.Text = n.RecoverFail > 0 ? $"ครั้ง · ไม่สำเร็จ {n.RecoverFail} ครั้ง" : "ครั้ง · ไม่มีที่ไม่สำเร็จ";
         SumRecoverFail.SetResourceReference(TextBlock.ForegroundProperty, n.RecoverFail > 0 ? "BadText" : "Muted");
+
+        RenderDeaths(n, At);
 
         SumMaps.Children.Clear();
         var maps = n.FarmByMap.Where(kv => kv.Value > TimeSpan.Zero).OrderByDescending(kv => kv.Value).ToList();
@@ -2267,6 +2328,30 @@ public partial class MainWindow : Window
         RenderBosses();
     }
 
+    bool _fillingBossElements;
+    string _bossElementsSig = "";
+
+    void BossElement_Changed(object sender, SelectionChangedEventArgs e) { if (!_fillingBossElements && BossAll != null) RenderBosses(); }
+
+    /// <summary>ตัวเลือกธาตุ = ธาตุที่มีจริงในตารางบอส พร้อมจำนวนตัว · ตารางเปลี่ยนแล้วคงธาตุที่เลือกไว้</summary>
+    void FillBossElements()
+    {
+        var els = _bosses.Where(b => !string.IsNullOrEmpty(b.Element)).GroupBy(b => b.Element!).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (g.Key, Count: g.Count())).ToList();
+        var sig = string.Join("|", els);
+        if (CbBossElement.Items.Count > 0 && sig == _bossElementsSig) return;
+        _bossElementsSig = sig;
+        var keep = (CbBossElement.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        _fillingBossElements = true;
+        try
+        {
+            CbBossElement.Items.Clear();
+            CbBossElement.Items.Add(new ComboBoxItem { Tag = "", Content = "ทุกธาตุ" });
+            foreach (var (el, count) in els) CbBossElement.Items.Add(new ComboBoxItem { Tag = el, Content = $"ธาตุ{el} ({count})" });
+            CbBossElement.SelectedItem = CbBossElement.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == keep) ?? CbBossElement.Items[0];
+        }
+        finally { _fillingBossElements = false; }
+    }
+
     void RenderBosses()
     {
         _bossRenderedAt = DateTimeOffset.UtcNow;
@@ -2340,11 +2425,14 @@ public partial class MainWindow : Window
         var pickedKeys = picks.Select(p => p.Key).ToHashSet();
         var q = TbBossFind.Text.Trim();
         BossAll.Children.Clear();
-        var list = _bosses.Where(b => q.Length == 0 || b.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || b.MapName.Contains(q, StringComparison.OrdinalIgnoreCase))
+        FillBossElements();
+        var el0 = (CbBossElement.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        var list = _bosses.Where(b => el0.Length == 0 || b.Element == el0).Where(b => q.Length == 0 || b.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || b.MapName.Contains(q, StringComparison.OrdinalIgnoreCase))
             .OrderBy(NextAt).ToList();
-        TxtBossAllHead.Text = _bosses.Count == 0 ? "บอสทั้งหมด" : $"บอสทั้งหมด {_bosses.Count} ตัว · เรียงตามเวลาเกิด";
+        TxtBossAllHead.Text = _bosses.Count == 0 ? "บอสทั้งหมด" : list.Count < _bosses.Count ? $"แสดง {list.Count} จาก {_bosses.Count} ตัว · เรียงตามเวลาเกิด" : $"บอสทั้งหมด {_bosses.Count} ตัว · เรียงตามเวลาเกิด";
         if (_bosses.Count == 0)
             BossAll.Children.Add(Tb("ยังไม่มีตาราง: กด ▶ เริ่มฟาร์ม แล้วแอปจะอ่านจากเมนูแข่งล่าบอสของเกมเอง (หรือกด \"อ่านตารางบอสจากเกม\")", "Muted"));
+        else if (list.Count == 0) BossAll.Children.Add(Tb("ไม่มีบอสที่ตรงกับตัวกรอง", "Muted"));
         foreach (var b in list)
         {
             bool have = pickedKeys.Contains(b.Key);

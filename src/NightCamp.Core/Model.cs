@@ -83,6 +83,8 @@ public sealed record Observation
     /// <summary>บอสที่ตัวละครกำลังตีอยู่ตอนนี้ (เป้าที่ล็อกไว้ ยังไม่ตาย) รหัส/ชื่อ · null = ไม่ได้ตีบอส</summary>
     public string? FightingBoss { get; init; }
     public string? FightingBossName { get; init; }
+    /// <summary>ตัวที่ตีเราตาย (อ่านเฉพาะตอนตายอยู่) · null = ไม่ได้ตาย หรือเกมไม่ได้บอก</summary>
+    public KillerInfo? KilledBy { get; init; }
     public bool InParty { get; init; }
     /// <summary>แชนแนลที่อยู่ (CH)</summary>
     public string? Channel { get; init; }
@@ -275,6 +277,9 @@ public sealed record GameAutoConfig(
     bool AllMonsters, string Skills, IReadOnlyList<string> SkillOff, string Range, int Radius,
     bool Share, bool Group, bool Flee, bool Retaliate, bool Quest, bool Rise, bool WarpOut, bool Stand, bool Rest, string Loot, bool Boss = false,
     bool BossOnly = false, bool KeepBuffs = true);
+
+/// <summary>ตัวที่ตีเราตาย · Kind: "boss" = บอส · "elite" = มอนพิเศษ · null = มอนธรรมดา</summary>
+public sealed record KillerInfo(string Name, int? Lv = null, string? Kind = null);
 
 /// <summary>ตั้งหน้าต่าง AUTO ของเกม ผ่านฟังก์ชันเดียวกับปุ่มในเกม (ไม่เปิดหน้าต่าง ไม่ปิด AUTO)</summary>
 public sealed record ApplyGameAutoCmd(GameAutoConfig Config) : GameCommand("ตั้งค่า AUTO ในเกมตามแอป");
@@ -506,6 +511,8 @@ public interface IGame
     Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<LifeSpot>?>(null);
     /// <summary>สถานะราคาตลาดขายวัสดุและจำนวนในคลังของวันปัจจุบัน · null = อ่านไม่ได้</summary>
     Task<MatEconomySnapshot?> ReadMatEconomyAsync(CancellationToken ct) => Task.FromResult<MatEconomySnapshot?>(null);
+    /// <summary>ดาเมจที่ทำได้ตั้งแต่เรียกครั้งก่อน (มากับ ObserveAsync) · เรียกแล้วเริ่มก้อนใหม่ · null = ไม่ได้ตีเลย</summary>
+    DpsStats? TakeDps() => null;
 }
 
 public interface IClock

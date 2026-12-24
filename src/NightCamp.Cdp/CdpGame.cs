@@ -120,6 +120,15 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // ความทนของอุปกรณ์ที่ใส่อยู่ (ต่ำสุด %) → ถึงเกณฑ์ซ่อมให้กลับไปหาป๋าหมูหริ่ง
       try { const dv = Object.values(JSON.parse(NC.DurUI.sig().split('|')[0])); if (dv.length) o.dur = String(Math.round(Math.min(...dv))); } catch (e) { }
       o.dead = vis(q('#sq .win[data-sq=fallen]'));
+      // ตายเพราะตัวอะไร: ตัวสุดท้ายที่ตีเราก่อนตาย (มอนตีศพไม่ได้ ค่านี้จึงไม่เปลี่ยนหลังตาย) ไม่มีก็ใช้บันทึกการตายของเกม
+      // ไม่อ่านชื่อจากหน้าตายของเกม: ถ้าเกมไม่รู้ว่าใครตี หน้านั้นโชว์มอนตัวแรกในแมปแทน
+      try { const g = window.__nc?.game, p = g && g.player, N = window.NC;
+        if (N && p && (o.dead || p.dead > 0 || p.hp <= 0)) {
+          const h = N.OnlineWorld && N.OnlineWorld.lastHit ? N.OnlineWorld.lastHit() : null, e = h && h.by && g.time - h.at <= 60 ? h.by : null;
+          const k = e && N.AutoNonstop && N.AutoNonstop.killerOf ? N.AutoNonstop.killerOf(e) : null;
+          const L = !e && N.AutoPremium && N.AutoPremium.fallLog ? N.AutoPremium.fallLog() : [], last = L[L.length - 1], f = last && Date.now() - last.at < 30000 ? last : null;
+          const name = e ? (k && k.name) || e.name || e.type : f && f.name;
+          if (name) o.killer = { name: String(name), lv: e && e.lv > 0 ? String(e.lv) : null, kind: (e ? k && k.kind : f.kind) || null }; } } catch (e) { }
       o.otherWin = wins.some(w => w.dataset.sq !== 'fallen');
       o.loading = !o.zone && !o.charSel && !o.server && !o.login && /\d+%/.test(document.body.innerText.slice(0, 400));
       // ผู้เล่นคนอื่นในแมปเดียวกัน (แชนแนลเดียวกัน) · อยู่ปาร์ตี้ไหม · แชนแนลที่อยู่ (ระบบย้าย CH)
@@ -271,9 +280,65 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       try { const G = window.NC && NC.GemShop, pl = window.__nc?.game?.player;
         if (G && G.have && G.boostLeftMs && pl && G.state && G.state.open) { o.boost = {};
           for (const [k, id] of [['exp', 'gx_expx'], ['job', 'gx_jobx'], ['drop', 'gx_drop']]) o.boost[k] = [G.have(pl, id), Math.ceil(G.boostLeftMs(k) / 1000)]; } } catch (e) {}
+      // DPS: ฟังเหตุการณ์ดาเมจที่เซิร์ฟเวอร์ส่งให้หน้าเกมอยู่แล้ว (ฟังอย่างเดียว ไม่ส่งอะไรกลับ) สะสมไว้ในหน้า แล้วส่งให้แอปทีละก้อนตอนอ่านจอ
+      // เกมไม่บอกธาตุมากับดาเมจ: ใช้ธาตุของสกิล ไม่มีก็ธาตุอาวุธ · ดาเมจต่อเนื่องแยกตามที่เกมแยกสี (ไฟเผา เลือดไหล นอกนั้นพิษ)
+      try { const N = window.NC;
+        if (!window.__ncDps && N && N.OnlineWorld) {
+          const fresh = () => ({ Damage: 0, DotDamage: 0, Hits: 0, Crits: 0, Misses: 0, ActiveSeconds: 0, Best10: 0, BestSecond: 0, MaxHit: null, MaxCrit: null, el: {}, sk: {} });
+          const D = window.__ncDps = { b: fresh(), fresh, win: [], last: -1e9 };
+          const HERO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          const add = (m, k, n) => { const x = m[k] || (m[k] = { Name: k, Damage: 0, Hits: 0, Max: 0 }); x.Damage += n; x.Hits++; if (n > x.Max) x.Max = n; };
+          const sum = (ms, now) => { let s = 0; for (let i = D.win.length - 1; i >= 0 && now - D.win[i][0] < ms; i--) s += D.win[i][1]; return s; };
+          window.addEventListener('nightcamp:online-event', (x) => { try {
+            const ev = x.detail; if (!ev || ev.type !== 'combat' || ev.pvp) return;
+            const g = window.__nc?.game, p = g && g.player, sn = N.OnlineWorld.snap, me = sn && sn.self && sn.self.id;
+            if (!me || (ev.sourceId !== me && ev.actorId !== me) || ev.targetId === me || HERO.test(ev.targetId)) return;
+            const b = D.b;
+            if (ev.miss || ev.evade || ev.refused) { if (!ev.dot) b.Misses++; return; }
+            const n = Math.round(+ev.damage || 0); if (!(n > 0)) return;
+            const id = ev.skillId ? String(ev.skillId) : '', S = id && N.SKILLS ? N.SKILLS[id] : null;
+            const th = (el) => (N.ELEMENT_INFO && N.ELEMENT_INFO[el] && N.ELEMENT_INFO[el].th) || String(el);
+            let el, what;
+            if (ev.dot) { const o = S && S.element && S.element !== 'neutral' ? S.element : 'poison';
+              what = id === 'burn' ? 'ไฟเผา' : /bleed/.test(id) ? 'เลือดไหล' : S && S.name ? String(S.name) : th(o); el = (id === 'burn' ? 'ไฟเผา' : /bleed/.test(id) ? 'เลือดไหล' : th(o)) + ' (ต่อเนื่อง)'; }
+            else { const o = (S && S.element) || (p && p.d && p.d.atkElement) || 'neutral';
+              what = S && S.name ? String(S.name) : id || 'ตีปกติ'; el = o === 'neutral' ? 'ไม่มีธาตุ' : 'ธาตุ' + th(o); }
+            const now = performance.now(), gap = now - D.last; D.last = now;
+            b.ActiveSeconds += gap <= 3000 ? gap / 1000 : 1;
+            D.win.push([now, n]); while (D.win.length && now - D.win[0][0] >= 10000) D.win.shift();
+            b.BestSecond = Math.max(b.BestSecond, sum(1000, now)); b.Best10 = Math.max(b.Best10, sum(10000, now) / 10);
+            b.Damage += n; add(b.el, el, n); add(b.sk, ev.dot ? what + ' (ต่อเนื่อง)' : what, n);
+            if (ev.dot) { b.DotDamage += n; return; }
+            b.Hits++; if (ev.crit) b.Crits++;
+            const k = ev.crit ? 'MaxCrit' : 'MaxHit';
+            if (!b[k] || n > b[k].Damage) { const e = g && (g.enemies || []).find((q) => q && q.sid === ev.targetId); b[k] = { Damage: n, What: what, Target: e && e.name ? String(e.name) : null }; }
+          } catch (e) { } });
+        }
+        const D = window.__ncDps;
+        if (D && (D.b.Damage > 0 || D.b.Misses > 0)) { const { el, sk, ...b } = D.b, now = performance.now(); let s = 0;
+          for (const w of D.win) if (now - w[0] < 10000) s += w[1];
+          o.dps = { ...b, Now: s / 10, Elements: Object.values(el), Skills: Object.values(sk) };
+          D.b = D.fresh(); } } catch (e) { }
       return JSON.stringify(o);
     })()
     """;
+
+    DpsStats? _dps;
+
+    /// <summary>หลายส่วนของแอปอ่านจอได้ (ไม่ใช่แค่รอบหลัก): เก็บก้อนดาเมจไว้ก่อน จนรอบหลักมาหยิบ</summary>
+    void KeepDps(JsonElement d)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (d.Deserialize<DpsStats>() is not { } got) return;
+            got = got with { Since = now, Last = now, MaxHit = got.MaxHit == null ? null : got.MaxHit with { At = now }, MaxCrit = got.MaxCrit == null ? null : got.MaxCrit with { At = now } };
+            _dps = _dps?.Merge(got) ?? got;
+        }
+        catch (JsonException) { }
+    }
+
+    public DpsStats? TakeDps() => Interlocked.Exchange(ref _dps, null);
 
     public async Task<Observation> ObserveAsync(CancellationToken ct)
     {
@@ -293,6 +358,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
         string? Str(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         bool B(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+
+        if (o.TryGetProperty("dps", out var dps) && dps.ValueKind == JsonValueKind.Object) KeepDps(dps);
 
         if (!(Str("url") ?? "").Contains("nightcamp"))
             return new Observation { Screen = GameScreen.Blocked, BlockReason = "แท็บที่เชื่อมอยู่ไม่ใช่หน้าเกม" };
@@ -372,6 +439,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             BlueBySize = o.TryGetProperty("blues", out var blues) && blues.ValueKind == JsonValueKind.Object
                 ? blues.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32()) : null,
             LootValue = Long(Str("loot")),
+            KilledBy = o.TryGetProperty("killer", out var kl) && kl.ValueKind == JsonValueKind.Object && kl.GetProperty("name").GetString() is { Length: > 0 } kn
+                ? new KillerInfo(kn.Length > 60 ? kn[..60] : kn, Int(kl.GetProperty("lv").GetString()), kl.GetProperty("kind").GetString()) : null,
             MinDurability = Int(Str("dur")),
             LootFlipFixes = Int(Str("lootFlip")),
             WindowOpen = screen == GameScreen.InGame && B("otherWin"),

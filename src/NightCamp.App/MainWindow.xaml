@@ -889,6 +889,48 @@
                                                             </CheckBox>
                                                         </StackPanel>
                                                     </Border>
+                                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                                        <StackPanel>
+                                                            <TextBlock Text="💀  ตายซ้ำ" Style="{StaticResource CardTitle}"/>
+                                                            <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2">
+                                                                <StackPanel Margin="0,0,0,14">
+                                                                    <TextBlock Text="ตายกี่ครั้ง" Style="{StaticResource FLabel}"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbMaxDeaths|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายกี่ครั้ง"/>
+                                                                        <TextBox x:Name="TbMaxDeaths" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายกี่ครั้ง"/>
+                                                                        <Button Content="+" Tag="TbMaxDeaths|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายกี่ครั้ง"/>
+                                                                        <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="0,0,0,14">
+                                                                    <TextBlock Text="ภายในกี่นาที" Style="{StaticResource FLabel}"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbDeathWindow|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ภายในกี่นาที"/>
+                                                                        <TextBox x:Name="TbDeathWindow" Style="{StaticResource StepBox}" AutomationProperties.Name="ภายในกี่นาที"/>
+                                                                        <Button Content="+" Tag="TbDeathWindow|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ภายในกี่นาที"/>
+                                                                        <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                            </local:ResponsiveColumns>
+                                                            <CheckBox x:Name="CbDeathRest" Style="{StaticResource Switch}" Margin="0,0,0,14" AutomationProperties.Name="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม" TextWrapping="Wrap"/>
+                                                                    <TextBlock Text="นับทุกการตาย ยกเว้นตอนล่าบอสและทดสอบแมป · ปิด = ตายครบแล้วย้ายไปแมปสำรอง ตายครบทุกแมปค่อยพัก 15 / 30 / 60 นาที" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                                </StackPanel>
+                                                            </CheckBox>
+                                                            <StackPanel Visibility="{Binding IsChecked, ElementName=CbDeathRest, Converter={StaticResource BoolVis}}">
+                                                                <StackPanel Margin="0">
+                                                                    <TextBlock Text="พักนาน" Style="{StaticResource FLabel}"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbDeathRestMin|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด พักนาน"/>
+                                                                        <TextBox x:Name="TbDeathRestMin" Style="{StaticResource StepBox}" AutomationProperties.Name="พักนาน"/>
+                                                                        <Button Content="+" Tag="TbDeathRestMin|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม พักนาน"/>
+                                                                        <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
                                                     <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2" x:Name="PanBackupDetail" Visibility="{Binding IsChecked, ElementName=CbBackup, Converter={StaticResource BoolVis}}">
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
@@ -930,32 +972,6 @@
                                                                     </StackPanel>
                                                                     <TextBlock x:Name="TxtAvoidBoss" Style="{StaticResource Label}" Margin="0,12,0,0" TextWrapping="Wrap"/>
                                                                 </StackPanel>
-                                                            </StackPanel>
-                                                        </Border>
-                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
-                                                            <StackPanel>
-                                                                <TextBlock Text="💀  ตายซ้ำ" Style="{StaticResource CardTitle}"/>
-                                                                <TextBlock Text="ตายครบ → ไปแมปสำรอง → แมปสำรองตัวถัดไป · ตายครบทุกแมป = พักที่แคมป์ 15 / 30 / 60 นาที แล้วเริ่มแมปหลักใหม่" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,12"/>
-                                                                <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2" Margin="0,0,0,-14">
-                                                                    <StackPanel Margin="0,0,0,14">
-                                                                        <TextBlock Text="ตายกี่ครั้ง" Style="{StaticResource FLabel}"/>
-                                                                        <StackPanel Orientation="Horizontal">
-                                                                            <Button Content="−" Tag="TbMaxDeaths|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายกี่ครั้ง"/>
-                                                                            <TextBox x:Name="TbMaxDeaths" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายกี่ครั้ง"/>
-                                                                            <Button Content="+" Tag="TbMaxDeaths|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายกี่ครั้ง"/>
-                                                                            <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                                        </StackPanel>
-                                                                    </StackPanel>
-                                                                    <StackPanel Margin="0,0,0,14">
-                                                                        <TextBlock Text="ภายใน" Style="{StaticResource FLabel}"/>
-                                                                        <StackPanel Orientation="Horizontal">
-                                                                            <Button Content="−" Tag="TbDeathWindow|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายภายในกี่นาที"/>
-                                                                            <TextBox x:Name="TbDeathWindow" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายภายในกี่นาที"/>
-                                                                            <Button Content="+" Tag="TbDeathWindow|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายภายในกี่นาที"/>
-                                                                            <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                                        </StackPanel>
-                                                                    </StackPanel>
-                                                                </local:ResponsiveColumns>
                                                             </StackPanel>
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
@@ -2370,6 +2386,7 @@
                                 <DockPanel x:Name="PnlBossFilter" DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <TextBox x:Name="TbBossFind" DockPanel.Dock="Right" Width="210" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป"/>
                                     <TextBlock DockPanel.Dock="Right" Text="ค้นหา" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="CbBossElement" DockPanel.Dock="Right" Width="150" Margin="0,0,14,0" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
                                     <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Style="{StaticResource H}"/>
                                 </DockPanel>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
@@ -2913,14 +2930,112 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- ================= DPS ================= -->
+            <TabItem x:Name="TabDps" Header="DPS">
+                <DockPanel Margin="4,10,4,4">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                            <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Style="{StaticResource Btn2}"/>
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="dps" Style="{StaticResource HelpBtn}"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtDpsSince" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Margin="0,0,14,0">
+                            <Border x:Name="BoxDpsEmpty" Style="{StaticResource Card}" Padding="28">
+                                <StackPanel>
+                                    <TextBlock Text="ยังไม่มีข้อมูลดาเมจ" Style="{StaticResource Title}"/>
+                                    <TextBlock Text="กด ▶ เริ่มฟาร์ม แล้วแอปจะนับดาเมจทุกครั้งที่ตัวละครตี · อยากลองกับหุ่นซ้อม กดพักแล้วเข้าไปตีเองได้ แอปยังนับให้" Style="{StaticResource Label}" FontSize="15" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="BoxDpsBody" Visibility="Collapsed">
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <StackPanel>
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="DPS ตอนนี้" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsLive" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ember}"/>
+                                        <TextBlock Text="เฉลี่ย 10 วิล่าสุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                        <TextBlock Text="DPS เฉลี่ย" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsAvg" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsAvgFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                        <TextBlock Text="DPS สูงสุด" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsBest" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock Text="เฉลี่ย 10 วิที่ดีที่สุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Margin="0,0,14,0">
+                                        <TextBlock Text="ดาเมจสูงสุดใน 1 วินาที" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsBestSec" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock Text="ทุกครั้งที่ตีรวมกัน" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <StackPanel>
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="คริแรงสุด" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsCrit" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ember}"/>
+                                        <TextBlock x:Name="DpsCritFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                        <TextBlock Text="แรงสุดต่อครั้ง (ไม่คริ)" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsHit" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsHitFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                        <TextBlock Text="ดาเมจพิษรวม" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsPoison" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsPoisonFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Margin="0,0,14,0">
+                                        <TextBlock Text="อัตราคริ" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsRate" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsRateFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    </Grid>
+                                    <TextBlock x:Name="DpsTotal" Style="{StaticResource Label}" Margin="0,12,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource Card}" Margin="0">
+                                        <StackPanel>
+                                            <TextBlock Text="ดาเมจแยกตามธาตุ" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <StackPanel x:Name="DpsElements"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                                        <StackPanel>
+                                            <TextBlock Text="ดาเมจแยกตามสกิล" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <StackPanel x:Name="DpsSkills"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
             <!-- ================= SUMMARY ================= -->
-            <TabItem Header="สรุป">
+            <TabItem x:Name="TabSummary" Header="สรุป">
                 <DockPanel Margin="4,10,4,4">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <Button Content="🔃 โหลดสรุปล่าสุด" Click="Summary_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}"/>
                             <Button Content="📂 เปิดโฟลเดอร์ log" Click="OpenLogs_Click" Style="{StaticResource Btn2}"/>
                             <Button x:Name="BtnCopySummary" Content="📋 คัดลอกเป็นข้อความ" Click="CopySummary_Click" Style="{StaticResource Btn2}"/>
+                            <Button x:Name="BtnSumReset" Content="↺ รีเซ็ตค่า" Click="SummaryReset_Click" Style="{StaticResource Btn2}" ToolTip="เริ่มนับสรุปใหม่จากตอนนี้ · ไฟล์ log ไม่ถูกลบ กลับไปดูทั้งรอบได้"/>
+                            <Button x:Name="BtnSumAll" Content="ดูทั้งรอบ" Click="SummaryAll_Click" Style="{StaticResource Btn2}" Visibility="Collapsed" ToolTip="ยกเลิกการรีเซ็ต กลับไปนับตั้งแต่ต้นรอบ"/>
                         </StackPanel>
                         <TextBlock x:Name="SumSession" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
@@ -3084,6 +3199,12 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="BoxSumKillers" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                        <StackPanel x:Name="SumKillers"/>
+                                    </StackPanel>
+                                </Border>
                                 <Grid Margin="0,16,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Border Style="{StaticResource Card}" Margin="0">
