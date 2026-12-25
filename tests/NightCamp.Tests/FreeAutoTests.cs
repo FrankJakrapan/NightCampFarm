@@ -1258,6 +1258,69 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(before, AppliedAuto().Count);
     }
 
+    [Theory]
+    [InlineData(30, 0.3)]
+    [InlineData(0, 0.0)]   // ตั้ง "ไม่ใช้ยาแดง" ไว้: ตอนล่าบอสยังกินที่ 70%
+    public async Task BossPotion_On_GameDrinksAt70WhileHunting_ThenBack(int farmAt, double farm)
+    {
+        _w.Vit = 38;
+        _s.BossPotionOn = true; _s.AutoHpPercent = farmAt;
+        AddBoss(TimeSpan.FromMinutes(30), startsIn: TimeSpan.FromMinutes(6));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.Equal(farm, _w.AutoHp);
+        _w.BossHp = 4;
+        await Run(e, TimeSpan.FromMinutes(4));
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.Equal(0.7, _w.AutoHp);
+        // ตั้งก่อนออกเดินทาง ไม่ใช่ไปถึงแล้วค่อยตั้ง
+        var cmds = _w.Commands;
+        int set = cmds.FindIndex(c => c.cmd is SetAutoPotionCmd { HpFraction: > 0.6 });
+        Assert.True(set >= 0 && set < cmds.FindIndex(c => c.cmd is TravelCmd t && t.Map.Name == BossMapName));
+        _w.BossKilled = true;
+        await Run(e, TimeSpan.FromMinutes(4)); // ไม่ต้องรอครบ 5 นาทีจากตั้งครั้งก่อน
+        log.Dispose();
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.Equal(farm, _w.AutoHp);
+    }
+
+    [Fact]
+    public async Task BossPotion_Off_KeepsTheFarmDrinkPoint()
+    {
+        _w.Vit = 38;
+        _s.AutoHpPercent = 30;
+        AddBoss(TimeSpan.FromMinutes(30));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(4));
+        log.Dispose();
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.Equal(0.3, _w.AutoHp);
+    }
+
+    [Theory]
+    [InlineData(true, 66, true, false)]   // AUTO ของเกมกินที่ 70% อยู่แล้ว แอปไม่กินซ้ำ
+    [InlineData(true, 55, true, true)]    // ต่ำกว่า 60% = แอปช่วยกิน
+    [InlineData(true, 66, false, true)]   // ตั้งในเกมไม่ได้ = แอปกินเองที่ 70%
+    [InlineData(false, 55, true, false)]  // ไม่ติ๊ก = เหมือนเดิม
+    public async Task BossPotion_AppDrinksWhenTheGameDoesNot(bool on, int hp, bool gameSet, bool drinks)
+    {
+        _w.Vit = 38;
+        _s.BossPotionOn = on; _s.AutoHpPercent = 30; _s.ManageGameAutoPotion = gameSet;
+        AddBoss(TimeSpan.FromMinutes(30));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(4));
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.True(_w.AutoOn);
+        int before = _w.Commands.Count;
+        _w.Hp = 981 * hp / 100;
+        await e.TickAsync(CancellationToken.None);
+        log.Dispose();
+        Assert.Equal(drinks, _w.Commands.Skip(before).Any(c => c.cmd is DrinkPotionCmd));
+    }
+
     [Fact]
     public async Task BossHuntEnds_FarmMapGetsGameAutoRightAway()
     {

@@ -2151,16 +2151,22 @@
                                     <TextBlock Text="ล่าบอส" Classes="h"/>
                                 </CheckBox>
                                 <TextBlock x:Name="TxtBossNow" Classes="label" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                <TextBlock Text="วาร์ปห่างกัน" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox Text="" x:Name="TbBossWarpGap" Width="54" Margin="0,0,4,0" VerticalAlignment="Center"
-                                         ToolTip.Tip="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย (0–300 วิ)"/>
-                                <TextBlock Text="วิ" Classes="unit" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                <CheckBox x:Name="CbBossHours" Content="ช่วงเวลา" VerticalAlignment="Center" Margin="0,0,6,0"
-                                          ToolTip.Tip="นอกช่วงนี้ไม่ไปหาบอส ฟาร์มแมปหลักอย่างเดียว · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน เช่น 08:00 ถึง 00:00"/>
-                                <TextBox Text="" x:Name="TbBossFrom" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="เริ่มล่า (เช่น 08:00)"/>
-                                <TextBlock Text="–" Classes="label" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBox Text="" x:Name="TbBossTo" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
-                                <TextBlock Text="น." Classes="unit" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="วาร์ปห่างกัน" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox Text="" x:Name="TbBossWarpGap" Width="54" Margin="0,0,4,0" VerticalAlignment="Center"
+                                             ToolTip.Tip="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย (0–300 วิ)"/>
+                                    <TextBlock Text="วิ" Classes="unit" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="CbBossPotion" Content="กินยาแดงที่ 70% ตอนไปตีบอส" VerticalAlignment="Center" Margin="0,0,14,0"
+                                          ToolTip.Tip="ระหว่างไปหาและตีบอส ให้ AUTO กินยาแดงเมื่อเลือดต่ำกว่า 70% · จบแล้วกลับไปใช้จุดกินเดิมที่ตั้งในหน้ายา"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox x:Name="CbBossHours" Content="ช่วงเวลา" VerticalAlignment="Center" Margin="0,0,6,0"
+                                              ToolTip.Tip="นอกช่วงนี้ไม่ไปหาบอส ฟาร์มแมปหลักอย่างเดียว · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน เช่น 08:00 ถึง 00:00"/>
+                                    <TextBox Text="" x:Name="TbBossFrom" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="เริ่มล่า (เช่น 08:00)"/>
+                                    <TextBlock Text="–" Classes="label" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox Text="" x:Name="TbBossTo" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
+                                    <TextBlock Text="น." Classes="unit" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </WrapPanel>
                         </DockPanel>
                     </Border>

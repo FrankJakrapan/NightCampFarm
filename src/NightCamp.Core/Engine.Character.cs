@@ -103,6 +103,7 @@ public sealed partial class Engine
         _lifeWarpAt = null;
         _lastLoggedGold = null;
         _bossKillsSeen = null;
+        _autoHpTried = null;
         _matEcon = null; _matEconAt = default; _matQuotaWaitDay = null;
         _seenVaultMoves.Clear();
         _seenMailClaims.Clear();
