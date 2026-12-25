@@ -261,6 +261,8 @@ public sealed class AppSettings
     public List<string> KeepWeaponTypes { get; set; } = [];
     /// <summary>อุปกรณ์ที่เลือกเก็บไว้ทีละชนิด (ค้นชื่อในแท็บ ของที่เก็บไว้) ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร</summary>
     public List<KeptItem> KeepItems { get; set; } = [];
+    /// <summary>กฎของแท็บเคลียร์ของ (เลือกของเข้าลิสต์ขายเอง ไม่เกี่ยวกับการขายอัตโนมัติตอนกลับแคมป์) · บันทึกทันทีที่แก้</summary>
+    public ClearRules ClearRules { get; set; } = new();
 
     /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
     public static readonly (string Id, string Name)[] WeaponTypes =

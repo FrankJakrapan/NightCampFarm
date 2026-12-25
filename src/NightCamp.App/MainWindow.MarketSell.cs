@@ -349,6 +349,7 @@ public partial class MainWindow
         bool posted = _mkQueue.LastUtc != _mkPostShown;
         _mkPostShown = _mkQueue.LastUtc;
         ShowMarketQueue();
+        RenderClear();
         if (_mkHeld != null) ShowMarketHeld();
         if (_mkSel != null) ShowSellForm();
         if (posted && _mkHeld != null && !_mkPosting && _cdp != null) _ = ReadMarketHeldAsync();

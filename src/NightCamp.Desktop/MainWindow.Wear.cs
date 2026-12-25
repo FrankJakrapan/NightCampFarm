@@ -12,13 +12,38 @@ public partial class MainWindow
     void RenderWear()
     {
         PnlWear.Children.Clear();
-        var rows = _bag is { } b ? WearAdvice.Rows(b) : [];
-        BoxWearEmpty.IsVisible = rows.Count == 0;
+        var set = ShowWearSets();
+        var rows = _bag is not { } b ? [] : set == null ? WearAdvice.Rows(b) : WearAdvice.Rows(b, set);
+        if (set is { On: false, Slots.Count: 0 })
+        {
+            TxtWearSum.Text = $"เซ็ต {set.No} {set.Name} ยังไม่ได้ตั้งในเกม";
+            PnlWear.Children.Add(Text("เปิดหน้าสวมใส่ในเกม กดสลับมาเซ็ตนี้แล้วใส่ของ เกมจะจำให้เอง จากนั้นกด ตรวจกระเป๋า อีกครั้ง", "Muted", 14));
+        }
+        BoxWearEmpty.IsVisible = rows.Count == 0 && set is not { On: false };
         TxtWearState.Text = _bag == null ? "" : $"{_bag.Character} · ตรวจล่าสุด {_bag.ReadUtc.ToLocalTime():d MMM HH:mm}";
-        if (rows.Count == 0) { TxtWearSum.Text = ""; return; }
+        if (rows.Count == 0) { if (set is not { On: false }) TxtWearSum.Text = ""; return; }
         int better = rows.Count(r => r.Better.Count > 0);
         TxtWearSum.Text = better > 0 ? $"มีของดีกว่าให้เปลี่ยน {better} ช่อง" : "ที่ใส่อยู่ดีที่สุดแล้วในกระเป๋าและคลัง";
+        if (set is { On: false }) TxtWearSum.Text = $"เซ็ต {set.No} {set.Name}: " + (better > 0 ? $"มีของดีกว่าราว {better} ช่อง (เทียบโดยประมาณ)" : "ไม่พบชิ้นที่ดีกว่าชัดเจน");
         foreach (var r in rows.OrderByDescending(r => r.Better.Count > 0)) PnlWear.Children.Add(WearCard(r));
+    }
+
+    /// <summary>เซ็ตที่กำลังดู (1–3) · 0 = เซ็ตที่ใส่อยู่</summary>
+    int _wearSet;
+
+    /// <summary>ปุ่มเลือกเซ็ต · คืนเซ็ตที่เลือกดูอยู่ (null = เกมหรือไฟล์เก่าไม่มีข้อมูลเซ็ต)</summary>
+    GearSet? ShowWearSets()
+    {
+        PnlWearSets.Children.Clear();
+        if (_bag?.Sets is not { Count: > 0 } sets) return null;
+        var now = sets.FirstOrDefault(s => s.No == _wearSet) ?? sets.FirstOrDefault(s => s.On) ?? sets[0];
+        foreach (var s in sets)
+        {
+            var chip = new RadioButton { GroupName = "WearSet", Content = $"{s.No} {s.Name}" + (s.On ? " · ใส่อยู่" : ""), Classes = { "chipbtn" }, IsChecked = s == now };
+            chip.Click += (_, _) => { _wearSet = s.On ? 0 : s.No; RenderWear(); };
+            PnlWearSets.Children.Add(chip);
+        }
+        return now;
     }
 
     Border WearCard(WearRow r)

@@ -426,6 +426,9 @@
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🛡" FontSize="16" Width="30"/><TextBlock Text="สวมใส่" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem>
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🧹" FontSize="16" Width="30"/><TextBlock Text="เคลียร์ของ" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏪" FontSize="16" Width="30"/><TextBlock Text="ตลาดกลาง" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="กิจกรรม">
@@ -2234,6 +2237,15 @@
                                 <ListBox x:Name="LstBag" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible" Foreground="{DynamicResource Ink}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
+                                            <DockPanel>
+                                            <DockPanel Tag="GroupHead" Background="Transparent" DockPanel.Dock="Top" Margin="0,2,0,6" IsVisible="{Binding HasGroupHead}">
+                                                <CheckBox DockPanel.Dock="Left" Width="34" IsChecked="{Binding GroupPicked, Mode=OneWay}" IsEnabled="{Binding GroupCanPick}" Click="BagGroupPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center"/>
+                                                <Button DockPanel.Dock="Right" Content="{Binding GroupPickText}" Click="BagGroupPick_Click" IsEnabled="{Binding GroupCanPick}" Classes="btn2" Padding="10,3" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding GroupHead}" Foreground="{DynamicResource InfoText}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding GroupPickNote}" Classes="label" FontSize="12.5" VerticalAlignment="Center"/>
+                                                </WrapPanel>
+                                            </DockPanel>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="34"/><ColumnDefinition Width="2.3*"/><ColumnDefinition Width="58"/><ColumnDefinition Width="76"/><ColumnDefinition Width="{DynamicResource BagStatW}"/>
@@ -2250,6 +2262,7 @@
                                                         <TextBlock Text="{Binding Kind}" Classes="label" FontSize="12.5"/>
                                                         <WrapPanel Margin="0,1,0,0">
                                                             <Button Content="รายละเอียด ›" Click="BagDetail_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
+                                                            <Button Content="{Binding SellText}" Click="BagPick_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="ใส่รายการขายให้ลุงโกโก้ · ยังไม่ขายจนกว่าจะกดขาย" IsVisible="{Binding CanSell}"/>
                                                             <Button Content="{Binding LockText}" Click="BagLock_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="{Binding LockTip}" IsVisible="{Binding CanLock}"/>
                                                             <Button Content="{Binding KeepText}" Click="BagKeep_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="{Binding KeepTip}" IsVisible="{Binding CanKeep}"/>
                                                             <Button Content="{Binding PutText}" Click="BagPut_Click" Classes="linkbtn" FontSize="12" Margin="0,0,14,0" ToolTip.Tip="เลือกฝากเข้าคลังลุงโกโก้ (วัสดุฝากทั้งกอง) · ของที่ล็อกไว้ก็ฝากได้ ไม่ต้องปลดล็อก" IsVisible="{Binding CanPut}"/>
@@ -2307,6 +2320,7 @@
                                                     <TextBlock Text="{Binding Blocked}" Classes="label" FontSize="12"/>
                                                 </StackPanel>
                                             </Grid>
+                                            </DockPanel>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
@@ -2329,6 +2343,7 @@
                             <TextBlock x:Name="TxtWearState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
+                    <WrapPanel x:Name="PnlWearSets" DockPanel.Dock="Top" Margin="0,0,0,10"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,14,0">
                             <Border x:Name="BoxWearEmpty" Classes="card" Padding="28">
@@ -2340,6 +2355,125 @@
                             <StackPanel x:Name="PnlWear"/>
                         </StackPanel>
                     </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= เคลียร์ของ ================= -->
+            <TabItem x:Name="TabClear" Header="เคลียร์ของ">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="clear" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="📦 ตรวจคลัง" Click="StoreRead_Click" Classes="btn2" Padding="14,6" Margin="0,0,8,0" ToolTip.Tip="พาตัวละครไปหาลุงโกโก้ แล้วอ่านของในคลังด้วย"/>
+                            <Button Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Classes="btn" Padding="14,6" Margin="0" ToolTip.Tip="เปิดกระเป๋าในเกม อ่านของทุกชิ้น แล้วถามราคาตลาดกลาง"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="เลือกว่าจะเก็บอะไร ที่เหลือแอปคัดออกไปขายให้" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtClearState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MinWidth="320"/><ColumnDefinition Width="14"/><ColumnDefinition Width="7*" MinWidth="380"/></Grid.ColumnDefinitions>
+                        <Border Classes="card" Margin="0" Padding="18,14,6,10">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="0,0,14,0">
+                                    <TextBlock Text="ขายที่ไหน" Classes="cardtitle"/>
+                                    <TextBlock Text="ราคาตลาดกลางต่ำกว่านี้ ขายลุงโกโก้" Classes="flabel"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="−" Tag="TbClearMarket|-1000" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="ลด ราคาตลาดกลาง"/>
+                                        <TextBox Text="" x:Name="TbClearMarket" Classes="stepbox" Width="104" TextChanged="ClearRule_Text" AutomationProperties.Name="ราคาตลาดกลางต่ำกว่านี้ ขายลุงโกโก้"/>
+                                        <Button Content="+" Tag="TbClearMarket|1000" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="เพิ่ม ราคาตลาดกลาง"/>
+                                        <TextBlock Text="เหรียญ" Classes="unit" Margin="10,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="ตั้งแต่ราคานี้ขึ้นไป เข้าคิวรอขายในตลาดกลาง · 0 = ไม่ดูราคา ขายลุงโกโก้หมด" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                                    <CheckBox x:Name="CbClearUnpriced" Content="ของที่ไม่มีราคาตลาด ให้ขายลุงโกโก้ด้วย" Click="ClearRule_Click" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="CbClearBook" Content="ใส่สมุดสะสมก่อนจนเต็ม ที่เหลือค่อยขาย" Click="ClearRule_Click" Margin="0,0,0,18"/>
+
+                                    <TextBlock Text="เก็บไว้ ถ้าตรงข้อใดข้อหนึ่ง" Classes="cardtitle"/>
+                                    <TextBlock Text="ชิ้นที่ดีที่สุด (0 = ไม่ใช้)" Classes="flabel"/>
+                                    <WrapPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <Button Content="−" Tag="TbClearBest|-1" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="ลด จำนวนชิ้นที่ดีที่สุด"/>
+                                            <TextBox Text="" x:Name="TbClearBest" Classes="stepbox" Width="56" TextChanged="ClearRule_Text" AutomationProperties.Name="เก็บชิ้นที่ดีที่สุดกี่ชิ้น"/>
+                                            <Button Content="+" Tag="TbClearBest|1" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="เพิ่ม จำนวนชิ้นที่ดีที่สุด"/>
+                                        </StackPanel>
+                                        <ComboBox x:Name="CbClearBestPer" Width="150" Margin="0,0,0,6" SelectionChanged="ClearRule_Select" AutomationProperties.Name="นับชิ้นที่ดีที่สุดต่ออะไร">
+                                            <ComboBoxItem Content="ชิ้น ต่อชื่อ"/><ComboBoxItem Content="ชิ้น ต่อชนิด"/>
+                                        </ComboBox>
+                                    </WrapPanel>
+                                    <CheckBox x:Name="CbClearBestUsable" Content="นับเฉพาะของที่อาชีพเราใส่ได้" Click="ClearRule_Click" Margin="0,2,0,12"/>
+                                    <TextBlock Text="มีออประดับนี้ขึ้นไป อย่างน้อยกี่แถว (0 = ไม่ใช้)" Classes="flabel"/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="CbClearOptTier" Width="120" Margin="0,0,10,6" SelectionChanged="ClearRule_Select" AutomationProperties.Name="ระดับออปที่เก็บ">
+                                            <ComboBoxItem Content="ธรรมดา"/><ComboBoxItem Content="ดี"/><ComboBoxItem Content="เทพ"/><ComboBoxItem Content="ดารา"/>
+                                        </ComboBox>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Button Content="−" Tag="TbClearOptRows|-1" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="ลด จำนวนแถวออป"/>
+                                            <TextBox Text="" x:Name="TbClearOptRows" Classes="stepbox" Width="56" TextChanged="ClearRule_Text" AutomationProperties.Name="มีออปอย่างน้อยกี่แถว"/>
+                                            <Button Content="+" Tag="TbClearOptRows|1" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="เพิ่ม จำนวนแถวออป"/>
+                                            <TextBlock Text="แถว" Classes="unit" Margin="10,0,0,0"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <TextBlock Text="โชค" Classes="flabel"/>
+                                    <ComboBox x:Name="CbClearLuck" Width="190" HorizontalAlignment="Left" Margin="0,0,0,14" SelectionChanged="ClearRule_Select" AutomationProperties.Name="ระดับโชคที่เก็บ">
+                                        <ComboBoxItem Content="ไม่ใช้"/><ComboBoxItem Content="บ๊วยขึ้นไป"/><ComboBoxItem Content="กลางขึ้นไป"/><ComboBoxItem Content="ท็อป"/>
+                                    </ComboBox>
+                                    <TextBlock Text="คะแนนชิ้นตั้งแต่ (0 = ไม่ใช้)" Classes="flabel"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                        <Button Content="−" Tag="TbClearScore|-5" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="ลด คะแนนชิ้นขั้นต่ำ"/>
+                                        <TextBox Text="" x:Name="TbClearScore" Classes="stepbox" Width="56" TextChanged="ClearRule_Text" AutomationProperties.Name="คะแนนชิ้นขั้นต่ำ"/>
+                                        <Button Content="+" Tag="TbClearScore|5" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="เพิ่ม คะแนนชิ้นขั้นต่ำ"/>
+                                        <TextBlock Text="คะแนน" Classes="unit" Margin="10,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="อาวุธอาชีพที่อยากเก็บ" Classes="flabel"/>
+                                    <WrapPanel x:Name="PnlClearWeapons" Margin="0,2,0,10"/>
+                                    <TextBlock Text="ธาตุที่อยากเก็บ" Classes="flabel"/>
+                                    <WrapPanel x:Name="PnlClearElements" Margin="0,2,0,10"/>
+                                    <TextBlock Text="ชุดที่อยากเก็บ" Classes="flabel"/>
+                                    <WrapPanel x:Name="PnlClearSets" Margin="0,2,0,10"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                        <Border Grid.Column="2" Classes="card" Margin="0" Padding="16,14,8,12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <CheckBox x:Name="CbClearAll" DockPanel.Dock="Left" Click="ClearAll_Click" MinWidth="0" Margin="4,0,10,0" VerticalAlignment="Center" ToolTip.Tip="เลือกทุกชิ้นที่แสดงอยู่" AutomationProperties.Name="เลือกทุกชิ้นที่แสดงอยู่"/>
+                                    <WrapPanel x:Name="PnlClearView"/>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,10,8,0">
+                                    <Button x:Name="BtnClearAdd" DockPanel.Dock="Right" Content="เคลียร์ของ" Click="ClearAdd_Click" Classes="btn" Padding="16,8" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtClearSum" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <Grid>
+                                    <TextBlock x:Name="TxtClearEmpty" Classes="label" FontSize="15" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"/>
+                                    <ListBox x:Name="LstClear" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible" Foreground="{DynamicResource Ink}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                                    <CheckBox IsChecked="{Binding Picked, Mode=OneWay}" IsEnabled="{Binding CanPick}" Click="ClearPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding PickName}"/>
+                                                    <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <Border DockPanel.Dock="Left" Width="46" Height="46" CornerRadius="8" Background="{DynamicResource GameTile}" Padding="3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                            <Image Source="{Binding Icon}" Stretch="Uniform"/>
+                                                        </Border>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Kind}" Classes="label" FontSize="12.5" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Info}" Foreground="{DynamicResource Ink}" FontSize="12.5" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding To}" Foreground="{Binding ToBrush}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding Price}" Foreground="{DynamicResource Ink}" FontSize="12.5" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
                 </DockPanel>
             </TabItem>
 

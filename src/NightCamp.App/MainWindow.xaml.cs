@@ -1670,6 +1670,7 @@ public partial class MainWindow : Window
         {
             RefreshSummaryIfShown();
             if (Tabs.SelectedItem == TabDps) RenderDps();
+            if (Tabs.SelectedItem == TabClear) OpenClear();
         }
         if (TabParty?.IsSelected == true && _partySnap == null && !_partyBusy)
             _ = ReadPartyTabAsync();

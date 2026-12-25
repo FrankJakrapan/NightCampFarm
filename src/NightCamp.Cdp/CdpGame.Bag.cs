@@ -129,7 +129,18 @@ public sealed partial class CdpGame
               Price: Math.round(tryOr(() => W.sellPrice(c), 0)), Usable: !wp || mine.has(it.wtype),
               Durability: tryOr(() => { const d = NC.DurUI.pct(c); return Number.isFinite(d) ? Math.round(d) : null; }, null), Compare: why === 'worn' ? null : cmp(c, it),
               Worn: why === 'worn', InSet: why === 'set', NoSale: why === 'nosale', Kept: why === 'kept',
+              NoTrade: tryOr(() => !!(c.bd || c.lk || (NC.isBound && NC.isBound(c.id)) || (NC.isKitPiece && NC.isKitPiece(c.id)) || (NC.isHeroBound && NC.isHeroBound(c.id))), false),
+              BookOk: !(c.ref > 0) && !c.sh && !c.taint && !(Array.isArray(c.gems) && c.gems.some(Boolean)),
               SetInfo: setLinesOf(c.id, c, p) }; };
+          // สมุดสะสม: ชื่อที่เจอแล้วใส่เพิ่มได้จนครบ 10 ชิ้น (NC.Book ชุดเดียวกับปุ่ม ลงดาวทั้งหมด ของเกม)
+          const room = tryOr(() => { const K = NC.Book, all = new Set(K.allIds()), out = {}; for (const c of [...W.bag(p), ...W.store(p)]) { const n = K.book.items[c.id] | 0; if (all.has(c.id) && n > 0 && n < 10) out[c.id] = 10 - n; } return out; }, {});
+          // เซ็ต 1-3 ของหน้าสวมใส่ (p.wsets) · อาวุธกับโล่มีเลขประจำชิ้น ช่องอื่นมีแค่รหัสของ: รู้ชิ้นแน่เมื่อใส่อยู่หรือมีชิ้นเดียว
+          const setSlots = s => { const out = [], add = (k, id, u) => { if (!id || !I[id]) return;
+              const w = eq[k] === id ? tryOr(() => W.wornIn(p, k), null) : null, same = [...W.bag(p), ...W.store(p)].filter(c => c.id === id);
+              out.push({ Key: k, SlotName: String((NC.SLOT_NAME || {})[I[id].slot] || k) + (k === 'acc1' ? ' 1' : k === 'acc2' ? ' 2' : ''), U: u || (w && w.u) || (same.length === 1 ? same[0].u : 0), Id: id, Name: String(I[id].name || id) }); };
+            if (!s) return out; add('weapon', s.weapon, s.copy); add('shield', s.shield, s.scp);
+            for (const [k, id] of Object.entries(s.gear || {})) if (k !== 'weapon' && k !== 'shield' && k !== 'hair') add(k, id, 0); return out; };
+          const sets = tryOr(() => Array.isArray(p.wsets) ? ['ฟาร์ม', 'ตีบอส', 'สำรอง'].slice(0, Math.max(2, p.wsets.length)).map((n, i) => ({ No: i + 1, Name: n, On: (p.wset | 0) === i, Slots: setSlots(p.wsets[i]) })) : [], []);
           // หมวดใช้ตัวแบ่งแท็บกระเป๋าของเกมเอง · เกมเปลี่ยนจนเรียกไม่ได้ = แยกขยะกับของมีค่าจากข้อมูลชิ้น ที่เหลือเป็นวัสดุ
           const M = NC.MATERIALS || {}, S = NC.SQ || {}, group = id => /^fc_/.test(id) ? 'fashion'
             : tryOr(() => S.bagKindOf ? S.bagKindOf(id) : /^mat_/.test(id) && !M[id].keep ? (M[id].vp || M[id].rare ? 'worth' : 'junk') : '', '') || (tryOr(() => S.bagUsable(id), false) ? 'use' : 'mat');
@@ -154,7 +165,7 @@ public sealed partial class CdpGame
           const bag = W.bag(p), store = W.store(p);
           const equip = Object.entries(eq).filter(([k, id]) => id && I[id] && k !== 'hair' && I[id].rarity !== 'fashion').map(([k, id]) => { const c = tryOr(() => W.wornIn(p, k), null);
             return { Key: k, SlotName: String((NC.SLOT_NAME || {})[I[id].slot] || k) + (k === 'acc1' ? ' 1' : k === 'acc2' ? ' 2' : ''), U: c && c.u || 0, Id: id, Name: String(I[id].name || id) }; });
-          return JSON.stringify({ Character: String(p.name || ''), Equip: equip, BagUsed: bag.filter(c => guard(c) !== 'worn').length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
+          return JSON.stringify({ Character: String(p.name || ''), Equip: equip, Sets: sets, BookRoom: room, BagUsed: bag.filter(c => guard(c) !== 'worn').length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
             MarketTax: +tryOr(() => NC.FreeTrade.taxPct(), 0) || 0, Items: [...bag.map(c => one(c, false)), ...store.map(c => one(c, true))].filter(Boolean),
             Materials: [...mats(p.mats, false), ...mats(p.matStore, true)], Runes: runes }); })()
         """;
@@ -435,6 +446,7 @@ public sealed partial class CdpGame
     }
 
     static string SaleText(PickSale s) => $"ขายของในลิสต์ {s.Sold.Count} รายการ ได้ {s.Gold:N0}"
+        + (s.Booked.Count > 0 ? $" · ใส่สมุดสะสม {s.Booked.Count} ชิ้น" : "")
         + (s.Gone.Count > 0 ? $" · ไม่อยู่แล้ว {s.Gone.Count} รายการ" : "")
         + (s.Failed.Count > 0 ? $" · ขายไม่ได้ {s.Failed.Count} รายการ ({string.Join(", ", s.Failed.Values.Distinct())})" : "");
 
@@ -541,6 +553,27 @@ public sealed partial class CdpGame
         return done >= want ? null : done > 0 ? $"ขายออก {done:N0} จาก {want:N0}" : why ?? "กดขายแล้วไม่ออก";
     }
 
+    /// <summary>
+    /// ใส่สมุดสะสมหนึ่งชิ้น (คำสั่งเดียวกับปุ่ม ลงดาว ของเกม · ชิ้นนั้นหายไปจากกระเป๋า)
+    /// true = ใส่แล้ว · false = ใส่ไม่ได้ (เต็ม ไม่มีในสมุด หรือชิ้นนี้ไม่ควรใส่) · null = ส่งแล้วเกมไม่ตอบ
+    /// </summary>
+    async Task<bool?> ToBook(SellPick p, CancellationToken ct)
+    {
+        var sent = await EvalAsync<bool>("((u, id) => { try { const p = window.__nc.game.player, W = NC.OnlineWorld, K = NC.Book;" + GuardJs + """
+              const c = NC.GEAR.bag(p).find(x => x.u === u && x.id === id); if (!c || guard(c) || !W || !W.ready || !W.send || !K) return false;
+              if (c.ref > 0 || c.sh || c.taint || (Array.isArray(c.gems) && c.gems.some(Boolean))) return false;
+              const n = K.book.items[id] | 0; if (n < 1 || n >= 10 || !K.allIds().includes(id)) return false;
+              W.send({ action: 'book', itemId: id, copyId: u }); return true; } catch (e) { return false; } })
+            """ + $"({p.U}, {JsonSerializer.Serialize(p.Id)})", ct);
+        if (!sent) return false;
+        for (int i = 0; i < 20; i++)
+        {
+            await Wait(300, ct);
+            if (await BagUids(ct) is { } now && !now.Contains(p.U)) return true;
+        }
+        return null;
+    }
+
     Task<List<long>?> BagUids(CancellationToken ct) => EvalAsync<List<long>>("NC.GEAR.bag(window.__nc.game.player).map(c => c.u)", ct);
 
     /// <summary>
@@ -560,6 +593,8 @@ public sealed partial class CdpGame
         var gone = new List<long>();
         var failed = new Dictionary<long, string>();
         var taken = new List<long>();
+        var booked = new List<long>();
+        int bookFails = 0;
         var byU = picks.ToDictionary(p => p.U);
         bool Wanted(long u) => StillOrdered?.Invoke(u) != false;
         void Done(long u, bool ok) => SellProgress?.Invoke(new(Done: byU[u], Sold: ok));
@@ -591,6 +626,21 @@ public sealed partial class CdpGame
                     inBag = got;
                     await Wait(400, ct);
                 }
+                // ชิ้นที่เลือกให้ใส่สมุดสะสมก่อน: ใส่ได้ก็ไม่ขาย · ใส่ไม่ได้ (เต็มแล้ว) ขายต่อตามปกติ
+                foreach (var u in inBag.Where(u => byU[u].Book).ToList())
+                {
+                    if (!Wanted(u)) continue;
+                    // เกมไม่ตอบ: ชิ้นนั้นอาจเข้าสมุดทีหลัง จึงไม่ขายต่อรอบนี้ ค้างในลิสต์ไว้ · เงียบสองครั้งติดกันก็ไม่ลองที่เหลือ
+                    bool? r = null;
+                    if (bookFails < 2) { SellProgress?.Invoke(new(Now: byU[u])); r = await ToBook(byU[u], ct); }
+                    if (r is not { } ok) { bookFails++; Fail(u, "ใส่สมุดสะสมแล้วเกมไม่ตอบ"); inBag.Remove(u); continue; }
+                    if (!ok) continue;
+                    bookFails = 0;
+                    booked.Add(u);
+                    inBag.Remove(u);
+                    SellProgress?.Invoke(new(Done: byU[u], Booked: true));
+                }
+                if (!inBag.Any(Wanted)) { inBag = []; continue; }
                 if (!await OpenSellTab(ct)) { stop = NoShop; break; }
                 // ขายทีละชุด (สูงสุด 12 ชิ้น) ผ่าน NC.QUIBag.sellGoods เร็วกว่าคลิกทีละแถว ~10–15 เท่าและไม่เสี่ยงกดผิดแถว
                 foreach (var chunk in inBag.Chunk(12))
@@ -676,14 +726,14 @@ public sealed partial class CdpGame
         catch (InputBlockedException ex) { stop = "หยุดกด: " + ex.Message; }
         // ยอดเงินเข้าช้ากว่าตอนกด · หยุดกลางคัน: ชิ้นที่ยังไม่ได้ขายค้างในลิสต์พร้อมเหตุผล
         long gold = Math.Max(0, await SettledGold(ct) - gold0);
-        if (stop != null) foreach (var p in picks) if (!sold.Contains(p.U) && !gone.Contains(p.U) && !failed.ContainsKey(p.U) && Wanted(p.U)) Fail(p.U, stop);
+        if (stop != null) foreach (var p in picks) if (!sold.Contains(p.U) && !booked.Contains(p.U) && !gone.Contains(p.U) && !failed.ContainsKey(p.U) && Wanted(p.U)) Fail(p.U, stop);
         try
         {
             await CloseWindows(ct);
-            var back = taken.Except(sold).ToList();
+            var back = taken.Except(sold).Except(booked).ToList();
             if (back.Count > 0) { await Wait(1500, ct); await DepositGear(ct, back); }
         }
         catch (InputBlockedException) when (stop != null) { } // เบิกมาแล้วยังไม่ได้ขาย: ค้างในกระเป๋า สั่งขายต่อได้
-        return (new PickSale(sold, gone, failed, gold), null);
+        return (new PickSale(sold, gone, failed, gold) { Booked = booked }, null);
     }
 }

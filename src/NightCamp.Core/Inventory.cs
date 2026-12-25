@@ -73,6 +73,11 @@ public sealed record BagItem
     /// <summary>ข้อมูลชุดเซ็ต (ชื่อเซ็ต ชิ้นในเซ็ต โบนัส 2/3 ชิ้น หรือพาสซีฟเซ็ต)</summary>
     public List<string> SetInfo { get; init; } = [];
 
+    /// <summary>ผูกกับตัวหรือบัญชี วางขายในตลาดกลางไม่ได้</summary>
+    public bool NoTrade { get; init; }
+    /// <summary>ใส่สมุดสะสมได้ · ชิ้นที่ตีบวก มีประกาย หรือฝังเพชร เกมไม่ใส่ให้ทีละหลายชิ้น แอปก็ไม่ใส่</summary>
+    public bool BookOk { get; init; }
+
     /// <summary>ความทนที่เหลือ (%) · null = ไม่มีการสึก หรือเกมไม่บอก</summary>
     public int? Durability { get; init; }
     /// <summary>เทียบกับชิ้นที่ใส่อยู่ · null = เทียบไม่ได้ (ใส่อยู่แล้ว อาชีพใส่ไม่ได้ ของแฟชั่น)</summary>
@@ -142,6 +147,10 @@ public sealed record BagSnapshot
     /// <summary>ของที่ใส่อยู่แต่ละช่อง · ไฟล์จากเวอร์ชันก่อนไม่มี (ว่าง)</summary>
     public List<EquipSlot> Equip { get; init; } = [];
     public List<BagRune> Runes { get; init; } = [];
+    /// <summary>เซ็ตที่ตั้งไว้ในเกม (1 ฟาร์ม · 2 ตีบอส · 3 สำรอง)</summary>
+    public List<GearSet> Sets { get; init; } = [];
+    /// <summary>สมุดสะสมยังใส่ชื่อนี้ได้อีกกี่ชิ้น (ครบ 10 = ★★★) · ไม่มีในนี้ = เต็มแล้ว หรือไม่มีในสมุด</summary>
+    public Dictionary<string, int> BookRoom { get; init; } = [];
 }
 
 public enum ItemAdvice { Keep, Market, Sell, Depends }
@@ -248,17 +257,21 @@ public sealed record BagFilter
 /// ของที่ผู้ใช้เลือกไว้ขาย · Id กับ Character ไว้ตรวจซ้ำตอนขายว่าเป็นของเดิมจริง
 /// วัตถุดิบ (Material) ขายไม่เกิน Count ที่ผู้ใช้เห็นตอนสั่ง ที่ฟาร์มได้เพิ่มทีหลังไม่ขาย · Price = ราคารวมทั้งกอง
 /// </summary>
-public sealed record SellPick(long U, string Id, string Name, string Character, long Price, long Count = 1, bool Material = false, bool InStore = false)
+public sealed record SellPick(long U, string Id, string Name, string Character, long Price, long Count = 1, bool Material = false, bool InStore = false, bool Book = false)
 {
     [JsonIgnore] public string MarketKey => (Material ? "mat:" : "item:") + Id;
     [JsonIgnore] public string Label => Material ? $"{Name} ×{Count:N0}" : Name;
 }
 
 /// <summary>ผลการขายของในลิสต์: ขายได้ชิ้นไหน ชิ้นไหนไม่ได้เพราะอะไร · Gone = ไม่อยู่ในกระเป๋าหรือคลังแล้ว</summary>
-public sealed record PickSale(IReadOnlyList<long> Sold, IReadOnlyList<long> Gone, IReadOnlyDictionary<long, string> Failed, long Gold);
+public sealed record PickSale(IReadOnlyList<long> Sold, IReadOnlyList<long> Gone, IReadOnlyDictionary<long, string> Failed, long Gold)
+{
+    /// <summary>ใส่สมุดสะสมแทนการขาย</summary>
+    public IReadOnlyList<long> Booked { get; init; } = [];
+}
 
 /// <summary>ขายของในลิสต์ไปถึงไหน · Picks = รอบนี้จะขายอะไรบ้าง (ส่งตอนเริ่ม) · Now = กำลังขายชิ้นนี้ · Done = จบไปหนึ่งรายการ (Sold = ขายออก) · End = ปิดร้านแล้ว จบรอบ</summary>
-public sealed record SellProgress(IReadOnlyList<SellPick>? Picks = null, SellPick? Now = null, SellPick? Done = null, bool Sold = false, bool End = false);
+public sealed record SellProgress(IReadOnlyList<SellPick>? Picks = null, SellPick? Now = null, SellPick? Done = null, bool Sold = false, bool End = false, bool Booked = false);
 
 /// <summary>นับความคืบหน้าไว้โชว์เป็นหลอด · เพิ่มของเข้ามาระหว่างขายได้ (จำนวนทั้งหมดเพิ่มตาม)</summary>
 public sealed class SaleTally
@@ -268,6 +281,8 @@ public sealed class SaleTally
     public int Total => _all.Count;
     public int Done => _done.Count;
     public int Sold => _sold.Count;
+    /// <summary>ใส่สมุดสะสมไปแล้วกี่ชิ้น</summary>
+    public int Booked { get; private set; }
     /// <summary>ราคาที่ลุงโกโก้ให้ของที่ขายออกไปแล้ว</summary>
     public long Gold { get; private set; }
     public string Now { get; private set; } = "";
@@ -288,7 +303,7 @@ public sealed class SaleTally
         if (p.Now != null) Now = p.Now.Label;
         if (p.Done is not { } d) return;
         _all[d.U] = d;
-        _done.Add(d.U);
+        if (_done.Add(d.U) && p.Booked) Booked++;
         if (p.Sold && _sold.Add(d.U)) Gold += d.Price;
     }
 }
@@ -394,7 +409,7 @@ public sealed class SellList
     /// </summary>
     public void Apply(PickSale r) => Edit(() =>
     {
-        foreach (var u in r.Sold.Concat(r.Gone)) { _picks.Remove(u); _notes.Remove(u); _ordered.Remove(u); }
+        foreach (var u in r.Sold.Concat(r.Gone).Concat(r.Booked)) { _picks.Remove(u); _notes.Remove(u); _ordered.Remove(u); }
         foreach (var (u, why) in r.Failed) { _ordered.Remove(u); if (_picks.ContainsKey(u)) _notes[u] = why; }
     });
 

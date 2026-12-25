@@ -56,6 +56,7 @@ public partial class MainWindow
         public string GroupHead { get; set; } = "";
         public string GroupKey { get; set; } = "";
         public string GroupPickNote { get; set; } = "";
+        public string GroupPickText => GroupPicked == true ? "เลิกเลือกทั้งกลุ่ม" : "เลือกทั้งกลุ่ม";
         public bool GroupCanPick { get; set; }
         public bool? GroupPicked { get; set; } = false;
         public void NotifyGroup()
@@ -63,6 +64,7 @@ public partial class MainWindow
             PropertyChanged?.Invoke(this, new(nameof(GroupPicked)));
             PropertyChanged?.Invoke(this, new(nameof(GroupCanPick)));
             PropertyChanged?.Invoke(this, new(nameof(GroupPickNote)));
+            PropertyChanged?.Invoke(this, new(nameof(GroupPickText)));
         }
         public string Name { get; init; } = "";
         public Brush? NameBrush { get; init; }
@@ -96,9 +98,9 @@ public partial class MainWindow
         public bool CanPick => (Sell != null || CanLock) && !Sold;
         /// <summary>เพิ่งขายออกไป: แถวยังอยู่ที่เดิม (กำลังเลื่อนดูอยู่จะได้ไม่กระโดด) จนกว่าจะเปลี่ยนตัวกรองหรือตรวจใหม่</summary>
         public bool Sold { get; private set; }
-        public void MarkSold()
+        public void MarkSold(bool booked)
         {
-            (Sold, _picked, Blocked) = (true, false, "✓ ขายแล้ว");
+            (Sold, _picked, Blocked) = (true, false, booked ? "✓ ใส่สมุดแล้ว" : "✓ ขายแล้ว");
             PropertyChanged?.Invoke(this, new(null));
         }
         public string PickName => "เลือก " + Name;
@@ -130,8 +132,10 @@ public partial class MainWindow
             : Item != null
                 ? "ล็อกในเกม (เฉพาะชิ้นนี้): ป้องกันขาย ทิ้ง หรือแลกเปลี่ยน ทั้งในกระเป๋าและคลัง แม้จะอยู่ในหมวดที่ตั้งขายไว้"
                 : "ล็อกในเกม (ชนิดนี้): ป้องกันขายหรือทิ้งในเกม ทั้งในกระเป๋าและคลัง";
+        public bool CanSell => Sell != null && !Sold;
+        public string SellText => Picked ? "✓ อยู่ในรายการขาย" : "🛒 เพิ่มเข้ารายการขาย";
         bool _picked;
-        public bool Picked { get => _picked; set { _picked = value; PropertyChanged?.Invoke(this, new(nameof(Picked))); } }
+        public bool Picked { get => _picked; set { _picked = value; PropertyChanged?.Invoke(this, new(nameof(Picked))); PropertyChanged?.Invoke(this, new(nameof(SellText))); } }
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
@@ -144,7 +148,8 @@ public partial class MainWindow
         _sellList.Changed += () => Dispatcher.BeginInvoke(SellListChanged); // engine ขายเสร็จแจ้งมาจากเธรดอื่น
         ThemeManager.Changed += ShowBagRows; // สีชื่อกับออปปรับตามพื้นหลังของธีม
         ThemeManager.Changed += RenderWear;
-        Closed += (_, _) => { ThemeManager.Changed -= ShowBagRows; ThemeManager.Changed -= RenderWear; };
+        ThemeManager.Changed += RenderClear;
+        Closed += (_, _) => { ThemeManager.Changed -= ShowBagRows; ThemeManager.Changed -= RenderWear; ThemeManager.Changed -= RenderClear; };
         ShowBag();
     }
 
@@ -401,10 +406,10 @@ public partial class MainWindow
         }
         _saleSaid = null;
         (_sale ??= new()).Apply(p);
-        if (p is { Done: { } d, Sold: true } && _bag is { } b)
+        if (p is { Done: { } d } && (p.Sold || p.Booked) && _bag is { } b)
         {
             _bag = b with { Items = [.. b.Items.Where(i => i.U != d.U)], Materials = [.. b.Materials.Where(m => m.U != d.U)] };
-            (LstBag.ItemsSource as List<BagRow>)?.FirstOrDefault(r => r.U == d.U)?.MarkSold();
+            (LstBag.ItemsSource as List<BagRow>)?.FirstOrDefault(r => r.U == d.U)?.MarkSold(p.Booked);
             ShowBagAll();
         }
         ShowSellBar();
@@ -425,7 +430,7 @@ public partial class MainWindow
         _sale = null;
         _saleStopping = false;
         if (sale is not { Started: true }) { ShowSaleBar(); return; }
-        var said = _saleSaid = $"ขายแล้ว {sale.Sold} จาก {sale.Total} รายการ · ลุงโกโก้ให้ราว {sale.Gold:N0} เหรียญ";
+        var said = _saleSaid = $"ขายแล้ว {sale.Sold} จาก {sale.Total} รายการ · ลุงโกโก้ให้ราว {sale.Gold:N0} เหรียญ" + (sale.Booked > 0 ? $" · ใส่สมุดสะสม {sale.Booked} ชิ้น" : "");
         ShowSaleBar();
         await Task.Delay(8000);
         if (ReferenceEquals(_saleSaid, said)) { _saleSaid = null; ShowSaleBar(); }
@@ -505,6 +510,7 @@ public partial class MainWindow
         ShowSellBar();
         ShowPutBar();
         RenderWear();
+        RenderClear();
     }
 
     /// <summary>ตัวกรองขึ้นเฉพาะชนิดที่มีของอยู่จริง พร้อมจำนวน · อ่านใหม่แล้วยังคงตัวที่เลือกไว้</summary>
@@ -870,12 +876,22 @@ public partial class MainWindow
         ShowSellBar();
     }
 
+    /// <summary>กดโดนปุ่มหรือช่องติ๊กในแถว: ปุ่มทำงานของมันเอง · ตัวหนังสือที่เป็น Run ไม่ใช่ Visual ต้องไล่ด้วย LogicalTree</summary>
+    static bool InButton(object source, object row, Action<FrameworkElement>? each = null)
+    {
+        for (var cur = source as DependencyObject; cur != null && cur != row; cur = cur is Visual ? VisualTreeHelper.GetParent(cur) : LogicalTreeHelper.GetParent(cur))
+        {
+            if (cur is System.Windows.Controls.Primitives.ButtonBase) return true;
+            if (cur is FrameworkElement fe) each?.Invoke(fe);
+        }
+        return false;
+    }
+
     void BagRow_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        for (var cur = e.OriginalSource as DependencyObject; cur != null && cur != sender; cur = System.Windows.Media.VisualTreeHelper.GetParent(cur))
-            if (cur is System.Windows.Controls.Primitives.ButtonBase || (cur is FrameworkElement fe && fe.Name == "Head"))
-                return;
-        BagPick_Click(sender, e);
+        bool head = false;
+        if (InButton(e.OriginalSource, sender, fe => head |= fe.Name == "Head")) return;
+        if (head) BagGroupPick_Click(sender, e); else BagPick_Click(sender, e);
     }
 
     void BagAll_Click(object sender, RoutedEventArgs e)
@@ -944,6 +960,7 @@ public partial class MainWindow
             ShowBagAll();
         }
         ShowSellBar();
+        RenderClear();
         if (done && _cdp != null) _ = ReadBagAsync();
     }
 
@@ -953,7 +970,7 @@ public partial class MainWindow
         var when = _sellList.When;
         // เลือกเพิ่มหลังสั่งขายไปแล้ว: ยังไม่ขายจนกว่าจะกดยืนยัน (ไม่นับชิ้นที่รอบนี้ขายไม่ออก)
         int extra = Extra.Count;
-        TxtSellSum.Text = picks.Count == 0 ? _pick.Count > 0 ? "ไม่มีของที่จะขาย" : "ยังไม่ได้เลือกของ" : $"เลือกไว้ขาย {picks.Count} รายการ · ลุงโกโก้ให้ราว {picks.Sum(p => p.Price):N0} เหรียญ";
+        TxtSellSum.Text = picks.Count == 0 ? _pick.Count > 0 ? "ไม่มีของที่จะขาย" : "ยังไม่ได้เลือกของ" : $"เลือกไว้ขาย {picks.Count} รายการ · ลุงโกโก้ให้ราว {picks.Where(p => !p.Book).Sum(p => p.Price):N0} เหรียญ" + (picks.Count(p => p.Book) is > 0 and var bk ? $" · ใส่สมุดก่อน {bk}" : "");
         if (_pick.Count > 0) TxtSellSum.Text += $" · ติ๊กของที่ล็อกหรือเก็บไว้ {_pick.Count} รายการ (ไม่ถูกขาย)";
         long market = picks.Sum(p => MarketNet(p) ?? p.Price);
         TxtSellState.Text = extra > 0 ? $"เลือกเพิ่มอีก {extra} รายการ ยังไม่ได้สั่งขาย · กดปุ่มขายที่เพิ่มด้วย ถ้าจะขายต่อในรอบเดียวกัน" : _errand != null ? _errandText + "..." : _sellNote ?? when switch
@@ -1015,9 +1032,10 @@ public partial class MainWindow
         bool more = _sellList.When != SellWhen.NotYet;
         var picks = more ? Extra : _sellList.Picks;
         if (picks.Count == 0) return;
-        var names = picks.Take(15).Select(p => $"• {p.Label}  {p.Price:N0}"
+        var names = picks.Take(15).Select(p => $"• {p.Label}  {(p.Book ? "ใส่สมุดก่อน" : p.Price.ToString("N0"))}"
             + (MarketNet(p) is { } net && net >= Math.Max(1, p.Price) * 5 ? $"  (ตลาดกลางราว {net:N0})" : ""));
-        var body = $"ขายให้ลุงโกโก้ {picks.Count} รายการ ได้ราว {picks.Sum(p => p.Price):N0} เหรียญ\n\n{string.Join("\n", names)}"
+        int booked = picks.Count(p => p.Book);
+        var body = $"ขายให้ลุงโกโก้ {picks.Count - booked} รายการ ได้ราว {picks.Where(p => !p.Book).Sum(p => p.Price):N0} เหรียญ" + (booked > 0 ? $"\nใส่สมุดสะสม {booked} ชิ้น (ชิ้นที่ใส่จะหายไป) ถ้าใส่ไม่ได้จะขายแทน" : "") + $"\n\n{string.Join("\n", names)}"
             + (picks.Count > 15 ? $"\nและอีก {picks.Count - 15} รายการ" : "") 
             + (more ? "\n\nขายต่อจากของที่สั่งไว้แล้วในรอบเดียวกัน" : when != SellWhen.Now ? "" : "\n\nตัวละครจะวาร์ปกลับแคมป์แล้วเดินไปหาลุงโกโก้ทันที" + (Farming ? " ขายเสร็จแล้วกลับไปฟาร์มต่อ" : " ขายเสร็จแล้วยืนอยู่ที่แคมป์"))
             + "\n\nขายแล้วเอาคืนไม่ได้ ขายเลยไหม?";
