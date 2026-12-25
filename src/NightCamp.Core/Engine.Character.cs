@@ -105,6 +105,7 @@ public sealed partial class Engine
         _lastLoggedGold = null;
         _bossKillsSeen = null;
         _autoHpTried = null;
+        ForgetBossSet();
         _matEcon = null; _matEconAt = default; _matQuotaWaitDay = null;
         _seenVaultMoves.Clear();
         _seenMailClaims.Clear();

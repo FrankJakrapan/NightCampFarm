@@ -2608,6 +2608,19 @@
                 <DockPanel x:Name="BossContent">
                     <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,12">
                         <DockPanel>
+                            <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                <CheckBox x:Name="CbBossSet" MinWidth="0" Content="เลือกเซ็ตตามธาตุบอส" VerticalAlignment="Center" Margin="0,0,16,0"
+                                          ToolTip.Tip="ดูธาตุอาวุธของเซ็ต 1–3 ในเกม แล้วใส่เซ็ตที่ตีบอสตัวนั้นแรงกว่าเซ็ตหลักชัดเจนก่อนไปตี · ไม่มีเซ็ตที่แรงกว่า = ใช้เซ็ตหลัก · จบแล้วกลับมาใส่เซ็ตหลัก · ไม่สลับถ้าต้องเสียเหรียญถอดรูน"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                                    <TextBlock Text="เซ็ตหลัก (ดีที่สุด)" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="CbBossSetMain" Width="140" SelectedIndex="0" IsEnabled="{Binding #CbBossSet.IsChecked}" VerticalAlignment="Center" ToolTip.Tip="เซ็ตที่ดีที่สุดของคุณ ใช้เป็นตัวตั้งต้นตอนไปตีบอส และกลับมาใส่เมื่อล่าจบ" AutomationProperties.Name="เซ็ตหลักที่ดีที่สุด">
+                                        <ComboBoxItem Content="เซ็ต 1 ฟาร์ม"/>
+                                        <ComboBoxItem Content="เซ็ต 2 ตีบอส"/>
+                                        <ComboBoxItem Content="เซ็ต 3 สำรอง"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtBossSets" Classes="label" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </WrapPanel>
                             <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="วาร์ปห่างกัน" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>

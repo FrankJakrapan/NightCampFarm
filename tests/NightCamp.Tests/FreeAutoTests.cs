@@ -1337,6 +1337,65 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(farm, _w.AutoHp);
     }
 
+    static WeaponSet Set(int no, string el, bool on = false, int[]? free = null, string? why = null) => new(no, "ดาบ" + no, el, on, free ?? [1, 2, 3], why);
+    static readonly Dictionary<string, double> FireBoss = new() { ["น้ำ"] = 1.3, ["ไฟ"] = 0.25, ["ดิน"] = 0.5, ["ลม"] = 1, ["ไม่มีธาตุ"] = 0.65, ["พิษ"] = 1.25 };
+    static int? Pick(int main, params WeaponSet[] sets) =>
+        BossSet.Pick(sets, main, new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null) { Hits = FireBoss })?.No;
+
+    [Fact]
+    public void BossSet_MainSetUnlessAnotherElementIsClearlyStronger()
+    {
+        Assert.Equal(2, Pick(1, Set(1, "ลม", true), Set(2, "น้ำ"), Set(3, "พิษ")));       // แพ้ธาตุ
+        Assert.Equal(3, Pick(1, Set(1, "ไฟ", true), Set(2, "ดิน"), Set(3, "ลม")));        // บอสต้านเซ็ตหลัก
+        Assert.Equal(1, Pick(1, Set(1, "พิษ", true), Set(2, "น้ำ")));                      // แรงกว่านิดเดียว ไม่เปลี่ยน
+        Assert.Equal(3, Pick(3, Set(1, "น้ำ", true), Set(3, "น้ำ")));                      // เท่ากัน = เซ็ตหลัก
+        Assert.Equal(1, Pick(1, Set(1, "ไฟ", true), Set(2, "น้ำ", why: "เลเวลไม่ถึง")));
+        Assert.Equal(1, Pick(1, Set(1, "ไฟ", true, [1]), Set(2, "น้ำ")));                  // ไปแล้วต้องถอดรูน
+        Assert.Equal(1, Pick(1, Set(1, "ไฟ", true), Set(2, "น้ำ", free: [2])));            // กลับแล้วต้องถอดรูน
+        Assert.Equal(2, Pick(3, Set(1, "ไฟ"), Set(2, "ลม", true)));                       // เซ็ตหลักว่าง = เซ็ตที่ใส่อยู่
+        Assert.Null(Pick(1, Set(1, "ไฟ"), Set(2, "น้ำ")));
+        // ยังไม่รู้ธาตุบอส = เซ็ตหลัก
+        Assert.Equal(1, BossSet.Pick([Set(1, "ไฟ", true), Set(2, "น้ำ")], 1, new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null))!.No);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)] // เกมไม่ให้สลับช่วงแรก: เดินทางต่อ แล้วลองใหม่จนได้
+    public async Task BossSet_WearsTheStrongSet_ThenTheMainSetBackAtTheFarm(int fails)
+    {
+        _s.BossSetOn = true;
+        var b = AddBoss(TimeSpan.FromMinutes(30), startsIn: TimeSpan.FromMinutes(6));
+        _w.Bosses[0] = b with { Hits = FireBoss };
+        _w.Sets = [Set(1, "ไฟ", true), Set(2, "น้ำ")];
+        _w.SetsByMap[BossMapName] = 1; // เกมจำเซ็ต 1 ไว้ที่แมปบอส
+        _w.SetSwapFails = fails;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.DoesNotContain(_w.Commands, c => c.cmd is WearSetCmd); // ยังไม่ล่า = ไม่ยุ่งกับเซ็ต
+        _w.BossHp = 4;
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.Equal((BossMapName, 2), (_w.Map, _w.SetWorn));
+        _w.BossKilled = true;
+        await Run(e, TimeSpan.FromMinutes(5));
+        log.Dispose();
+        Assert.Equal((FakeWorld.Main, 1), (_w.Map, _w.SetWorn));
+        Assert.False(e.State.BossSetAway);
+    }
+
+    [Fact]
+    public async Task BossSet_Off_NeverSwaps()
+    {
+        var b = AddBoss(TimeSpan.FromMinutes(30));
+        _w.Bosses[0] = b with { Hits = FireBoss };
+        _w.Sets = [Set(1, "ไฟ", true), Set(2, "น้ำ")];
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        log.Dispose();
+        Assert.Equal((BossMapName, 1), (_w.Map, _w.SetWorn));
+    }
+
     [Fact]
     public async Task BossPotion_Off_KeepsTheFarmDrinkPoint()
     {

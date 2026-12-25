@@ -176,6 +176,8 @@ public sealed record BossInfo(string Key, string BossId, string Name, int Lv, st
     public bool LiveAt(DateTimeOffset now) => Start is { } s && End is { } e && now >= s && now < e;
     /// <summary>เกมแจ้งว่าแชนแนลที่อยู่ล้มบอสตัวนี้แล้ว (หรือหมดเวลารอบแข่งในแชนแนลนี้) ในรอบเกิดนี้ · ตารางบอสยังขึ้นว่าเกิดอยู่ เพราะแชนแนลอื่นยังแข่งต่อ</summary>
     public bool DownHere { get; init; }
+    /// <summary>ธาตุ (ภาษาไทยตามเกม) → ตีบอสตัวนี้ได้กี่เท่า ตามตารางธาตุของเกม (1.3 = แรงขึ้น 30%)</summary>
+    public IReadOnlyDictionary<string, double>? Hits { get; init; }
 }
 
 /// <summary>บอสที่ผู้ใช้เลือกให้ล่า (เรียงตามลำดับที่จะไล่)</summary>
@@ -317,6 +319,7 @@ public sealed record WarpToFriendCmd(string FriendName, string? TargetChannel, M
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
+public sealed record WearSetCmd(int No) : GameCommand($"ใส่เซ็ต {No}");
 public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
 
 /// <summary>ไปขายเฉพาะของที่ผู้ใช้เลือกไว้ในลิสต์ (หน้ากระเป๋าและคลัง) ไม่ซื้อยา ไม่ขายอย่างอื่น</summary>
@@ -519,6 +522,8 @@ public interface IGame
     Task<MapAdvice?> ReadMapAdviceAsync(MapRef target, CancellationToken ct);
     /// <summary>ตารางบอสจากเมนู "แข่งล่าบอส" ของเกม · null = อ่านไม่ได้</summary>
     Task<IReadOnlyList<BossInfo>?> ReadBossesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BossInfo>?>(null);
+    /// <summary>เซ็ตที่มีอาวุธในเกม (อ่านอย่างเดียว) · null = อ่านไม่ได้</summary>
+    Task<IReadOnlyList<WeaponSet>?> ReadWeaponSetsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<WeaponSet>?>(null);
     /// <summary>ค่าพลังบอสจากวิกิของเกม · At = วันที่วิกิอัปเดตข้อมูล · อ่านอย่างเดียว</summary>
     Task<(DateTimeOffset? At, IReadOnlyList<BossWiki> Bosses)?> ReadBossWikiAsync(CancellationToken ct) => Task.FromResult<(DateTimeOffset?, IReadOnlyList<BossWiki>)?>(null);
     /// <summary>ทุกแมปที่มีมอน (รวมดันเจี้ยน/หอคอย) พร้อม EXP% แพ้ธาตุ และเงื่อนไขเข้า · อ่านอย่างเดียว</summary>
