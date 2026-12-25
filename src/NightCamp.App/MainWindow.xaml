@@ -2105,6 +2105,8 @@
                                     <CheckBox x:Name="CbBagHide" Content="ซ่อนของที่ขายไม่ได้" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center"/>
                                     <Button x:Name="BtnLockAll" Content="🔒 ล็อกอุปกรณ์ทั้งหมด" Click="LockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
                                     <Button x:Name="BtnUnlockAll" Content="🔓 ปลดล็อกอุปกรณ์ทั้งหมด" Click="UnlockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
+                                    <Button x:Name="BtnLockPicked" Content="🔒 ล็อกที่เลือก" Click="LockPicked_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ล็อกเฉพาะที่ติ๊กไว้ ทั้งในกระเป๋าและคลัง (วัสดุล็อกทั้งชนิด)"/>
+                                    <Button x:Name="BtnUnlockPicked" Content="🔓 ปลดล็อกที่เลือก" Click="UnlockPicked_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ปลดล็อกเฉพาะที่ติ๊กไว้ ทั้งในกระเป๋าและคลัง (วัสดุปลดทั้งชนิด)"/>
                                     <Button x:Name="BtnPutAll" Content="📦 เลือกฝากทุกชิ้นที่เห็น" Click="PutAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,0,8" ToolTip="เลือกของในกระเป๋าทุกชิ้นที่แสดงอยู่ตามตัวกรอง (รวมที่ล็อก · เว้นที่ติ๊กขายไว้) แล้วกดฝากทีเดียว · กดอีกครั้ง = เลิกเลือก"/>
                                 </WrapPanel>
                             </StackPanel>

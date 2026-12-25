@@ -85,6 +85,9 @@ public sealed record BagItem
 /// <summary>วัตถุดิบและของใช้ หนึ่งชนิดในกระเป๋าหรือคลัง</summary>
 public sealed record BagMaterial(string Id, string Name, string? Kind, long Count, bool InStore, long Price)
 {
+    /// <summary>หลังล็อก/ปลดล็อกในเกม: ของที่ล็อกขายไม่ได้ ปลดแล้วขายได้ถ้าลุงโกโก้รับซื้อ</summary>
+    public BagMaterial WithLock(bool on) => this with { Locked = on, CanSell = !on && Price > 0, Quote = Quote > 0 ? Quote : Price * Count };
+
     /// <summary>หมวดตามแท็บในกระเป๋าของเกม (ชื่อไทยดูที่ Groups)</summary>
     public string Group { get; init; } = "mat";
     /// <summary>ลุงโกโก้รับซื้อและเกมไม่ได้ล็อกไว้</summary>

@@ -61,5 +61,15 @@ public sealed class DepositWearTests
     }
 
     [Fact]
+    public void UnlockedMaterial_CanBeSold_LockedCannot()
+    {
+        var m = Mat("ore", 9, locked: true).WithLock(false);
+        Assert.Equal((false, true, 9L), (m.Locked, m.CanSell, m.Quote));
+        m = m.WithLock(true);
+        Assert.Equal((true, false), (m.Locked, m.CanSell));
+        Assert.False((Mat("quest", 1, locked: true) with { Price = 0 }).WithLock(false).CanSell); // ลุงโกโก้ไม่รับ
+    }
+
+    [Fact]
     public void Wear_OldBagFileWithoutWornData_IsEmpty() => Assert.Empty(WearAdvice.Rows(new BagSnapshot { Items = [Gear(1)] }));
 }
