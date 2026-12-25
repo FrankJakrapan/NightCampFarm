@@ -13,7 +13,7 @@ namespace NightCamp.App;
 /// <summary>แท็บ "กระเป๋าและคลัง": ของทุกชิ้นพร้อมคะแนน ออป ราคาลุงโกโก้และตลาดกลาง กรอง เรียง แล้วเลือกเข้าลิสต์ขาย</summary>
 public partial class MainWindow
 {
-    const string MaterialSlot = "#", PickPlace = "pick";
+    const string MaterialSlot = "#", RuneGroup = "rune", PickPlace = "pick";
     static string BagPath => Path.Combine(Root, "bag.json");
     static string SellListPath => Path.Combine(Root, "sell-list.json");
 
@@ -54,9 +54,21 @@ public partial class MainWindow
         /// <summary>อยู่ในกลุ่มชื่อเดียวกันที่มีหลายชิ้น (โหมดจัดกลุ่ม) · แถวแรกของกลุ่มมีหัวกลุ่ม</summary>
         public bool Grouped { get; set; }
         public string GroupHead { get; set; } = "";
+        public string GroupKey { get; set; } = "";
+        public string GroupPickNote { get; set; } = "";
+        public bool GroupCanPick { get; set; }
+        public bool? GroupPicked { get; set; } = false;
+        public void NotifyGroup()
+        {
+            PropertyChanged?.Invoke(this, new(nameof(GroupPicked)));
+            PropertyChanged?.Invoke(this, new(nameof(GroupCanPick)));
+            PropertyChanged?.Invoke(this, new(nameof(GroupPickNote)));
+        }
         public string Name { get; init; } = "";
         public Brush? NameBrush { get; init; }
         public string Kind { get; init; } = "";
+        public string SetSummary { get; init; } = "";
+        public bool HasSet => SetSummary.Length > 0;
         public string Where { get; init; } = "";
         public string Score { get; init; } = "";
         public Brush? ScoreBrush { get; init; }
@@ -70,6 +82,7 @@ public partial class MainWindow
         /// <summary>ชิ้นต้นทาง (อุปกรณ์ / วัสดุ) ไว้เปิดหน้ารายละเอียด</summary>
         public BagItem? Item { get; set; }
         public BagMaterial? Mat { get; set; }
+        public BagRune? Rune { get; set; }
         public string Price { get; init; } = "";
         public string PriceSub { get; init; } = "";
         public string Ask { get; init; } = "";
@@ -200,7 +213,7 @@ public partial class MainWindow
         ShowBag();
         var state = TxtBagState.Text;
         TxtBagState.Text = state + " · กำลังถามราคาตลาดกลาง...";
-        var keys = bag.Unworn.Select(i => i.MarketKey).Concat(bag.Materials.Select(m => m.MarketKey)).Distinct().ToList();
+        var keys = bag.Unworn.Select(i => i.MarketKey).Concat(bag.Materials.Select(m => m.MarketKey)).Concat(bag.Runes.Select(r => r.MarketKey)).Distinct().ToList();
         await LoadIconsAsync(game, [.. keys.Union(bag.Items.Select(i => i.MarketKey))], ct); // ที่สวมอยู่ก็ต้องมีรูป (แท็บสวมใส่)
         RenderWear();
         try
@@ -483,6 +496,7 @@ public partial class MainWindow
     {
         if (_bag is { } b)
             TxtBagState.Text = $"{b.Character} · ตรวจล่าสุด {b.ReadUtc.ToLocalTime():d MMM HH:mm} · กระเป๋า {b.Unworn.Count(i => !i.InStore)}/{b.BagCap} ชิ้น · คลัง {b.StoreUsed}/{b.StoreCap} ชิ้น"
+                + (b.Runes.Count > 0 ? $" · รูน {b.Runes.Count} เม็ด" : "")
                 + (b.Items.Count(i => i.Worn) is > 0 and var worn ? $" · ไม่รวมที่สวมอยู่ {worn} ชิ้น" : "");
         PnlBagTools.Visibility = BagHead.Visibility = _bag == null ? Visibility.Collapsed : Visibility.Visible;
         PrunePut();
@@ -511,6 +525,7 @@ public partial class MainWindow
         var place = new BagFilter { Where = BagPlace };
         var here = b.Unworn.Where(i => place.InPlace(i.InStore) && (_bagWhere != PickPlace || _sellList.Has(i.U))).ToList();
         var mats = BagMaterial.Groups.Select(g => (Tag: MaterialSlot + g.Key, g.Name, N: b.Materials.Count(m => m.Group == g.Key && place.InPlace(m.InStore) && (_bagWhere != PickPlace || _sellList.Has(m.U))))).Where(g => g.N > 0).ToList();
+        if (_bagWhere != PickPlace && b.Runes.Count > 0) mats.Add((MaterialSlot + RuneGroup, "รูน", b.Runes.Count));
         // หมวดใหญ่: อาวุธ / อุปกรณ์สวมใส่ (เสื้อ กางเกง หมวก ประดับ ...) · ชนิดย่อยของสวมใส่เลือกในช่องข้างล่าง
         int nWeapon = here.Count(i => i.IsWeapon), nWear = here.Count - nWeapon;
         var wears = here.Where(i => !i.IsWeapon).GroupBy(i => (i.Slot, i.SlotName)).OrderByDescending(g => g.Count()).ToList();
@@ -519,11 +534,11 @@ public partial class MainWindow
         if (nWear > 0) slots.Add((BagFilter.Wear, $"อุปกรณ์สวมใส่ {nWear}"));
         var weapons = here.Where(i => i.IsWeapon).GroupBy(i => (i.WType, i.WTypeName)).OrderByDescending(g => g.Count()).ToList();
         if (MaterialGroup != null ? mats.All(g => g.Tag != _bagSlot) : _bagSlot != "" && slots.All(g => g.Tag != _bagSlot)) _bagSlot = "";
-        int Total(BagFilter.Place p) { var f = new BagFilter { Where = p }; return b.Unworn.Count(i => f.InPlace(i.InStore)) + b.Materials.Count(m => f.InPlace(m.InStore)); }
+        int Total(BagFilter.Place p) { var f = new BagFilter { Where = p }; return b.Unworn.Count(i => f.InPlace(i.InStore)) + b.Materials.Count(m => f.InPlace(m.InStore)) + (p == BagFilter.Place.Store ? 0 : b.Runes.Count); }
         Chips(ChipBagWhere, "BagWhere", _bagWhere, [("", $"ทั้งหมด {Total(BagFilter.Place.All)}"), ("bag", $"ในกระเป๋า {Total(BagFilter.Place.Bag)}"), ("store", $"ในคลัง {Total(BagFilter.Place.Store)}"),
             (PickPlace, $"ลิสต์ที่จะขาย {b.Unworn.Count(i => _sellList.Has(i.U)) + b.Materials.Count(m => _sellList.Has(m.U))}")], v => _bagWhere = v);
         Chips(ChipBagSlot, "BagSlot", _bagSlot, slots.Prepend(("", _bagWhere == PickPlace ? "ทั้งหมด" : $"อุปกรณ์ทั้งหมด {here.Count}")), v => _bagSlot = v);
-        Chips(ChipBagMat, "BagSlot", _bagSlot, mats.Select(g => (g.Tag, $"{g.Name} {g.N}")), v => _bagSlot = v);
+        Chips(ChipBagMat, "BagSlot", _bagSlot, mats.Select(g => (g.Tag, $"{g.Name} {g.N}")), v => { _bagSlot = v; if (v == MaterialSlot + RuneGroup && _bagWhere == "store") _bagWhere = ""; });
         BoxBagMat.Visibility = mats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         static void Fill(ComboBox cb, IEnumerable<(string Tag, string Text)> items)
@@ -545,7 +560,8 @@ public partial class MainWindow
             .Select(g => (g.Key.El, $"{g.Key.Name} {g.Count()}")).Prepend(("", "ทุกธาตุ")));
         Fill(CbBagStars, b.Unworn.Where(i => i.Stars > 0).GroupBy(i => i.Stars).OrderByDescending(g => g.Key)
             .Select(g => (g.Key.ToString(), $"{new string('★', g.Key)} {g.First().Band}")).Prepend(("", "ทุกระดับดาว")));
-        if (MaterialGroup != null) Fill(CbBagSort, [("count", "จำนวน"), ("price", "ราคาลุงโกโก้"), ("market", "ราคาตลาดกลาง"), ("name", "ชื่อ")]);
+        if (MaterialGroup == RuneGroup) Fill(CbBagSort, [("tier", "ขั้น (I–III)"), ("ask", "ราคาต่ำสุดในตลาด"), ("market", "ราคากลางในตลาด"), ("name", "ชื่อ")]);
+        else if (MaterialGroup != null) Fill(CbBagSort, [("count", "จำนวน"), ("price", "ราคาลุงโกโก้"), ("market", "ราคาตลาดกลาง"), ("name", "ชื่อ")]);
         (string, string)[] sorts = [("score", "คะแนนชิ้น"), ("price", "ราคาลุงโกโก้"), ("market", "ราคาตลาดกลาง"), ("level", "เลเวลที่ใส่ได้"), ("rarity", "ความหายาก"), ("element", "ธาตุ"), ("name", "ชื่อ")];
         if (MaterialGroup == null) Fill(CbBagSort, sorts.Concat(b.Unworn.SelectMany(i => i.Stats).Select(s => s.Label).Distinct().Order().Select(s => ("stat:" + s, "ค่า " + s)))
             .Concat(b.Unworn.SelectMany(i => i.Options).Select(o => o.Name).Distinct().Order().Select(s => ("opt:" + s, "ออป " + s))));
@@ -568,10 +584,29 @@ public partial class MainWindow
         List<BagRow> rows;
         if (MaterialGroup is { } group)
         {
-            var mats = b.Materials.Where(m => m.Group == group && (_bagWhere != PickPlace || _sellList.Has(m.U))).Where(filter.Match).OrderBy(m => m.Name, StringComparer.CurrentCulture);
-            Func<BagMaterial, double> key = filter.Sort == "market" ? m => _market.GetValueOrDefault(m.MarketKey)?.Median ?? 0 : filter.Sort == "price" ? m => m.Price : m => m.Count;
-            if (filter.Sort == "market") mats = mats.OrderBy(m => !_market.ContainsKey(m.MarketKey)); // ยังไม่มีราคา ไว้ท้ายเสมอ
-            rows = (filter.Sort == "market" && mats is IOrderedEnumerable<BagMaterial> known ? _bagDesc ? known.ThenByDescending(key) : known.ThenBy(key) : filter.Sort == "name" ? _bagDesc ? mats.Reverse() : mats : _bagDesc ? mats.OrderByDescending(key) : mats.OrderBy(key)).Select(Row).ToList();
+            if (group == RuneGroup)
+            {
+                var runes = b.Runes.Where(filter.Match);
+                IOrderedEnumerable<BagRune> ord = filter.Sort switch
+                {
+                    "ask" => (_bagDesc
+                        ? runes.OrderBy(r => _asks.GetValueOrDefault(r.MarketKey) is not { Cheapest: > 0 }).ThenByDescending(r => _asks.GetValueOrDefault(r.MarketKey)?.Cheapest ?? 0)
+                        : runes.OrderBy(r => _asks.GetValueOrDefault(r.MarketKey) is not { Cheapest: > 0 }).ThenBy(r => _asks.GetValueOrDefault(r.MarketKey)?.Cheapest ?? 0)),
+                    "market" => (_bagDesc
+                        ? runes.OrderBy(r => !_market.ContainsKey(r.MarketKey)).ThenByDescending(r => _market.GetValueOrDefault(r.MarketKey)?.Median ?? 0)
+                        : runes.OrderBy(r => !_market.ContainsKey(r.MarketKey)).ThenBy(r => _market.GetValueOrDefault(r.MarketKey)?.Median ?? 0)),
+                    "name" => _bagDesc ? runes.OrderByDescending(r => r.Name, StringComparer.CurrentCulture) : runes.OrderBy(r => r.Name, StringComparer.CurrentCulture),
+                    _ => _bagDesc ? runes.OrderByDescending(r => r.Tier) : runes.OrderBy(r => r.Tier),
+                };
+                rows = ord.ThenBy(r => r.Name, StringComparer.CurrentCulture).Select(Row).ToList();
+            }
+            else
+            {
+                var mats = b.Materials.Where(m => m.Group == group && (_bagWhere != PickPlace || _sellList.Has(m.U))).Where(filter.Match).OrderBy(m => m.Name, StringComparer.CurrentCulture);
+                Func<BagMaterial, double> key = filter.Sort == "market" ? m => _market.GetValueOrDefault(m.MarketKey)?.Median ?? 0 : filter.Sort == "price" ? m => m.Price : m => m.Count;
+                if (filter.Sort == "market") mats = mats.OrderBy(m => !_market.ContainsKey(m.MarketKey)); // ยังไม่มีราคา ไว้ท้ายเสมอ
+                rows = (filter.Sort == "market" && mats is IOrderedEnumerable<BagMaterial> known ? _bagDesc ? known.ThenByDescending(key) : known.ThenBy(key) : filter.Sort == "name" ? _bagDesc ? mats.Reverse() : mats : _bagDesc ? mats.OrderByDescending(key) : mats.OrderBy(key)).Select(Row).ToList();
+            }
         }
         else
             rows = filter.Apply(b.Unworn.Where(i => _bagWhere != PickPlace || _sellList.Has(i.U)), k => _market.GetValueOrDefault(k)).Select(Row)
@@ -581,15 +616,32 @@ public partial class MainWindow
             var groups = BagFilter.ByName(rows, r => r.BaseName);
             foreach (var g in groups.Where(g => g.Count > 1))
             {
-                g[0].GroupHead = $"{g[0].BaseName} · {g.Count} {(MaterialGroup == null ? "ชิ้น" : "กอง")}";
-                foreach (var r in g) r.Grouped = true;
+                g[0].GroupHead = $"{g[0].BaseName} · {g.Count} {(MaterialGroup == null ? "ชิ้น" : MaterialGroup == RuneGroup ? "เม็ด" : "กอง")}";
+                foreach (var r in g) { r.Grouped = true; r.GroupKey = r.BaseName; }
             }
             rows = groups.SelectMany(g => g).ToList();
         }
         LstBag.ItemsSource = rows;
         TxtBagCount.Text = $"ของ {rows.Count} รายการ";
         TxtBagEmpty.Text = rows.Count > 0 ? "" : _bagWhere == PickPlace ? "ยังไม่ได้เลือกของขาย · ติ๊กหน้าชิ้นที่อยากขายในรายการ" : b.Unworn.Any(i => filter.InPlace(i.InStore)) ? "ไม่มีของที่ตรงกับตัวกรอง" : "ตรงนี้ไม่มีอุปกรณ์ที่ไม่ได้สวมอยู่";
+        RefreshGroupChecks();
         ShowBagAll();
+    }
+
+    void RefreshGroupChecks()
+    {
+        if (LstBag.ItemsSource is not List<BagRow> rows || rows.Count == 0) return;
+        foreach (var head in rows.Where(r => r.GroupHead.Length > 0))
+        {
+            var pickable = rows.Where(r => r.GroupKey == head.GroupKey && r.CanPick).ToList();
+            int picked = pickable.Count(r => r.Picked);
+            head.GroupCanPick = pickable.Count > 0;
+            head.GroupPicked = pickable.Count == 0 ? false : picked == pickable.Count ? true : picked > 0 ? null : false;
+            head.GroupPickNote = pickable.Count == 0
+                ? " · เลือกขายไม่ได้"
+                : picked > 0 ? $" · เลือกขายอยู่ {picked}/{pickable.Count} ชิ้น" : $" · เลือกขายได้ {pickable.Count} ชิ้น";
+            head.NotifyGroup();
+        }
     }
 
     void ShowBagAll()
@@ -638,6 +690,7 @@ public partial class MainWindow
             Name = i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""),
             NameBrush = GameColor(i.RarityColor, "Ink"),
             Kind = string.Join(" · ", new[] { i.WTypeName ?? i.SlotName, i.ElementName, i.RarityName, i.Level > 0 ? $"Lv {i.Level}" : null, i.Usable ? null : "อาชีพเราใส่ไม่ได้" }.Where(x => !string.IsNullOrEmpty(x))),
+            SetSummary = string.Join(" · ", i.SetInfo.Where(s => !s.StartsWith("ชิ้นในเซ็ต:", StringComparison.Ordinal))),
             Where = i.InStore ? "คลัง" : "กระเป๋า",
             Score = i.Score?.ToString() ?? "–",
             ScoreBrush = Ui(i.Score is not { } sc ? "Muted" : sc >= ItemJudge.KeepScore ? "GoodText" : sc < ItemJudge.SellScore ? "BadText" : "Ink"),
@@ -687,6 +740,12 @@ public partial class MainWindow
             foreach (var o in i.Options) sb.AppendLine($"• {o.Text}" + (o.TierName is { } t ? $" ({t})" : ""));
             if (i.OptMax > i.Options.Count) sb.AppendLine($"• ยังว่าง {i.OptMax - i.Options.Count} ช่อง");
             if (i.OptMax == 0 && i.Options.Count == 0) sb.AppendLine("• ชิ้นนี้ไม่มีช่องออป");
+            if (i.SetInfo.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("ชุดเซ็ต");
+                foreach (var line in i.SetInfo) sb.AppendLine("• " + line);
+            }
         }
         else if (r.Mat is { } x)
         {
@@ -695,6 +754,15 @@ public partial class MainWindow
             {
                 sb.AppendLine();
                 foreach (var d in x.Detail) sb.AppendLine("• " + d);
+            }
+        }
+        else if (r.Rune is { } rn)
+        {
+            sb.AppendLine($"อยู่ที่{r.Where}" + (rn.Tier > 0 ? $" · ขั้น {rn.Tier}" : ""));
+            if (rn.RollText.Length > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("• " + rn.RollText);
             }
         }
         sb.AppendLine();
@@ -720,7 +788,8 @@ public partial class MainWindow
             U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = CanSell(x) ? Pick(x) : null,
             CanKeep = x.Id.Length > 0 && x.CanSell, KeepOn = keep, Picked = Ticked(x.U, CanSell(x)), Mat = x,
             CanLock = CanLock(x), LockOn = x.Locked, CanPut = DepositPick.Can(x), PutOn = _put.Contains(x.U),
-            Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ", Where = x.InStore ? "คลัง" : "กระเป๋า",
+            Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ",
+            SetSummary = string.Join(" · ", x.Detail.Where(d => d.StartsWith("เซ็ต", StringComparison.Ordinal))), Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",
             PriceSub = x.CanSell && x.Count > 1 ? $"รวม {x.Quote:N0}" : "",
@@ -734,19 +803,44 @@ public partial class MainWindow
         };
     }
 
-    string MarketSub(MarketPrice? m) => m != null ? $"ขาย {m.Sales:N0} ครั้ง" : _marketAt == null ? "" : "ยังไม่มีซื้อขาย";
+    BagRow Row(BagRune x)
+    {
+        var m = _market.GetValueOrDefault(x.MarketKey);
+        return new BagRow
+        {
+            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Rune = x,
+            Name = x.Name, NameBrush = Ui(x.Tier >= 3 ? "DirtyText" : x.Tier == 2 ? "InfoText" : "Ink"),
+            Kind = string.Join(" · ", new[] { string.IsNullOrEmpty(x.Kind) ? "รูน" : x.Kind, x.Tier > 0 ? $"ขั้น {x.Tier}" : null }.Where(s => !string.IsNullOrEmpty(s))),
+            Where = "กระเป๋ารูน",
+            Score = x.Tier switch { 1 => "I", 2 => "II", 3 => "III", > 0 => x.Tier.ToString(), _ => "" },
+            ScoreBrush = Ui(x.Tier >= 3 ? "DirtyText" : x.Tier == 2 ? "InfoText" : "Ink"),
+            Band = x.Tier > 0 ? $"ขั้น {x.Tier}" : "",
+            Stats = string.IsNullOrEmpty(x.RollText) ? [] : [new(x.RollText, "", "")],
+            Price = "–",
+            Ask = AskText(x.MarketKey),
+            Market = m == null ? "–" : m.Median.ToString("N0"),
+            MarketSub = MarketSub(m),
+            MarketTip = MarketTip(x.MarketKey, m, _bag!.MarketTax),
+            Advice = m is { Sales: >= ItemJudge.MinSales } ? "มีราคาตลาด" : "",
+            AdviceBrush = Ui("InfoText"),
+            Blocked = "เฉพาะตลาดกลาง",
+            Why = "รูนไม่ขายให้ลุงโกโก้ · ใช้หลอมขั้นถัดไป หรือตั้งขายในแท็บ ตลาดกลาง → วางขายของฉัน",
+        };
+    }
+
+    string MarketSub(MarketPrice? m) => m != null ? $"ขาย {(m.Pieces > 0 ? m.Pieces : m.Sales):N0} ชิ้น ({m.Sales:N0} ครั้ง)" : _marketAt == null ? "" : "ยังไม่มีซื้อขาย";
 
     string AskText(string key) => _asks.GetValueOrDefault(key) is not { } a ? "–" : a.Cheapest > 0 ? a.Cheapest.ToString("N0") : "ไม่มีวางขาย";
 
     string? MarketTip(string key, MarketPrice? m, double tax)
     {
-        var ask = _asks.GetValueOrDefault(key) is { Cheapest: > 0 } a ? $"ตอนนี้วางขายอยู่ {a.Listings:N0} รายการ ถูกสุดชิ้นละ {a.Cheapest:N0} (ทุกคะแนนและทุกออป รวมของที่เราวางเอง)" : null;
+        var ask = _asks.GetValueOrDefault(key) is { Cheapest: > 0 } a ? $"ตอนนี้วางขายอยู่ {(a.Count > 0 ? $"{a.Count:N0} ชิ้น " : "")}({a.Listings:N0} รายการ) ถูกสุดชิ้นละ {a.Cheapest:N0} (ทุกคะแนนและทุกออป รวมของที่เราวางเอง)" : null;
         var paid = PaidTip(m, tax);
         return ask == null ? paid : paid == null ? ask : ask + "\n\n" + paid;
     }
 
     static string? PaidTip(MarketPrice? m, double tax) => m == null ? null :
-        $"ผู้เล่นซื้อขายกันช่วง 7 วันล่าสุด (รวมทุกคะแนนและทุกออป)\nราคากลาง {m.Median:N0} · ต่ำสุด {m.Low:N0} · สูงสุด {m.High:N0} · ล่าสุด {m.Last:N0}\nขายที่ราคากลาง หักภาษี {tax:0.#}% เหลือ {ItemJudge.MarketNet(m, tax):N0}";
+        $"ผู้เล่นซื้อขายกันช่วง 7 วันล่าสุด (รวมทุกคะแนนและทุกออป): ขายออกแล้ว {(m.Pieces > 0 ? m.Pieces : m.Sales):N0} ชิ้น ({m.Sales:N0} ครั้ง)\nราคากลาง {m.Median:N0} · ต่ำสุด {m.Low:N0} · สูงสุด {m.High:N0} · ล่าสุด {m.Last:N0}\nขายที่ราคากลาง หักภาษี {tax:0.#}% เหลือ {ItemJudge.MarketNet(m, tax):N0}";
 
     void BagFilter_Changed(object sender, SelectionChangedEventArgs e) { if (!_bagUi && IsInitialized) ShowBagRows(); }
     void BagFilter_Click(object sender, RoutedEventArgs e)
@@ -772,6 +866,7 @@ public partial class MainWindow
         // ล็อกหรือเก็บไว้: ขายไม่ได้ แต่ติ๊กไว้ล็อก/ปลดล็อกได้
         if (!_pick.Remove(row.U)) _pick.Add(row.U);
         row.Picked = _pick.Contains(row.U);
+        RefreshGroupChecks();
         ShowSellBar();
     }
 
@@ -788,6 +883,29 @@ public partial class MainWindow
         }
         var can = rows.Where(r => r.Sell != null).Select(r => r.Sell!).ToList();
         if (on) _sellList.Add(can); else Unpick(can.Select(i => i.U).ToList());
+        RefreshGroupChecks();
+        ShowSellBar();
+    }
+
+    void BagGroupPick_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not BagRow { GroupKey: { Length: > 0 } gk }) return;
+        if (LstBag.ItemsSource is not List<BagRow> rows) return;
+        var can = rows.Where(r => r.GroupKey == gk && r.CanPick).ToList();
+        if (can.Count == 0) return;
+        bool on = !can.All(r => r.Picked);
+        foreach (var r in can.Where(r => r.Sell == null))
+        {
+            if (on) _pick.Add(r.U); else _pick.Remove(r.U);
+            r.Picked = on;
+        }
+        var sell = can.Where(r => r.Sell != null).Select(r => r.Sell!).ToList();
+        if (sell.Count > 0)
+        {
+            if (on) _sellList.Add(sell);
+            else Unpick(sell.Select(i => i.U).ToList());
+        }
+        RefreshGroupChecks();
         ShowSellBar();
     }
 
@@ -816,6 +934,7 @@ public partial class MainWindow
         {
             foreach (var r in LstBag.ItemsSource as List<BagRow> ?? [])
                 if (!r.Sold && r.Picked != Ticked(r.U, r.Sell != null)) r.Picked = !r.Picked;
+            RefreshGroupChecks();
             ShowBagAll();
         }
         ShowSellBar();

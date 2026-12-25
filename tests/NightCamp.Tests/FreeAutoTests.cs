@@ -343,6 +343,41 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task HopAllowInParty_HopsWhenStrangerPresent()
+    {
+        _s.AutoPickMap = false;
+        _s.HopAllowInParty = true;
+        _w.InParty = true;
+        _w.OthersOnMap = 0; // มีแต่คนในตี้ (ไม่นับ)
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(0, _w.ChannelHops);
+
+        _w.OthersOnMap = 1; // คนนอกตี้เข้ามา
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        Assert.Equal(1, _w.ChannelHops);
+    }
+
+    [Fact]
+    public async Task HopMinOthers_WaitsUntilThresholdMet()
+    {
+        _s.AutoPickMap = false;
+        _s.HopMinOthers = 2;
+        _w.OthersOnMap = 1; // ยังไม่ถึงเกณฑ์ 2 คน
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(0, _w.ChannelHops);
+
+        _w.OthersOnMap = 2; // ถึงเกณฑ์แล้ว
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        var hop = Assert.IsType<ChangeChannelCmd>(_w.Commands.Select(c => c.cmd).OfType<ChangeChannelCmd>().First());
+        Assert.Equal(2, hop.MinOthers);
+        Assert.Equal(1, _w.ChannelHops);
+    }
+
+    [Fact]
     public async Task CrowdAgainAfterHop_WaitsCooldown()
     {
         _s.AutoPickMap = false;
@@ -1603,6 +1638,29 @@ public sealed class FreeAutoTests : IDisposable
         Assert.True(travel.at - changed < TimeSpan.FromSeconds(15), $"ออกเดินทางหลังเปลี่ยนแมป {travel.at - changed}");
         Assert.Equal(FakeWorld.Backup2, _w.Map);
         Assert.True(_w.AutoOn);
+    }
+
+    [Fact]
+    public async Task MainMapChanged_WhileOnBackup_SwitchesToNewMainAndClearsCooldown()
+    {
+        _s.AutoPickMap = false;
+        _s.BackupEnabled = true;
+        _s.BackupMaps = [new MapRef { Region = "เหมือง", Name = FakeWorld.Backup1 }];
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(1));
+        e.State.Goal = FarmGoal.Backup;
+        e.State.BackupDeadlineUtc = _clock.UtcNow + TimeSpan.FromMinutes(30);
+        e.State.CooldownUntilUtc = _clock.UtcNow + TimeSpan.FromMinutes(5);
+        e.State.StuckStep = "travel";
+        _w.Map = FakeWorld.Backup1;
+
+        _s.MainMap = new MapRef { Region = "แดนใต้สีแดง", Name = FakeWorld.Backup2 };
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+
+        Assert.Equal(FarmGoal.Main, e.State.Goal);
+        Assert.Null(e.State.BackupDeadlineUtc);
+        Assert.Equal(FakeWorld.Backup2, _w.Map);
     }
 }
 

@@ -891,6 +891,30 @@
                                                                 <Button x:Name="BtnRecMore" Content="ดูเพิ่ม" Click="RecMore_Click" Classes="linkbtn" Margin="0,8,0,0" HorizontalAlignment="Left"/>
                                                             </StackPanel>
                                                         </Border>
+                                                        <Border Classes="setcard" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <TextBlock Text="🤝  เชื่อม 2 จอ (เล่นตี้ตามกัน)" Classes="cardtitle"/>
+                                                                <Border Classes="chipbox" Margin="0,0,0,10">
+                                                                    <WrapPanel x:Name="ChipPartySync">
+                                                                        <RadioButton x:Name="RbPartyOff" GroupName="ChipPartySync" Tag="off" Content="ปิด (เล่นแยก)" Classes="chipbtn" IsChecked="True"/>
+                                                                        <RadioButton x:Name="RbPartyLeader" GroupName="ChipPartySync" Tag="leader" Content="👑 จอหัวตี้" Classes="chipbtn"/>
+                                                                        <RadioButton x:Name="RbPartyFollower" GroupName="ChipPartySync" Tag="follower" Content="🐾 จอลูกตี้" Classes="chipbtn"/>
+                                                                    </WrapPanel>
+                                                                </Border>
+                                                                <TextBlock Text="ปิด = เล่นแยกปกติ · หัวตี้ = ส่งแมป (รวมแมปย้ายโควต้า) และ CH ให้จอลูกตี้ (ไม่นับคนในตี้เวลาตรวจย้าย CH)" Classes="label" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                <StackPanel IsVisible="{Binding #RbPartyFollower.IsChecked}">
+                                                                    <TextBlock Text="ชื่อตัวละครหัวตี้ (เว้นว่าง = หาจากจอหัวตี้อีกจอให้อัตโนมัติ)" Classes="flabel"/>
+                                                                    <TextBox x:Name="TbPartyLeader" Margin="0,0,0,12"/>
+                                                                    <CheckBox x:Name="CbPartyWarpFriend" Classes="switch" Margin="0,0,0,10">
+                                                                        <StackPanel>
+                                                                            <TextBlock Text="กด &quot;วาร์ป&quot; หน้าเพื่อน (P → เพื่อน → วาร์ป) ตามหัวตี้ก่อน" TextWrapping="Wrap"/>
+                                                                            <TextBlock Text="ถ้ากดวาร์ปหน้าเพื่อนไม่ได้ จะสลับไปวาร์ปแมปปกติให้เอง" Classes="label" FontSize="13"/>
+                                                                        </StackPanel>
+                                                                    </CheckBox>
+                                                                    <CheckBox x:Name="CbPartyFollowCh" Classes="switch" Content="ย้าย CH ตามหัวตี้อัตโนมัติ" Margin="0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
                                                     </local:ResponsiveColumns>
                                                 </StackPanel>
                                             </TabItem>
@@ -1056,10 +1080,25 @@
                                                             <CheckBox x:Name="CbChannelHop" Classes="switch" Margin="0">
                                                                 <StackPanel>
                                                                     <TextBlock Text="ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม" TextWrapping="Wrap"/>
-                                                                    <TextBlock Text="กลับฐาน → รอให้พ้นการต่อสู้ → ย้ายไป CH ที่แมปนี้ไม่มีใคร แล้วกลับไปฟาร์มต่อ" Classes="label" FontSize="13"/>
+                                                                    <TextBlock Text="กลับฐาน → รอให้พ้นการต่อสู้ → ย้ายไป CH ที่แมปนี้ไม่มีใคร (หรือไม่มีที่ว่างเลย → ไป CH ที่คนในแมปนี้น้อยสุด) แล้วกลับไปฟาร์มต่อ" Classes="label" FontSize="13"/>
+                                                                </StackPanel>
+                                                            </CheckBox>
+                                                            <CheckBox x:Name="CbHopAllowInParty" Classes="switch" Margin="0,12,0,0" IsVisible="{Binding #CbChannelHop.IsChecked}">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="ไม่นับคนในตี้ · มีคนนอกตี้เข้ามาก็ยังย้าย CH ได้" TextWrapping="Wrap"/>
+                                                                    <TextBlock Text="เปิด = นับเฉพาะคนนอกปาร์ตี้เป็นคนอื่น (ระวัง: อีกจอที่อยู่ในตี้จะยังอยู่ CH เดิมจนกว่าจะกดย้ายตาม)" Classes="label" FontSize="13"/>
                                                                 </StackPanel>
                                                             </CheckBox>
                                                             <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="2" Margin="0,16,0,-14" IsVisible="{Binding #CbChannelHop.IsChecked}">
+                                                                <StackPanel Margin="0,0,0,14">
+                                                                    <TextBlock Text="มีคนอื่นในแมปตั้งแต่" Classes="flabel"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbHopMinOthers|-1" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBox Text="" x:Name="TbHopMinOthers" Classes="stepbox"/>
+                                                                        <Button Content="+" Tag="TbHopMinOthers|1" Click="Step_Click" Classes="stepbtn"/>
+                                                                        <TextBlock Text="คน" Classes="unit" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
                                                                 <StackPanel Margin="0,0,0,14">
                                                                     <TextBlock Text="เจอคนอื่นนานเกิน (ไม่นับคนเดินผ่าน)" Classes="flabel"/>
                                                                     <StackPanel Orientation="Horizontal">

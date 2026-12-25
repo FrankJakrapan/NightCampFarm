@@ -181,6 +181,10 @@ public sealed partial class FakeWorld : IGame
     public bool InParty { get; set; }
     public int Channel { get; set; } = 3;
     public int ChannelHops { get; set; }
+    public int FriendWarps { get; set; }
+    public string? FriendWarpError { get; set; }
+    public string? FriendLocationMap { get; set; }
+    public int? FriendLocationChannel { get; set; }
     /// <summary>เวลาที่ย้าย CH เสร็จจริง (คำสั่งย้ายใช้เวลารอที่ฐานก่อน)</summary>
     public DateTimeOffset? LastHopAt { get; set; }
     /// <summary>ใบคูณ: มีกี่ใบ / ใบที่ใช้อยู่หมดเมื่อไหร่ (null = ไม่มีระบบ)</summary>
@@ -396,7 +400,16 @@ public sealed partial class FakeWorld : IGame
             }),
             ChangeChannelCmd when Screen == GameScreen.InGame && ChannelHopCooldownSec > 0 =>
                 CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {ChannelHopCooldownSec} วิ)") with { ChannelWaitSeconds = ChannelHopCooldownSec },
-            ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel++; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; LifeDepleted = false; }),
+            ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel = int.TryParse(ch.TargetChannel, out var tc) ? tc : Channel + 1; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; LifeDepleted = false; }),
+            WarpToFriendCmd wf when Screen == GameScreen.InGame && FriendWarpError != null => CommandResult.Fail(FriendWarpError),
+            WarpToFriendCmd wf when Screen == GameScreen.InGame => Do(() =>
+            {
+                FriendWarps++;
+                Map = FriendLocationMap ?? wf.TargetMap?.Name ?? Main;
+                if (FriendLocationChannel is { } fc) Channel = fc;
+                else if (int.TryParse(wf.TargetChannel, out var tc)) Channel = tc;
+                AutoOn = true;
+            }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with

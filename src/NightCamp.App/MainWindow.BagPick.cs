@@ -102,6 +102,7 @@ public partial class MainWindow
         foreach (var r in LstBag.ItemsSource as List<BagRow> ?? [])
             if (!r.Sold && hit.Contains(r.U)) r.TakeKeep(r.Item != null ? Row(_bag.Items.First(i => i.U == r.U)) : Row(_bag.Materials.First(m => m.U == r.U)));
         SaveBag();
+        RefreshGroupChecks();
         ShowSellBar();
         ShowPutBar();
     }

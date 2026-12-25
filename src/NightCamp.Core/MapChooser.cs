@@ -106,7 +106,7 @@ public static class ExpTestPlan
     internal static List<MapInfo> Pick(IReadOnlyList<MapInfo> all, AppSettings s, Spec spec, int charLv, IReadOnlyDictionary<string, MapStat>? stats, List<MapInfo> kept)
     {
         var book = all.Where(m => !kept.Any(k => k.Name == m.Name)).ToList();
-        bool Open(MapInfo m) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name);
+        bool Open(MapInfo m) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name) && s.ExcludedMobElementOf(m) == null;
         var listed = spec.List.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(Open).DistinctBy(m => m.Name).ToList();
         int want = Math.Max(0, Math.Clamp(spec.Maps, 1, 30) - kept.Count);
         if (listed.Count >= want) return listed;
@@ -219,7 +219,8 @@ public sealed record ChooseContext(
     IReadOnlyDictionary<string, MapStat> Stats,
     IReadOnlyList<MapInfo>? Catalog,
     double MinMeasuredMinutes = 15,
-    int ExploreTop = 3);
+    int ExploreTop = 3,
+    IReadOnlyList<string>? ExcludeElements = null);
 
 public static class MapChooser
 {
@@ -240,6 +241,13 @@ public static class MapChooser
         ChooseContext? x = null)
     {
         var bad = rejected.ToHashSet();
+        bool ElementBlocked(string mapName)
+        {
+            if (x?.ExcludeElements is not { Count: > 0 } excl || x.Catalog == null) return false;
+            var info = x.Catalog.FirstOrDefault(m => m.Name == mapName);
+            if (info?.Elements is not { Count: > 0 } els) return false;
+            return els.Any(el => excl.Any(ex => string.Equals(ex.Trim() == "ไร้ธาตุ" ? "ไม่มีธาตุ" : ex.Trim(), el.Trim() == "ไร้ธาตุ" ? "ไม่มีธาตุ" : el.Trim(), StringComparison.OrdinalIgnoreCase)));
+        }
         int? cur = a.TargetExpPercent ?? a.Candidates.FirstOrDefault(c => c.Name == currentName)?.ExpPercent;
         bool capMode = x?.HardLvCap is not null;
 
@@ -250,25 +258,25 @@ public static class MapChooser
             int cap = x!.HardLvCap!.Value, floor = x.CharLv - x.MaxLevelBelow;
             var exp = a.Candidates.ToDictionary(c => c.Name, c => c, StringComparer.Ordinal);
             foreach (var m in x.Catalog ?? [])
-                if (m.LvMin < cap && m.LvMax >= floor && !bad.Contains(m.Name)
+                if (m.LvMin < cap && m.LvMax >= floor && !bad.Contains(m.Name) && !ElementBlocked(m.Name)
                     && (!exp.TryGetValue(m.Name, out var ac) || ac.Usable))
                     pool.Add(new Opt(m.Name, m.Region, m.LvMin, m.LvMax, exp.GetValueOrDefault(m.Name)?.ExpPercent));
             foreach (var c in a.Candidates) // แมปในรายการแนะนำที่ไม่มีใน catalog
-                if (c.Usable && !bad.Contains(c.Name) && c.LvMin is { } mn && mn < cap && (c.LvMax ?? mn) >= floor && pool.All(p => p.Name != c.Name))
+                if (c.Usable && !bad.Contains(c.Name) && !ElementBlocked(c.Name) && c.LvMin is { } mn && mn < cap && (c.LvMax ?? mn) >= floor && pool.All(p => p.Name != c.Name))
                     pool.Add(new Opt(c.Name, c.Region, c.LvMin, c.LvMax, c.ExpPercent));
         }
         else
         {
-            foreach (var c in a.Candidates.Where(c => c.Usable && !bad.Contains(c.Name)))
+            foreach (var c in a.Candidates.Where(c => c.Usable && !bad.Contains(c.Name) && !ElementBlocked(c.Name)))
                 pool.Add(new Opt(c.Name, c.Region, c.LvMin, c.LvMax, c.ExpPercent));
             if (x?.Catalog != null) // แมปที่เคยวัดแล้ว แม้ไม่อยู่ในรายการแนะนำ ก็เอามาเทียบได้
                 foreach (var m in x.Catalog)
-                    if (!bad.Contains(m.Name) && Rate(x, m.Name) != null && pool.All(p => p.Name != m.Name))
+                    if (!bad.Contains(m.Name) && !ElementBlocked(m.Name) && Rate(x, m.Name) != null && pool.All(p => p.Name != m.Name))
                         pool.Add(new Opt(m.Name, m.Region, m.LvMin, m.LvMax, null));
         }
 
         var curOpt = pool.FirstOrDefault(p => p.Name == currentName);
-        bool forced = bad.Contains(currentName) || (capMode && curOpt == null && x!.Catalog?.Any(m => m.Name == currentName) == true);
+        bool forced = bad.Contains(currentName) || ElementBlocked(currentName) || (capMode && curOpt == null && x!.Catalog?.Any(m => m.Name == currentName) == true);
         double? curRate = Rate(x, currentName);
         var others = pool.Where(p => p.Name != currentName).ToList();
         var measured = others.Where(p => Rate(x, p.Name) != null).OrderByDescending(p => Rate(x, p.Name)).ToList();

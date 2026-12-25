@@ -29,8 +29,8 @@ public sealed record ItemOption(string Name, string? Sub, double Value, int Tier
 /// <summary>ราคาที่ผู้เล่นซื้อขายกันจริงในตลาดกลางช่วง 7 วันล่าสุด (ทุกคะแนน ทุกออปของชื่อนี้รวมกัน)</summary>
 public sealed record MarketPrice(long Median, long Low, long High, long Last, int Sales, int Pieces = 0);
 
-/// <summary>ของชื่อนี้ที่วางขายอยู่ในตลาดกลางตอนนี้: ราคาถูกสุดต่อชิ้น และกี่รายการ · Cheapest 0 = ไม่มีใครวางขาย</summary>
-public sealed record MarketAsk(long Cheapest, int Listings);
+/// <summary>ของชื่อนี้ที่วางขายอยู่ในตลาดกลางตอนนี้: ราคาถูกสุดต่อชิ้น กี่รายการ และรวมกี่ชิ้น · Cheapest 0 = ไม่มีใครวางขาย</summary>
+public sealed record MarketAsk(long Cheapest, int Listings, int Count = 0);
 
 /// <summary>อุปกรณ์หนึ่งชิ้นในกระเป๋าหรือคลัง</summary>
 public sealed record BagItem
@@ -70,6 +70,8 @@ public sealed record BagItem
     public bool InSet { get; init; }
     public bool Kept { get; init; }
     public bool NoSale { get; init; }
+    /// <summary>ข้อมูลชุดเซ็ต (ชื่อเซ็ต ชิ้นในเซ็ต โบนัส 2/3 ชิ้น หรือพาสซีฟเซ็ต)</summary>
+    public List<string> SetInfo { get; init; } = [];
 
     /// <summary>ความทนที่เหลือ (%) · null = ไม่มีการสึก หรือเกมไม่บอก</summary>
     public int? Durability { get; init; }
@@ -117,6 +119,12 @@ public sealed record BagMaterial(string Id, string Name, string? Kind, long Coun
     public string MarketKey => "mat:" + Id;
 }
 
+/// <summary>รูนหนึ่งเม็ดในกระเป๋ารูน (ไม่ขายให้ลุงโกโก้ · ใช้หลอมขั้นหรือวางขายในตลาดกลาง)</summary>
+public sealed record BagRune(long U, string Id, string Name, string? Kind, int Tier, string RollText)
+{
+    [JsonIgnore] public string MarketKey => "rune:" + Id;
+}
+
 public sealed record BagSnapshot
 {
     public string Character { get; init; } = "";
@@ -133,6 +141,7 @@ public sealed record BagSnapshot
     public List<BagMaterial> Materials { get; init; } = [];
     /// <summary>ของที่ใส่อยู่แต่ละช่อง · ไฟล์จากเวอร์ชันก่อนไม่มี (ว่าง)</summary>
     public List<EquipSlot> Equip { get; init; } = [];
+    public List<BagRune> Runes { get; init; } = [];
 }
 
 public enum ItemAdvice { Keep, Market, Sell, Depends }
@@ -198,6 +207,10 @@ public sealed record BagFilter
                                 || i.Options.Any(o => Has(o.FullName, w)) || i.Stats.Any(s => Has(s.Label, w)));
 
     public bool Match(BagMaterial m) => InPlace(m.InStore) && Words(Text).All(w => Has(m.Name, w) || Has(m.Kind, w));
+
+    public bool Match(BagRune r) =>
+        Where != Place.Store
+        && Words(Text).All(w => Has(r.Name, w) || Has(r.Kind, w) || Has(r.RollText, w) || Has($"ขั้น {r.Tier}", w));
 
     public List<BagItem> Apply(IEnumerable<BagItem> items, Func<string, MarketPrice?>? market = null)
     {

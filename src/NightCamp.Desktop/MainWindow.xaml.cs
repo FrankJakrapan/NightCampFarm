@@ -202,7 +202,7 @@ public partial class MainWindow : Window
             var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.UIThread.Post(() => AddLogLine(line));
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue };
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.UIThread.Post(() => StoreChecked(r));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
@@ -573,6 +573,12 @@ public partial class MainWindow : Window
         CbAvoidBoss.IsChecked = s.AvoidBoss;
         TbAvoidBossLv.Text = s.AvoidBossLvBelow.ToString();
         CbChannelHop.IsChecked = s.ChannelHop;
+        CbHopAllowInParty.IsChecked = s.HopAllowInParty;
+        PickChip(ChipPartySync, s.PartySync switch { PartySyncMode.Leader => "leader", PartySyncMode.Follower => "follower", _ => "off" });
+        TbPartyLeader.Text = s.PartyLeaderName;
+        CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
+        CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
+        TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
         TbHopWait.Text = s.HopWaitAtCampSeconds.ToString();
         CbLvRange.IsChecked = s.LevelRangeOn;
@@ -904,8 +910,8 @@ public partial class MainWindow : Window
             s.LifeFarmSkill = ChipTag(ChipLifeFarmSkill);
             s.LifeFarmTargetLv = I(TbLifeFarmTargetLv.Text, 0, 99);
             if (CbMainMap.SelectedItem is not MapItem main) throw new FormatException("ยังไม่ได้เลือกแมปที่จะฟาร์ม");
-            // ชั้นดันเจี้ยน/หอคอยไม่มีหมุดบนแผนที่: จำรหัสแมปไว้ เดินทางด้วยระบบเส้นทางของเกม
-            s.MainMap = new MapRef { Region = main.Info.Region, Name = main.Info.Name, Id = main.Info.Dungeon ? main.Info.Id : null };
+            // ชั้นดันเจี้ยน/หอคอย และแมปพิเศษที่ไม่มีหมุดบนแผนที่ (Region ว่าง): จำรหัสแมปไว้ เดินทางด้วยระบบเส้นทางของเกม
+            s.MainMap = new MapRef { Region = main.Info.Region, Name = main.Info.Name, Id = main.Info.Dungeon || string.IsNullOrEmpty(main.Info.Region) ? main.Info.Id : null };
             // เบราว์เซอร์ที่เลือก: ใช้ที่อยู่เดิมถ้าเป็นเบราว์เซอร์เดียวกันและมีไฟล์ ไม่งั้นหาที่ติดตั้งในเครื่อง
             var kind = ChipTag(ChipBrowser);
             var browser = TbEdge.Text.Trim();
@@ -915,7 +921,7 @@ public partial class MainWindow : Window
             s.CdpPort = I(TbPort.Text, 1024, 65535);
             s.InstanceName = TbInstanceName.Text.Trim();
             s.BackupEnabled = CbBackup.IsChecked == true;
-            s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon ? m.Info.Id : null }).ToList();
+            s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon || string.IsNullOrEmpty(m.Info.Region) ? m.Info.Id : null }).ToList();
             s.BackupMinutes = I(TbBackupMin.Text, 5, 240);
             s.DeathRestOn = CbDeathRest.IsChecked == true;
             s.DeathRestMinutes = I(TbDeathRestMin.Text, 1, 480);
@@ -924,6 +930,12 @@ public partial class MainWindow : Window
             s.AvoidBoss = CbAvoidBoss.IsChecked == true;
             s.AvoidBossLvBelow = I(TbAvoidBossLv.Text, 0, 99);
             s.ChannelHop = CbChannelHop.IsChecked == true;
+            s.HopAllowInParty = CbHopAllowInParty.IsChecked == true;
+            s.PartySync = ChipTag(ChipPartySync) switch { "leader" => PartySyncMode.Leader, "follower" => PartySyncMode.Follower, _ => PartySyncMode.Off };
+            s.PartyLeaderName = TbPartyLeader.Text.Trim();
+            s.PartyWarpViaFriend = CbPartyWarpFriend.IsChecked == true;
+            s.PartyFollowChannel = CbPartyFollowCh.IsChecked == true;
+            s.HopMinOthers = I(TbHopMinOthers.Text, 1, 20);
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
             s.LevelRangeOn = CbLvRange.IsChecked == true;
@@ -1777,7 +1789,7 @@ public partial class MainWindow : Window
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
         R(TbDeathRestMin, 1, 480); R(TbMaxDeaths, 1, 20); R(TbDeathWindow, 5, 480);
-        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
+        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopMinOthers, 1, 20); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbBrewSwift, 5, 100); R(TbKeepBestWeaponCount, 1, 20);
         R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);
         R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);

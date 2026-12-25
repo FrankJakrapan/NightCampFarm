@@ -158,7 +158,9 @@ public sealed partial class Engine
         return (what + " · ไปหาลุงโกโก้", new CheckStoreCmd(_s.CampMap, put), ("store-check", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
     }
 
-    MapRef Target => _boss is { } tb ? BossMap(tb) : FarmTarget;
+    MapRef Target => _s.PartySync == PartySyncMode.Follower && _followLeader?.TargetMap is { } tm
+        ? tm
+        : (_boss is { } tb ? BossMap(tb) : FarmTarget);
     MapRef? _bossMap;
     /// <summary>แมปที่จะไปหาบอส: บอส "ย่าน" = แมปที่กำลังไล่ดูในย่าน · บอสจุดเกิดแน่นอน = แมปของบอส</summary>
     MapRef BossMap(BossInfo b)
@@ -189,24 +191,27 @@ public sealed partial class Engine
         return info.LvMin < min || info.LvMax > max ? $"{m.Name} เลเวลมอน {info.LvMin}–{info.LvMax} เกินช่วงที่รับได้ {min}–{max}" : null;
     }
 
-    /// <summary>แมปสำรองตัวถัดไป (นับจาก BackupIndex) ที่เลเวลอยู่ในช่วง · null = ไม่มีเลย</summary>
+    string? ElementBlock(MapRef m) => _s.ExcludedMobElementReason(BookInfo(m));
+    string? MapBlock(MapRef m) => LevelBlock(m) ?? ElementBlock(m);
+
+    /// <summary>แมปสำรองตัวถัดไป (นับจาก BackupIndex) ที่เลเวลอยู่ในช่วงและไม่มีมอนธาตุที่งด · null = ไม่มีเลย</summary>
     MapRef? BackupInRange()
     {
         int n = _s.BackupMaps.Count;
         for (int i = 0; i < n; i++)
         {
             var m = _s.BackupMaps[(State.BackupIndex + i) % n];
-            if (LevelBlock(m) == null) return m;
+            if (MapBlock(m) == null) return m;
         }
         return null;
     }
 
     /// <summary>
-    /// แมปหลักเลเวลมอนเกินช่วงที่ตั้ง → ไปฟาร์มแมปสำรองที่อยู่ในช่วงแทน · กลับแมปหลักเองเมื่อเข้าช่วงแล้ว (เลเวลขึ้น/เปลี่ยนแมปหลัก/ปิดการจำกัด)
+    /// แมปหลักเลเวลมอนเกินช่วงหรือมีมอนธาตุที่ตั้งงด → ไปฟาร์มแมปสำรองแทน · กลับแมปหลักเองเมื่อเงื่อนไขผ่านแล้ว
     /// </summary>
     void CheckMainLevel(DateTimeOffset now)
     {
-        var why = LevelBlock(MainTarget);
+        var why = MapBlock(MainTarget);
         bool canBackup = _s.BackupEnabled && BackupInRange() != null;
         if (State.Goal == FarmGoal.Main && why != null && canBackup && State.QuotaMap == null && !(_mainLevelHoldUntil is { } h && now < h))
         {
@@ -214,7 +219,7 @@ public sealed partial class Engine
             State.MainOffLevel = true;
         }
         else if (State.Goal == FarmGoal.Backup && State.MainOffLevel && (why == null || !canBackup))
-            SetGoal(FarmGoal.Main, why == null ? "แมปหลักอยู่ในช่วงเลเวลที่รับได้แล้ว" : "ไม่มีแมปสำรองที่อยู่ในช่วงเลเวล กลับแมปหลัก", now);
+            SetGoal(FarmGoal.Main, why == null ? "แมปหลักพร้อมฟาร์มแล้ว (เลเวลและธาตุผ่าน)" : "ไม่มีแมปสำรองที่ผ่านเงื่อนไข กลับแมปหลัก", now);
     }
 
     /// <summary>แผนกินยาล่าสุด (สำหรับแสดงบนหน้าจอแอป)</summary>
@@ -228,6 +233,7 @@ public sealed partial class Engine
     bool IsCamp(string? map) => map != null && _s.CampNames.Contains(map);
     bool IsKnownFarmMap(string? map) => map != null &&
         (map == _s.MainMap.Name || map == State.AutoMain?.Name || map == State.QuotaMap?.Name || _s.BackupMaps.Any(b => b.Name == map) || map == State.LeftFarmMap
+         || (_s.PartySync == PartySyncMode.Follower && (map == _followLeader?.TargetMap?.Name || map == _followPrevMap))
          || State.MapStats.ContainsKey(map) || State.TestQueue?.Any(m => m.Name == map) == true
          || (_s.BossHuntOn || SeasonWantsBoss) && State.BossList?.Any(b => b.MapName == map || b.Area?.Any(a => a.Name == map) == true) == true);
 
@@ -275,6 +281,21 @@ public sealed partial class Engine
             State.StuckReason = null;
             State.CooldownUntilUtc = null;
         }
+        var curMain = MainTarget.Name;
+        if (State.LastMainMap != null && !string.IsNullOrEmpty(curMain) && State.LastMainMap != curMain)
+        {
+            State.MainUnsafeUntilUtc = null;
+            State.BackupDeadlineUtc = null;
+            State.BackupStartedUtc = null;
+            State.MainReturnOrderedUtc = null;
+            State.QuotaBackup = false;
+            State.QuotaMap = null;
+            if (State.StuckStep == "travel") { State.CooldownUntilUtc = null; State.StuckStep = State.StuckReason = null; State.Attempts.Clear(); }
+            if (State.Goal == FarmGoal.Backup)
+                SetGoal(FarmGoal.Main, $"เปลี่ยนแมปหลักเป็น {curMain}", now);
+            _log.Write("main_map_changed", new { from = State.LastMainMap, to = curMain });
+        }
+        State.LastMainMap = curMain;
         CheckDeadline(now);
         CheckMainLevel(now);
         var minMoneyAtMs = State.StartedUtc > DateTimeOffset.MinValue.AddMinutes(1)
@@ -342,6 +363,7 @@ public sealed partial class Engine
         _fightBoss = obs.Screen == GameScreen.InGame && !obs.IsDead && obs.FightingBoss is { Length: > 0 } fid ? (fid, obs.FightingBossName ?? fid) : null;
         UpdateBoss(now);
         UpdateAvoid(obs, now);
+        SyncPartyState(obs, now);
 
         // พักแอป (ดูอย่างเดียว): ปล่อยตัวทำอาชีพเสริมในเกม ไม่ให้ทำต่อเองระหว่างผู้ใช้เล่นเอง
         if (ObserveOnly && State.LifeJob != null && obs.Screen == GameScreen.InGame) await StopLifeAsync("พักแอป", ct);
@@ -408,6 +430,12 @@ public sealed partial class Engine
             {
                 State.Pending = null;
                 if (p.Key == "warp-camp" && CampWarpFailed("กดวาร์ปแล้วไม่ไป", LowRed(obs), now)) State.Attempts.Remove(p.Key);
+                else if (p.Key == "friend-warp")
+                {
+                    _friendWarpCooldownUntil = now + TimeSpan.FromSeconds(90);
+                    State.Attempts.Remove(p.Key);
+                    _log.Write("friend_warp_fallback", new { detail = $"ไม่เห็นผลบนจอภายในเวลา ({ExpectText(p)})" });
+                }
                 else Failed(p.Key, p.Title, $"ไม่เห็นผลบนจอภายในเวลา ({ExpectText(p)})", now);
             }
         }
@@ -627,6 +655,13 @@ public sealed partial class Engine
                 return Report(obs, $"{plan} · {warpWhy} จะเดินกลับแคมป์แทน", cmd);
             }
         }
+        if (!res.Ok && cmd is WarpToFriendCmd wtf)
+        {
+            _friendWarpCooldownUntil = now + TimeSpan.FromSeconds(90);
+            State.Attempts.Remove(key);
+            _log.Write("friend_warp_fallback", new { friend = wtf.FriendName, detail = res.Detail });
+            return Report(obs, $"{plan} · วาร์ปหน้าเพื่อนไม่ได้ ({res.Detail}) · ใช้วาร์ปแมป/ย้าย CH แทน", cmd);
+        }
         if (!res.Ok)
         {
             // ทดสอบ EXP: แมปที่วาร์ปไปไม่ได้/เวลไม่ถึง ข้ามทันที ไม่ต้องรอ 8 นาที
@@ -647,11 +682,14 @@ public sealed partial class Engine
                 RejectAvoidMap(res.Detail switch { FailCodes.NoWarp => "ยังไม่เคยไป วาร์ปไม่ได้", FailCodes.LevelOutOfRange => "เลเวลมอนเกินช่วงที่รับได้", FailCodes.MapNotFound => "หาแมปไม่เจอ", _ => res.Detail ?? "ไปไม่ได้" }, now);
                 return Report(obs, plan + " · ไปไม่ได้ เปลี่ยนแมปที่หลบบอส", cmd);
             }
-            if (cmd is TravelCmd && res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp && State.QuotaMap is { } rqm && State.Goal == FarmGoal.Main)
+            if (cmd is TravelCmd && State.QuotaMap is { } rqm && State.Goal == FarmGoal.Main
+                && (res.Detail is FailCodes.LevelOutOfRange or FailCodes.MapNotFound or FailCodes.NoWarp || State.Attempts.GetValueOrDefault(key) >= _s.MaxAttemptsPerStep))
             {
                 State.RejectedMaps[rqm.Name] = now + TimeSpan.FromHours(6);
                 _log.Write("mat_quota_map", new { action = "reject_unreachable", map = rqm.Name, detail = res.Detail });
                 State.QuotaMap = null;
+                State.CooldownUntilUtc = null;
+                State.StuckStep = State.StuckReason = null;
                 State.Attempts.Remove(key);
                 return Report(obs, $"{plan} · ไป {rqm.Name} ไม่ได้ ({res.Detail}) เลือกแมปโควต้าอื่น", cmd);
             }
@@ -701,6 +739,7 @@ public sealed partial class Engine
             return Report(obs, plan + " · ล้มเหลว: " + res.Detail, cmd);
         }
 
+        if (cmd is TravelCmd or ShopTripCmd or ChangeChannelCmd or ApplyGameAutoCmd or SetAutoCmd) _reloadAfterReopen = false;
         if (cmd is TravelCmd) State.IdleSinceUtc = null;
         if (cmd is WalkToCampCmd)
         {
@@ -975,8 +1014,11 @@ public sealed partial class Engine
             return ($"กระเป๋าหนัก {heavyPct}% · รอที่แคมป์ ลองไปขายใหม่ {retry}", null, null);
         }
 
+        if (FollowWaitStep(o, now) is { } fwait) return fwait;
+
         var target = Target;
-        var goalText = _boss is { } gb ? $"ล่าบอส {gb.Name}" + (gb.Area is { Count: > 0 } ga ? $" ย่าน{gb.MapName} แมป {Math.Min(State.BossAreaIndex + 1, ga.Count)}/{ga.Count}" : "") + (gb.End is { } ge ? $" (หมดรอบ {ToLocal(ge):HH:mm})" : "")
+        var goalText = _s.PartySync == PartySyncMode.Follower && _followLeader is { } fl ? $"ตามหัวตี้ {fl.Character} ({target.Name})"
+            : _boss is { } gb ? $"ล่าบอส {gb.Name}" + (gb.Area is { Count: > 0 } ga ? $" ย่าน{gb.MapName} แมป {Math.Min(State.BossAreaIndex + 1, ga.Count)}/{ga.Count}" : "") + (gb.End is { } ge ? $" (หมดรอบ {ToLocal(ge):HH:mm})" : "")
             : State.Avoid is { } ga2 ? $"หลบบอส {ga2.Boss} Lv {ga2.Lv} ที่ {ga2.From} ถึง {ToLocal(ga2.UntilUtc):HH:mm}"
             : State.QuotaMap is { } qtm ? $"แมปโควต้า {qtm.Name}"
             : State.QuotaBackup ? "สำรองโควต้า"
@@ -1015,6 +1057,7 @@ public sealed partial class Engine
             }
             // ทดสอบแมป EXP: ไม่ย้าย CH (กลับฐานรอ 60 วิแล้วเดินทางใหม่ เสียเกือบ 2 นาทีต่อแมป จับเวลาใหม่ทุกครั้ง)
             _hopWaitNote = null;
+            if (FollowChannelStep(o, now, target) is { } fch) return fch;
             if (State.TestQueue == null && HopCommand(o, now, target) is { } hop) return hop;
             var progressText = TrackProgress(o, now, goalText) + (_hopWaitNote is { } hw ? " · " + hw : "");
             var unstick = StuckCommand(o, now);
@@ -1084,8 +1127,7 @@ public sealed partial class Engine
             {
                 if (!fleeing && _s.TravelFightBack && o.HpPercent is { } shp && shp < _s.MinTravelHpPercent)
                     return ($"{goalText} · HP {shp:0}% · สู้/กินยาให้ถึง {_s.MinTravelHpPercent}% ก่อนไป {target.Name}", null, null);
-                return ($"{goalText} · ย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปไปเลย", Travel(o, target) with { FromField = true },
-                    ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+                return FollowTravelStep(o, now, target, $"{goalText} · ย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปไปเลย", fromField: true);
             }
             return ToCamp($"{goalText} · จะย้ายจาก {o.MapName} ไป {target.Name}: วาร์ปกลับแคมป์ก่อน", now);
         }
@@ -1313,7 +1355,7 @@ public sealed partial class Engine
         State.RestLastRiseUtc = null;
         State.Attempts.Remove("camp-potion");
         State.Attempts.Remove("rest");
-        return (text, Travel(o, target), ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+        return FollowTravelStep(o, now, target, text);
     }
 
     /// <summary>อยู่ที่แมปเป้าหมาย หรือโซนที่วาร์ปไปแมปนั้นแล้วเกมพาไปลง</summary>
@@ -1515,8 +1557,11 @@ public sealed partial class Engine
 
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? HopCommand(Observation o, DateTimeOffset now, MapRef target)
     {
-        if (!_s.ChannelHop || o.InParty || o.OthersOnMap is not { } others) { State.CrowdSinceUtc = null; return null; }
-        if (others >= Math.Max(1, _s.HopMinOthers))
+        if (_s.PartySync == PartySyncMode.Follower) { State.CrowdSinceUtc = null; return null; }
+        bool allowParty = _s.HopAllowInParty || _s.PartySync == PartySyncMode.Leader;
+        if (!_s.ChannelHop || (o.InParty && !allowParty) || o.OthersOnMap is not { } others) { State.CrowdSinceUtc = null; return null; }
+        int minOthers = Math.Max(1, _s.HopMinOthers);
+        if (others >= minOthers)
         {
             if (State.CrowdLastUtc is { } last && now - last > TimeSpan.FromSeconds(15)) State.CrowdSinceUtc = null;
             State.CrowdSinceUtc ??= now;
@@ -1532,7 +1577,7 @@ public sealed partial class Engine
             return null;
         }
         if (LowRed(o)) return null; // ยาใกล้หมด ให้ขั้นไปร้านทำก่อน
-        return ($"มีคนอื่น {others} คนใน {target.Name} (CH {o.Channel}) · กลับฐานแล้วย้าย CH", new ChangeChannelCmd(target, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300)),
+        return ($"มีคนอื่น {others} คนใน {target.Name} (CH {o.Channel}) · กลับฐานแล้วย้าย CH", new ChangeChannelCmd(target, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300), PartyHere: allowParty ? o.PartyOnMap : 0, MinOthers: minOthers),
             ("channel", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(30)));
     }
 
@@ -2214,7 +2259,8 @@ public sealed partial class Engine
     ChooseContext ChooseCtx(int lv)
     {
         if (State.EasierSetAtLevel is { } el && lv > el) { State.EasierThanLv = null; State.EasierSetAtLevel = null; }
-        return new ChooseContext(lv, State.EasierThanLv, _s.EasierMapMaxLevelBelow, State.MapStats, LatestCatalog);
+        return new ChooseContext(lv, State.EasierThanLv, _s.EasierMapMaxLevelBelow, State.MapStats, LatestCatalog,
+            ExcludeElements: _s.ExcludeMobElementsOn && _s.ExcludeMobElements.Count > 0 ? _s.ExcludeMobElements : null);
     }
 
     Observation? _prevFarm;
@@ -2360,7 +2406,7 @@ public sealed partial class Engine
     /// อ่านไม่ได้ไม่ทำให้รอบตรวจล้ม
     /// </summary>
     /// <summary>2 = ไม่มีดันเจี้ยนรายวันในรายชื่อแมป · 3 = มีอันดับ "แมพที่เหมาะกับเรา" ของเกม</summary>
-    public const int MapBookVersion = 5;
+    public const int MapBookVersion = 6;
 
     async Task MaybeReadMapBookAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
@@ -3072,7 +3118,7 @@ public sealed partial class Engine
             EndFarm("ตายซ้ำ เลือกแมปโควต้าใหม่");
             return;
         }
-        if (State.Goal == FarmGoal.Main && _s.BackupEnabled && _s.BackupMaps.Count > 0)
+        if (State.Goal == FarmGoal.Main && _s.BackupEnabled && _s.BackupMaps.Count > 0 && NextBackupAfterDeath(now))
         {
             // พักแมปหลักเท่ากับเวลาฟาร์มแมปสำรอง: ครบแล้วกลับแมปเดิมเลย
             State.MainUnsafeUntilUtc = now + TimeSpan.FromMinutes(_s.BackupMinutes);
@@ -3081,9 +3127,14 @@ public sealed partial class Engine
         }
         else if (State.Goal == FarmGoal.Backup && _s.BackupMaps.Count > 0 && State.BackupIndex % _s.BackupMaps.Count + 1 < _s.BackupMaps.Count)
         {
+            State.RejectedMaps[Target.Name] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
             State.BackupIndex++;
             EndFarm("ตายซ้ำ เปลี่ยนแมปสำรอง");
             _log.Write("death_guard", new { action = "next_backup", map = Target.Name });
+        }
+        else if (TrySwitchQuotaOnDeath(Target.Name, now))
+        {
+            return;
         }
         else
         {
@@ -3245,6 +3296,7 @@ public sealed partial class Engine
     /// <summary>Stop pressed: close the open farm segment and flush folded problems.</summary>
     public void Shutdown(string reason)
     {
+        StopPartySync();
         CancelTestIfAsked(_clock.UtcNow);
         EndFarm(reason);
         _log.Write("session_pause", new { reason });

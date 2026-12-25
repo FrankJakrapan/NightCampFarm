@@ -73,8 +73,10 @@ public sealed record Observation
     /// ทดสอบแมปเงินใช้ดูว่าฟาร์มได้ของมูลค่าเท่าไร · null = อ่านไม่ได้
     /// </summary>
     public long? LootValue { get; init; }
-    /// <summary>ผู้เล่นคนอื่นในแมปนี้ แชนแนลเดียวกัน (null = อ่านไม่ได้)</summary>
+    /// <summary>ผู้เล่นคนอื่นในแมปนี้ แชนแนลเดียวกัน (ไม่รวมคนในปาร์ตี้) · null = อ่านไม่ได้</summary>
     public int? OthersOnMap { get; init; }
+    /// <summary>จำนวนสมาชิกในปาร์ตี้ (ไม่รวมตัวเอง) ที่อยู่แมปเดียวกันตอนนี้</summary>
+    public int PartyOnMap { get; init; }
     /// <summary>หน้าเกมเปิด (โหลด) มากี่วินาทีแล้ว (null = อ่านไม่ได้)</summary>
     public long? PageUpSeconds { get; init; }
     /// <summary>บอสที่ยังไม่ตายซึ่งเห็นอยู่ใกล้ตัว (BossId) · ประกาศตำแหน่งบอสย่านในแชนแนลนี้</summary>
@@ -304,8 +306,14 @@ public static class BoostCards
     public static string NameOf(string kind) => All.FirstOrDefault(b => b.Kind == kind).Name ?? kind;
 }
 public sealed record UseBoostCmd(string Kind, string ItemId) : GameCommand($"ใช้{BoostCards.NameOf(Kind)} 1 ใบ (ใบเดิมหมดเวลาแล้ว)");
-/// <summary>มีคนอื่นในแมปฟาร์ม: วาร์ปกลับฐาน รอให้พ้นการต่อสู้ แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร (แอปพากลับไปฟาร์มต่อเอง)</summary>
-public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSeconds, bool ForDepleted = false) : GameCommand($"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH ที่ {FarmMap.Name} ไม่มีคน");
+/// <summary>มีคนอื่นในแมปฟาร์ม: วาร์ปกลับฐาน รอให้พ้นการต่อสู้ แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร (หรือคนน้อยสุดถ้าไม่ว่าง / ย้ายไป CH หัวตี้)</summary>
+public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSeconds, bool ForDepleted = false, int PartyHere = 0, string? TargetChannel = null, int MinOthers = 1)
+    : GameCommand(TargetChannel is { Length: > 0 } ch
+        ? $"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH {ch} ตามหัวตี้"
+        : $"ย้าย CH: กลับฐาน รอ {WaitSeconds} วิ แล้วย้ายไป CH ที่ {FarmMap.Name} ไม่มีคน (หรือไม่ว่าง → คนน้อยสุด)");
+/// <summary>ลูกตี้กด P → เพื่อน → วาร์ป เพื่อตามไปหาหัวตี้</summary>
+public sealed record WarpToFriendCmd(string FriendName, string? TargetChannel, MapRef? TargetMap)
+    : GameCommand($"วาร์ปตามหัวตี้ {FriendName} (หน้า เพื่อน)");
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");

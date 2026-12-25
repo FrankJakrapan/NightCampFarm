@@ -241,7 +241,10 @@ public partial class MainWindow
             string P(long? v) => v is { } x ? MarketText.Price(x, cur) : "–";
             var box = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             box.Children.Add(MkText(list.Total == 0 ? "ตอนนี้ไม่มีใครวางขาย"
-                : $"วางขายอยู่ {list.Total:N0} รายการ · {list.Pieces:N0} ชิ้น · ผู้ขาย {list.Sellers} คน" + (list.Complete ? "" : $" (อ่าน {list.List.Count} รายการที่ถูกสุด)"), 14, "Ink", bold: true));
+                : $"วางขายอยู่ตอนนี้ {list.Total:N0} รายการ · เหลือขาย {list.Pieces:N0} ชิ้น"
+                  + (list.StartPieces > list.Pieces ? $" (วางขายมา {list.StartPieces:N0} ชิ้น · ขายไปแล้ว {list.SoldInActive:N0} ชิ้น)" : "")
+                  + $" · ผู้ขาย {list.Sellers} คน"
+                  + (list.Complete ? "" : $" (อ่าน {list.List.Count} รายการที่ถูกสุด)"), 14, "Ink", bold: true));
             if (list.List.Count > 0)
                 box.Children.Add(MkText($"ถูกสุด {P(list.Cheapest)}  ·  แพงสุด {P(list.Dearest)}{(list.Complete ? "" : " (ในที่อ่านมา)")}  ·  ราคากลางที่วางอยู่ {P(list.Median)}", 14, "Ink"));
             if (list.List.Count > 0 && list.List[0].TaxPct > 0 && list.Cheapest is long low && low > 1)
@@ -253,8 +256,16 @@ public partial class MainWindow
         }
         if (list != null || hist != null)
             PnlMarketHead.Children.Add(MkText(hist is { } h
-                ? $"ซื้อขายจริง 7 วันล่าสุด: ขายไป {h.Sales:N0} ครั้ง" + (h.Pieces > 0 ? $" ({h.Pieces:N0} ชิ้น)" : "") + $" · ราคากลาง {h.Median:N0} · ต่ำสุด {h.Low:N0} · สูงสุด {h.High:N0} · ล่าสุด {h.Last:N0}"
-                : "ซื้อขายจริง 7 วันล่าสุด: ยังไม่มีใครซื้อชิ้นนี้", 13, "Muted", margin: new Thickness(0, 0, 0, 10)));
+                ? $"ซื้อขายจริง 7 วันล่าสุด: ขายออกแล้ว {(h.Pieces > 0 ? h.Pieces : h.Sales):N0} ชิ้น ({h.Sales:N0} ครั้ง) · ราคากลาง {h.Median:N0} · ต่ำสุด {h.Low:N0} · สูงสุด {h.High:N0} · ล่าสุด {h.Last:N0}"
+                : "ซื้อขายจริง 7 วันล่าสุด: ยังไม่มีใครซื้อชิ้นนี้", 13, "Muted", margin: new Thickness(0, 0, 0, 8)));
+        if (list?.SetInfo is { Count: > 0 } si)
+        {
+            var sb = new StackPanel();
+            foreach (var line in si) sb.Children.Add(MkText("• " + line, 12.5, line.StartsWith("เซ็ต", StringComparison.Ordinal) ? "InfoText" : "Ink", bold: line.StartsWith("เซ็ต", StringComparison.Ordinal)));
+            var card = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 0, 0, 10), Child = sb };
+            card.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+            PnlMarketHead.Children.Add(card);
+        }
     }
 
     void ShowMarketListings(MarketListings list)

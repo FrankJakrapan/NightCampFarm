@@ -174,6 +174,7 @@ public sealed class CharacterSwitchTests : IDisposable
         "_bookRefresh", "_seasonRefresh", // ตั้งใจสั่งอ่านใหม่ทันทีหลังเปลี่ยนตัว
         "_dpsLock", "_pauseCut", "_pauseLock", // ปุ่มพักของแอป ไม่ใช่ของตัวละคร
         "_enterWant", // ตัวที่แอปเพิ่งกดเข้าเล่น ต้องอยู่ข้ามการเปลี่ยนตัวไปจดช่องให้ตัวใหม่
+        "<PartySync>k__BackingField", // ไฟล์เชื่อม 2 จอที่ใช้ร่วมกันระหว่างตัวละคร
     ];
 
     /// <summary>เพิ่มตัวแปรใหม่ใน Engine แล้วลืมล้างตอนเปลี่ยนตัว = เทสนี้ไม่ผ่าน</summary>

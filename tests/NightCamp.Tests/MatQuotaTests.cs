@@ -122,6 +122,19 @@ public sealed class MatQuotaTests
                 Spawns = 30,
                 MatDrops = [new("mat_mid", "ของกลาง", 20, 0.25, true)] // 30 * 5 = 150
             },
+            new("", "แดนปีศาจแดง · Elite Zone", 92, 99)
+            {
+                Id = "elitezone",
+                Spawns = 32,
+                MatDrops = [new("mat_elite", "กรวดดาว", 95, 0.30, true)]
+            },
+            new("เหมือง", "ชั้นลึกในดันเจี้ยน", 90, 99)
+            {
+                Id = "dun1",
+                Dungeon = true,
+                Spawns = 45,
+                MatDrops = [new("mat_dun", "แร่ดัน", 95, 0.30, true)]
+            },
             new("เมือง", "ย่านวิหาร", 92, 99)
             {
                 Spawns = 39,
@@ -319,6 +332,154 @@ public sealed class MatQuotaTests
             var shop = Assert.IsType<ShopTripCmd>(rep.Sent);
             Assert.Equal(80, shop.Plan.MatQuotaMinPercent);
             Assert.True(shop.Plan.MatQuotaSellFromStore);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task DeathGuard_WhenNoBackupAndAutoFindMapOn_RotatesToNextQuotaMapInsteadOfResting()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-mq-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var clock = new ManualClock(T0);
+            var book = new List<MapInfo>
+            {
+                new("เหมือง", FakeWorld.Main, 62, 72) { Spawns = 30, MatDrops = [new("mat_main", "วัตถุดิบหลัก", 20, 0.3, true)] },
+                new("เมือง", "ย่านโกดังริมน้ำ", 74, 86) { Spawns = 35, MatDrops = [new("mat_auto", "วัตถุดิบออโต้", 28, 0.3, true)] },
+            };
+            var world = new FakeWorld(clock)
+            {
+                Level = 95,
+                Book = book,
+                MatEcon = new MatEconomySnapshot(1, 1, new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>()),
+            };
+            var s = new AppSettings
+            {
+                MainMap = new() { Region = "เหมือง", Name = FakeWorld.Main },
+                BackupEnabled = false,
+                BackupMaps = [],
+                LevelRangeOn = false,
+                MaxDeaths = 2,
+                DeathWindowMinutes = 10,
+                MapRestMinutes = 30,
+                MatQuotaOn = true,
+                MatQuotaMinPercent = 80,
+                MatQuotaAutoFindMap = true,
+                MatQuotaMinMonsterLv = 70,
+            };
+            var engine = new Engine(world, clock, s, new StateStore(Path.Combine(dir, "state.json")), new EventLog(Path.Combine(dir, "logs"), clock, s.Log, "boot"));
+
+            clock.Advance(TimeSpan.FromSeconds(5));
+            await engine.TickAsync(CancellationToken.None);
+            Assert.Equal(FakeWorld.Main, engine.CurrentTarget.Name);
+
+            // ตายครบ 2 ครั้งที่แมปหลัก (ไม่มีแมปรอง แต่เปิดหาแมปฟาร์มต่อ) -> ย้ายไปแมปฟาร์มถัดไปทันที ไม่พักที่แคมป์
+            for (int d = 0; d < 2; d++)
+            {
+                world.Hp = 0;
+                world.AutoOn = false;
+                world.Screen = GameScreen.Dead;
+                clock.Advance(TimeSpan.FromSeconds(5));
+                await engine.TickAsync(CancellationToken.None);
+                world.Screen = GameScreen.InGame;
+                world.Map = FakeWorld.Main;
+                world.Hp = 981;
+                world.AutoOn = true;
+                clock.Advance(TimeSpan.FromSeconds(5));
+                await engine.TickAsync(CancellationToken.None);
+            }
+            Assert.Null(engine.State.RestUntilUtc);
+            Assert.Equal("ย่านโกดังริมน้ำ", engine.State.QuotaMap?.Name);
+            Assert.Equal("ย่านโกดังริมน้ำ", engine.CurrentTarget.Name);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task ExcludeMobElements_SkipsEverywhereWhenEnabled_AllowsWhenDisabled()
+    {
+        var darkMap = new MapInfo("ที่ราบสูง", "สุสานมืด", 88, 95)
+        {
+            Id = "dark_map", Spawns = 42, ExpPct = 100, Elements = ["มืด"],
+            MatDrops = [new("mat_dark", "ผงมืด", 35, 0.3, true)],
+        };
+        var lightMap = new MapInfo("เมือง", "ทุ่งแสง", 86, 94)
+        {
+            Id = "light_map", Spawns = 36, ExpPct = 90, Elements = ["ศักดิ์สิทธิ์"],
+            MatDrops = [new("mat_light", "ผงแสง", 25, 0.25, true)],
+        };
+        var s = new AppSettings
+        {
+            ExcludeMobElementsOn = true,
+            ExcludeMobElements = ["มืด"],
+            MatQuotaMinPercent = 80,
+            MatQuotaMinMonsterLv = 70,
+            ExpTestMaps = 5,
+            MoneyTestMaps = 5,
+            ExpTestList = ["สุสานมืด", "ทุ่งแสง"],
+            MoneyTestList = ["สุสานมืด", "ทุ่งแสง"],
+        };
+        var econ = new MatEconomySnapshot(1, 1, new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>());
+        var book = new List<MapInfo> { darkMap, lightMap };
+
+        // 1. MatQuotaPlanner.PickBestMap ข้ามแมปธาตุมืดเมื่อเปิดใช้
+        Assert.Equal("ทุ่งแสง", MatQuotaPlanner.PickBestMap(book, s, econ, 95, new Dictionary<string, DateTimeOffset>(), T0)?.Name);
+
+        // 2. ExpTestPlan & MoneyTestPlan ข้ามทั้งลิสต์ที่ติ๊กและที่เลือกอัตโนมัติ
+        Assert.Equal(["ทุ่งแสง"], ExpTestPlan.Pick(book, s, 92).Select(m => m.Name));
+        Assert.Equal(["ทุ่งแสง"], MoneyTestPlan.Pick(book, s, 92).Select(m => m.Name));
+
+        // 3. MapChooser.Choose (AutoPickMap) ข้ามแมปธาตุมืด
+        var advice = new MapAdvice(50, [
+            new MapCandidate("สุสานมืด", "ที่ราบสูง", 88, 95, 100, true, null),
+            new MapCandidate("ทุ่งแสง", "เมือง", 86, 94, 90, true, null),
+        ], book);
+        var ctx = new ChooseContext(92, null, 10, new Dictionary<string, MapStat>(), book, ExcludeElements: s.ExcludeMobElements);
+        Assert.Equal("ทุ่งแสง", MapChooser.Choose(advice, "แมปเดิม", 70, 80, [], ctx)?.Name);
+
+        // 4. ปิดสวิตช์ = กลับมาเลือกแมปธาตุมืดได้ปกติ
+        s.ExcludeMobElementsOn = false;
+        Assert.Equal("สุสานมืด", MatQuotaPlanner.PickBestMap(book, s, econ, 95, new Dictionary<string, DateTimeOffset>(), T0)?.Name);
+        Assert.Equal(["สุสานมืด", "ทุ่งแสง"], ExpTestPlan.Pick(book, s, 92).Select(m => m.Name));
+
+        // 5. Engine: BackupMaps ข้ามแมปธาตุมืดทั้งรอบสำรองและหนีบอส (ไปแมปถัดไปที่ไม่ใช่มืด)
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-excl-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var clock = new ManualClock(T0);
+            var mainDark = new MapInfo("ที่ราบสูง", FakeWorld.Main, 85, 92) { Id = "main", Elements = ["มืด"] };
+            var bakDark = new MapInfo("ที่ราบสูง", "สำรองมืด", 80, 88) { Id = "bak_dark", Elements = ["มืด"] };
+            var bakWind = new MapInfo("ทุ่งลม", "สำรองลม", 80, 88) { Id = "bak_wind", Elements = ["ลม"] };
+            var world = new FakeWorld(clock) { Level = 90, Book = [mainDark, bakDark, bakWind] };
+            world.MapLevels["สำรองมืด"] = (80, 88);
+            world.MapLevels["สำรองลม"] = (80, 88);
+            var es = new AppSettings
+            {
+                MainMap = new() { Region = "ที่ราบสูง", Name = FakeWorld.Main },
+                BackupEnabled = true,
+                BackupMaps = [new() { Region = "ที่ราบสูง", Name = "สำรองมืด" }, new() { Region = "ทุ่งลม", Name = "สำรองลม" }],
+                LevelRangeOn = false,
+                ExcludeMobElementsOn = true,
+                ExcludeMobElements = ["มืด"],
+            };
+            var engine = new Engine(world, clock, es, new StateStore(Path.Combine(dir, "state.json")), new EventLog(Path.Combine(dir, "logs"), clock, es.Log, "boot"));
+            for (int i = 0; i < 6; i++) { clock.Advance(TimeSpan.FromSeconds(5)); await engine.TickAsync(CancellationToken.None); }
+            Assert.Equal(FarmGoal.Backup, engine.State.Goal);
+            Assert.Equal("สำรองลม", engine.CurrentTarget.Name);
+
+            // ปิดธาตุหลักเพื่อให้ CheckMainLevel กลับแมปหลัก แล้วมีบอสเกิดที่แมปหลัก -> AvoidBoss ต้องข้าม สำรองมืด ไป สำรองลม ด้วย
+            mainDark = mainDark with { Elements = ["ลม"] };
+            world.Book = [mainDark, bakDark, bakWind];
+            engine.RequestMapBookRefresh();
+            var at = clock.UtcNow.AddMinutes(1);
+            world.Bosses.Add(new BossInfo("b:1", "b1", "บอสทดสอบ", 90, FakeWorld.Main, FakeWorld.Main, false, at.AddMinutes(-5), at.AddMinutes(25), at.AddMinutes(85)));
+            es.AvoidBoss = true;
+            engine.RequestBossRefresh();
+            for (int i = 0; i < 6; i++) { clock.Advance(TimeSpan.FromSeconds(10)); await engine.TickAsync(CancellationToken.None); }
+            Assert.Equal("สำรองลม", engine.CurrentTarget.Name);
         }
         finally { Directory.Delete(dir, true); }
     }
