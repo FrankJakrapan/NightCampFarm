@@ -59,22 +59,7 @@ public partial class MainWindow
             }, limit.Token);
             if (!connected || ok == null) { TxtBagState.Text = NoGame; return; }
             if (ok != true) { TxtBagState.Text = $"{word} {row.Name} ไม่สำเร็จ · ลองกดอีกครั้ง"; return; }
-            if (uid is { } u)
-            {
-                _bag = _bag! with { Items = [.. _bag.Items.Select(i => i.U == u ? i with { Kept = on } : i)] };
-                if (on && _sellList.Has(u)) Unpick([u]);
-                foreach (var r in (LstBag.ItemsSource as List<BagRow>) ?? [])
-                    if (r.Item?.U == u) r.TakeKeep(Row(_bag.Items.First(i => i.U == u)));
-            }
-            else if (matId is { Length: > 0 } id)
-            {
-                _bag = _bag! with { Materials = [.. _bag.Materials.Select(m => m.Id == id ? m with { Locked = on } : m)] };
-                var us = _bag.Materials.Where(m => m.Id == id).Select(m => m.U).ToHashSet();
-                if (on && us.Where(_sellList.Has).ToList() is { Count: > 0 } picked) Unpick(picked);
-                foreach (var r in (LstBag.ItemsSource as List<BagRow>) ?? [])
-                    if (r.Mat?.Id == id) r.TakeKeep(Row(_bag.Materials.First(m => m.U == r.U)));
-            }
-            try { AtomicFile.WriteAllText(BagPath, System.Text.Json.JsonSerializer.Serialize(new BagFile(_bag, _market, _marketAt, _asks))); } catch (IOException) { }
+            ApplyLock(uid is { } u ? [u] : [], matId is { Length: > 0 } id ? [id] : [], on);
             _log?.Write("setting", new { lock_item = matId ?? uid?.ToString(), name = row.Name, on, in_store = row.Where == "คลัง" });
             TxtBagState.Text = $"{word} {row.Name} แล้ว";
         }

@@ -84,7 +84,7 @@ public partial class MainWindow
         public IBrush? AdviceBrush { get; set; }
         public string Blocked { get; set; } = "";
         public string? Why { get; set; }
-        public bool CanPick => Sell != null && !Sold;
+        public bool CanPick => (Sell != null || CanLock) && !Sold;
         /// <summary>เพิ่งขายออกไป: แถวยังอยู่ที่เดิม (กำลังเลื่อนดูอยู่จะได้ไม่กระโดด) จนกว่าจะเปลี่ยนตัวกรองหรือตรวจใหม่</summary>
         public bool Sold { get; private set; }
         public void MarkSold()
@@ -92,7 +92,7 @@ public partial class MainWindow
             (Sold, _picked, Blocked) = (true, false, "✓ ขายแล้ว");
             PropertyChanged?.Invoke(this, new(null));
         }
-        public string PickName => "เลือกขาย " + Name;
+        public string PickName => "เลือก " + Name;
         /// <summary>ปุ่ม 📌 ในแถว: เพิ่ม/เอาออกจากลิสต์ของที่เก็บไว้ (ทั้งชนิด ทุกชิ้นที่เป็นของชนิดเดียวกัน)</summary>
         public bool CanKeep { get; init; }
         public bool KeepOn { get; set; }
@@ -185,6 +185,7 @@ public partial class MainWindow
     {
         _bagBusy = busy;
         BtnBagRead.IsEnabled = BtnStoreRead.IsEnabled = BtnLockAll.IsEnabled = BtnUnlockAll.IsEnabled = !busy;
+        ShowLockPicked();
         ShowPutBar();
     }
 
@@ -591,6 +592,7 @@ public partial class MainWindow
         var can = (LstBag.ItemsSource as List<BagRow>)?.Where(r => r.CanPick).ToList() ?? [];
         CbBagAll.IsEnabled = can.Count > 0;
         CbBagAll.IsChecked = can.Count > 0 && can.All(r => r.Picked);
+        ShowLockPicked();
     }
 
     IBrush Ui(string key) => (IBrush)Res(key);
@@ -624,9 +626,9 @@ public partial class MainWindow
         bool keep = KeptGear(i.Id);
         return new BagRow
         {
-            U = i.U, MarketKey = i.MarketKey, BaseName = i.Name, Icon = IconOf(i.MarketKey), Sell = i.Blocked == null && !keep ? Pick(i) : null,
+            U = i.U, MarketKey = i.MarketKey, BaseName = i.Name, Icon = IconOf(i.MarketKey), Sell = CanSell(i) ? Pick(i) : null,
             CanKeep = i.Id.Length > 0 && !i.NoSale, KeepOn = keep,
-            CanLock = !locked, LockOn = i.Kept, CanPut = DepositPick.Can(i), PutOn = _put.Contains(i.U),
+            CanLock = CanLock(i), LockOn = i.Kept, CanPut = DepositPick.Can(i), PutOn = _put.Contains(i.U),
             Name = i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""),
             NameBrush = GameColor(i.RarityColor, "Ink"),
             Kind = string.Join(" · ", new[] { i.WTypeName ?? i.SlotName, i.ElementName, i.RarityName, i.Level > 0 ? $"Lv {i.Level}" : null, i.Usable ? null : "อาชีพเราใส่ไม่ได้" }.Where(x => !string.IsNullOrEmpty(x))),
@@ -648,7 +650,7 @@ public partial class MainWindow
             AdviceBrush = Ui(locked ? "Muted" : keep ? "GoodText" : advice switch { ItemAdvice.Keep => "GoodText", ItemAdvice.Sell => "BadText", ItemAdvice.Market => "InfoText", _ => "Ink" }),
             Blocked = locked ? "" : i.Kept ? "🔒 ล็อกอยู่" : _sellList.NoteOf(i.U) ?? "",
             Why = (i.Kept ? why + "\nล็อกอยู่ในเกม ปลดล็อกในเกมก่อนถึงจะเลือกขายได้" : why) + (keep ? KeptNote : ""),
-            Picked = _sellList.Has(i.U),
+            Picked = Ticked(i.U, CanSell(i)),
         };
     }
 
@@ -709,9 +711,9 @@ public partial class MainWindow
         bool keep = KeptMat(x.Id);
         return new BagRow
         {
-            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = x.CanSell && x.Count > 0 && !keep ? Pick(x) : null,
-            CanKeep = x.Id.Length > 0 && x.CanSell, KeepOn = keep, Picked = _sellList.Has(x.U), Mat = x,
-            CanLock = x.Id.Length > 0 && (x.CanSell || x.Locked), LockOn = x.Locked, CanPut = DepositPick.Can(x), PutOn = _put.Contains(x.U),
+            U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = CanSell(x) ? Pick(x) : null,
+            CanKeep = x.Id.Length > 0 && x.CanSell, KeepOn = keep, Picked = Ticked(x.U, CanSell(x)), Mat = x,
+            CanLock = CanLock(x), LockOn = x.Locked, CanPut = DepositPick.Can(x), PutOn = _put.Contains(x.U),
             Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ", Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",
@@ -759,14 +761,26 @@ public partial class MainWindow
 
     void BagPick_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is not BagRow { Sell: { } p }) return;
-        if (_sellList.Has(p.U)) Unpick([p.U]); else _sellList.Add([p]);
+        if ((sender as Control)?.DataContext is not BagRow { CanPick: true } row) return;
+        if (row.Sell is { } p) { if (_sellList.Has(p.U)) Unpick([p.U]); else _sellList.Add([p]); return; }
+        // ล็อกหรือเก็บไว้: ขายไม่ได้ แต่ติ๊กไว้ล็อก/ปลดล็อกได้
+        if (!_pick.Remove(row.U)) _pick.Add(row.U);
+        row.Picked = _pick.Contains(row.U);
+        ShowSellBar();
     }
 
     void BagAll_Click(object sender, RoutedEventArgs e)
     {
-        var can = ((List<BagRow>)LstBag.ItemsSource).Where(r => r.CanPick).Select(r => r.Sell!).ToList();
-        if (CbBagAll.IsChecked == true) _sellList.Add(can); else Unpick(can.Select(i => i.U).ToList());
+        var rows = ((List<BagRow>)LstBag.ItemsSource).Where(r => r.CanPick).ToList();
+        bool on = CbBagAll.IsChecked == true;
+        foreach (var r in rows.Where(r => r.Sell == null))
+        {
+            if (on) _pick.Add(r.U); else _pick.Remove(r.U);
+            r.Picked = on;
+        }
+        var can = rows.Where(r => r.Sell != null).Select(r => r.Sell!).ToList();
+        if (on) _sellList.Add(can); else Unpick(can.Select(i => i.U).ToList());
+        ShowSellBar();
     }
 
     /// <summary>ติ๊กออกระหว่างขาย = ชิ้นนั้นไม่ขายแล้ว หลอดจึงนับน้อยลงตาม</summary>
@@ -790,7 +804,7 @@ public partial class MainWindow
         else
         {
             foreach (var r in LstBag.ItemsSource as List<BagRow> ?? [])
-                if (!r.Sold && r.Picked != _sellList.Has(r.U)) r.Picked = !r.Picked;
+                if (!r.Sold && r.Picked != Ticked(r.U, r.Sell != null)) r.Picked = !r.Picked;
             ShowBagAll();
         }
         ShowSellBar();
@@ -804,6 +818,7 @@ public partial class MainWindow
         // เลือกเพิ่มหลังสั่งขายไปแล้ว: ยังไม่ขายจนกว่าจะกดยืนยัน (ไม่นับชิ้นที่รอบนี้ขายไม่ออก)
         int extra = Extra.Count;
         TxtSellSum.Text = picks.Count == 0 ? "ยังไม่ได้เลือกของขาย" : $"เลือกไว้ขาย {picks.Count} รายการ · ลุงโกโก้ให้ราว {picks.Sum(p => p.Price):N0} เหรียญ";
+        if (_pick.Count > 0) TxtSellSum.Text += $" · ติ๊กของที่ล็อกหรือเก็บไว้ {_pick.Count} รายการ (ไม่ถูกขาย)";
         long market = picks.Sum(p => MarketNet(p) ?? p.Price);
         TxtSellState.Text = extra > 0 ? $"เลือกเพิ่มอีก {extra} รายการ ยังไม่ได้สั่งขาย · กดปุ่มขายที่เพิ่มด้วย ถ้าจะขายต่อในรอบเดียวกัน" : _errand != null ? _errandText + "..." : _sellNote ?? when switch
         {
@@ -822,7 +837,7 @@ public partial class MainWindow
         BtnSellCancel.Content = _errand != null ? "หยุด" : _storeWait ? _putTrip ? "ไม่ฝากแล้ว" : "ไม่ตรวจคลังแล้ว" : "ยกเลิกการขาย";
         BtnSellNow.IsEnabled = BtnSellNext.IsEnabled = picks.Count > 0;
         BtnSellCancel.IsEnabled = !_saleStopping;
-        BtnSellClear.IsEnabled = idle && picks.Count > 0;
+        BtnSellClear.IsEnabled = idle && (picks.Count > 0 || _pick.Count > 0);
         ShowBagAll();
         ShowSaleBar();
     }
@@ -855,7 +870,7 @@ public partial class MainWindow
         _sellCancelled = true;
         _sellList.Order(SellWhen.NotYet);
     }
-    void SellClear_Click(object sender, RoutedEventArgs e) { _sellCancelled = true; _sellList.Clear(); }
+    void SellClear_Click(object sender, RoutedEventArgs e) { _sellCancelled = true; _pick.Clear(); _sellList.Clear(); SellListChanged(); }
 
     /// <summary>ขายแล้วเอาคืนไม่ได้: ให้ดูรายชื่อก่อนสั่งทุกครั้ง</summary>
     void OrderSale(SellWhen when)

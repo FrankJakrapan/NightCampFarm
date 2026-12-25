@@ -18,10 +18,12 @@ public partial class MainWindow
     /// <summary>ของที่เลือกไว้แต่ไม่อยู่ในกระเป๋าแล้ว (ฝาก/ขาย/ใช้ไปแล้ว) เอาออก · คนละตัวละคร = ล้างทั้งหมด</summary>
     void PrunePut()
     {
-        if (_putOwner != _bag?.Character) { _put.Clear(); _putNote = null; }
+        if (_putOwner != _bag?.Character) { _put.Clear(); _pick.Clear(); _putNote = null; }
         _putOwner = _bag?.Character;
         var can = PutPicks.Select(p => p.U).ToHashSet();
         _put.RemoveWhere(u => !can.Contains(u));
+        var tick = _bag is not { } b ? [] : b.Items.Where(i => CanLock(i) && !CanSell(i)).Select(i => i.U).Concat(b.Materials.Where(m => CanLock(m) && !CanSell(m)).Select(m => m.U)).ToHashSet();
+        _pick.IntersectWith(tick);
     }
 
     /// <summary>ปุ่ม 📦 ในแถว: เลือก/เลิกเลือกฝาก · ชิ้นที่จะฝากไม่อยู่ในลิสต์ขาย</summary>
