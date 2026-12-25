@@ -1839,7 +1839,7 @@ public partial class MainWindow : Window
         }
         Range(TbClickMin, TbClickMax, 0.2, 10); Range(TbWarpDelayMin, TbWarpDelayMax, 0.8, 10);
         // แท็บล่าบอส / ทดสอบแมป EXP (ใช้แถบบันทึกเดียวกัน)
-        R(TbBossWarpGap, 0, 300);
+        R(TbBossWarpGap, 0, 300); R(TbBossRestHours, 1, 24); R(TbBossRestMin, 1, 600);
         static string? Clock(string t) => AppSettings.ParseClock(t) == null ? "ใส่เวลาแบบ 08:00 (00:00–23:59)" : null;
         _rules[TbBossFrom] = () => Clock(TbBossFrom.Text);
         _rules[TbBossTo] = () => Clock(TbBossTo.Text);
@@ -2284,6 +2284,9 @@ public partial class MainWindow : Window
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
         CbBossPotion.IsChecked = _settings.BossPotionOn;
+        CbBossRest.IsChecked = _settings.BossRestOn;
+        TbBossRestHours.Text = _settings.BossRestAfterHours.ToString();
+        TbBossRestMin.Text = _settings.BossRestMinutes.ToString();
         CbBossHours.IsChecked = _settings.BossHoursOn;
         TbBossFrom.Text = _settings.BossHoursFrom;
         TbBossTo.Text = _settings.BossHoursTo;
@@ -2297,11 +2300,15 @@ public partial class MainWindow : Window
         bool hunt = CbBossHunt.IsChecked == true, hoursOn = CbBossHours.IsChecked == true, potion = CbBossPotion.IsChecked == true;
         int gap = int.Parse(TbBossWarpGap.Text.Trim());
         string from = Clock(TbBossFrom), to = Clock(TbBossTo);
-        bool changed = hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
+        bool restOn = CbBossRest.IsChecked == true;
+        int restHours = int.Parse(TbBossRestHours.Text!.Trim()), restMin = int.Parse(TbBossRestMin.Text!.Trim());
+        bool restChanged = restOn != s.BossRestOn || restHours != s.BossRestAfterHours || restMin != s.BossRestMinutes;
+        s.BossRestOn = restOn; s.BossRestAfterHours = restHours; s.BossRestMinutes = restMin;
+        bool changed = restChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
         s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
         TbBossFrom.Text = from; TbBossTo.Text = to;
         if (!changed) return;
-        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_hours = hoursOn ? $"{from}-{to}" : "off" });
+        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
         // เปิดล่า/เข้าช่วงเวลาล่า: อ่านตารางบอสใหม่เลย ไม่รอรอบ 10 นาทีของตอนไม่ได้ล่า
         if (hunt) _engine?.RequestBossRefresh();
         RenderBosses();
@@ -2662,6 +2669,7 @@ public partial class MainWindow : Window
         TxtBossNow.Text = (_engine?.CurrentBoss is { } cb ? $"กำลังล่า {cb.Name} ที่ {_engine.CurrentTarget.Name}" + (cb.Area is { Count: > 0 } ca ? $" (ไล่ดูแมป {Math.Min(_engine.State.BossAreaIndex + 1, ca.Count)}/{ca.Count} ในย่าน{cb.MapName})" : "") + (cb.End is { } ce ? $" · หมดรอบ {Hm(ce)}" : "")
             : !_settings.BossHuntOn ? "ปิดอยู่ · เปิดแล้วแอปจะไปตีบอสที่เลือกตอนเกิด แล้วกลับมาฟาร์มแมปหลักเอง"
             : picks.Count == 0 ? "เปิดอยู่ แต่ยังไม่ได้เลือกบอส"
+            : _engine is { } re && re.BossResting(DateTimeOffset.UtcNow) ? $"เปิดอยู่ · พักตีบอสถึง {Hm(re.State.BossRestUntilUtc!.Value)} ฟาร์มแมปหลักไปก่อน"
             : !_settings.BossHoursAllow(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Tz()).TimeOfDay) ? $"เปิดอยู่ · นอกช่วงเวลาล่าบอส ({_settings.BossHoursFrom}–{_settings.BossHoursTo} น.) ฟาร์มแมปหลักไปก่อน"
             : "เปิดอยู่ · ตอนนี้ไม่มีบอสที่เลือกเกิดอยู่ ฟาร์มแมปหลักไปก่อน") + table;
     }

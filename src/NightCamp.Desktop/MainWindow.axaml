@@ -2463,6 +2463,14 @@
                                     <TextBox Text="" x:Name="TbBossTo" IsEnabled="{Binding #CbBossHours.IsChecked}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
                                     <TextBlock Text="น." Classes="label" VerticalAlignment="Center"/>
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="20,0,0,0">
+                                    <CheckBox x:Name="CbBossRest" MinWidth="0" Content="พักตีบอส เมื่อตีต่อเนื่องครบ" VerticalAlignment="Center" Margin="0,0,6,0"
+                                              ToolTip.Tip="ระหว่างพักแอปฟาร์มแมปหลัก ไม่ไปหาบอส · ตัวที่กำลังตีอยู่ตีให้จบก่อน · ว่างจากบอสนานเท่าเวลาพัก = เริ่มนับใหม่"/>
+                                    <TextBox Text="" x:Name="TbBossRestHours" IsEnabled="{Binding #CbBossRest.IsChecked}" Width="52" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="ตีต่อเนื่องกี่ชั่วโมง (1–24)"/>
+                                    <TextBlock Text="ชม. พัก" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox Text="" x:Name="TbBossRestMin" IsEnabled="{Binding #CbBossRest.IsChecked}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="พักกี่นาที (1–600)"/>
+                                    <TextBlock Text="นาที" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </WrapPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                                 <Button Content="🔃 อ่านตารางบอส" Click="BossRefresh_Click" Classes="btn2" Margin="0"/>

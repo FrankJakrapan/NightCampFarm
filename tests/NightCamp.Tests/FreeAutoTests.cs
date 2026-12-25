@@ -1374,6 +1374,30 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task BossRest_AfterTheSetHours_FinishesThisBoss_ThenRestsAndHuntsAgain()
+    {
+        _s.BossRestOn = true; _s.BossRestAfterHours = 1; _s.BossRestMinutes = 30;
+        AddBoss(TimeSpan.FromHours(4));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(70));
+        Assert.Equal(BossMapName, _w.Map); // เกินชั่วโมงแล้วแต่ตัวเดิมยังไม่จบ
+        Assert.Null(e.State.BossRestUntilUtc);
+        e.State.BossSkip.Clear();
+        _w.BossKilled = true;
+        await Run(e, TimeSpan.FromMinutes(3));
+        _w.BossKilled = false; e.State.BossSkip.Clear(); // บอสเกิดใหม่ระหว่างพัก
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.True(e.BossResting(_clock.UtcNow));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        await Run(e, TimeSpan.FromMinutes(30));
+        log.Dispose();
+        Assert.False(e.BossResting(_clock.UtcNow));
+        Assert.Equal(BossMapName, _w.Map);
+        Assert.Equal(["start", "end"], Events("boss_rest").Select(x => x["action"]!.ToString()));
+    }
+
+    [Fact]
     public async Task BossHuntEnds_FarmMapGetsGameAutoRightAway()
     {
         // จบล่าบอสแล้ววาร์ปกลับแมปฟาร์ม: ตั้ง AUTO ของแมปนั้น (เลือกมอน) ทันทีที่ถึง ไม่รอ 1 นาทีนับจากตั้งครั้งก่อนที่แมปบอส

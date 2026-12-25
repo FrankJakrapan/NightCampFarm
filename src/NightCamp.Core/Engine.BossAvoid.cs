@@ -64,7 +64,7 @@ public sealed partial class Engine
         foreach (var b in State.BossList ?? [])
         {
             if (CharLv is > 0 and var lv && b.Lv < lv - _s.AvoidBossLvBelow) continue; // บอสอ่อนกว่าเรามาก ไม่ต้องหนี
-            if (_s.BossHuntOn && _s.BossPicks.Any(p => p.Key == b.Key)) continue;       // ตั้งใจไปล่าตัวนี้อยู่แล้ว
+            if (_s.BossHuntOn && !BossResting(now) && _s.BossPicks.Any(p => p.Key == b.Key)) continue;       // ตั้งใจไปล่าตัวนี้อยู่แล้ว
             bool seen = _bossSightings.TryGetValue(m.Name, out var s) && s.BossId == b.BossId && now < s.Until;
             if (BossWatch.Fixed(b, m))
             {

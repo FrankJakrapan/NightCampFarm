@@ -51,6 +51,10 @@ public sealed class AppSettings
     /// <summary>ระหว่างไปตีบอส กินยาแดงที่ 70% แทนจุดกินตอนฟาร์ม · จบแล้วกลับเป็นค่าเดิม</summary>
     public bool BossPotionOn { get; set; }
     /// <summary>ล่าบอสเฉพาะช่วงเวลา (เวลาเครื่อง HH:mm) · นอกช่วง = ไม่ไปหาบอส ฟาร์มแมปหลัก · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน · เท่ากัน = ทั้งวัน</summary>
+    /// <summary>ล่าบอสต่อเนื่องครบ BossRestAfterHours ชั่วโมง แล้วพักล่าบอส BossRestMinutes นาที (ฟาร์มแมปหลัก) · บอสที่กำลังตีอยู่ตีให้จบก่อน</summary>
+    public bool BossRestOn { get; set; }
+    public int BossRestAfterHours { get; set; } = 2;
+    public int BossRestMinutes { get; set; } = 30;
     public bool BossHoursOn { get; set; }
     public string BossHoursFrom { get; set; } = "08:00";
     public string BossHoursTo { get; set; } = "00:00";
