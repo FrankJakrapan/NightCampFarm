@@ -77,8 +77,8 @@ public sealed class AppDialog : Window
         var kind = icon != MessageBoxImage.None ? icon : buttons == MessageBoxButton.OK ? MessageBoxImage.Information : MessageBoxImage.Question;
         var (glyph, bg, fg) = kind switch
         {
-            MessageBoxImage.Error => ("✕", "Danger", "HeaderInk"),
-            MessageBoxImage.Warning => ("!", "Warn", "HeaderInk"),
+            MessageBoxImage.Error => ("✕", "Danger", "OnColor"),
+            MessageBoxImage.Warning => ("!", "Warn", "OnColor"),
             MessageBoxImage.Question => ("?", "Accent", "AccentFg"),
             _ => ("i", "InfoText", "WindowBg"),
         };

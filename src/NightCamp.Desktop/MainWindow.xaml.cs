@@ -113,8 +113,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        SizeChanged += (_, e) => { CompactHeader(e.NewSize.Width < 1120); CompactNav(e.NewSize.Width < 1080); };
+        SizeChanged += (_, e) => CompactNav(e.NewSize.Width < 1080);
         KeyDown += SaveShortcut;
+        SetupFind();
+        LstBag.Tapped += BagRow_Tapped;
         Directory.CreateDirectory(Root);
         _settings = AppSettings.Load(SettingsPath);
         bool firstRun = !File.Exists(SettingsPath) || File.Exists(FirstRunMarker);
@@ -330,7 +332,8 @@ public partial class MainWindow : Window
     }
 
     // สีสถานะชุดเดียวกับปุ่มหลัก ใช้ได้ทั้งสองธีม (ตัวอักษรขาว)
-    const string PillRun = "#2F8A5B", PillWarn = "#A8731F", PillIdle = "#4A4D55";
+    const string PillRun = "#2A7D52", PillWarn = "#94610F", PillIdle = "#566074";
+    static readonly IBrush RunBrush = new SolidColorBrush(Color.Parse(PillRun));
 
     void SetPill(string text, string color)
     {
@@ -338,25 +341,31 @@ public partial class MainWindow : Window
         Pill.Background = new SolidColorBrush(Color.Parse(color));
     }
 
-    /// <summary>หน้าต่างแคบ: ปุ่มคำอธิบายและปุ่มธีมเหลือแค่ไอคอน ให้แถบหัวอยู่บรรทัดเดียว</summary>
-    void CompactHeader(bool on)
+    /// <summary>หน้าต่างแคบ: เมนูหลักเหลือแต่ไอคอน (ชื่ออยู่ใน tooltip) ให้เนื้อหากว้างขึ้น</summary>
+    void CompactNav(bool on)
     {
+        FrameGrid.ColumnDefinitions[0].Width = new GridLength(on ? 74 : 212);
+        LstMain.Classes.Set("compact", on);
+        TxtBrand.IsVisible = !on;
+        foreach (var item in LstMain.Items.OfType<ListBoxItem>())
+        {
+            var name = ((DockPanel)item.Content!).Children.OfType<TextBlock>().Last();
+            name.IsVisible = !on;
+            ToolTip.SetTip(item, on ? name.Text : null);
+        }
+        // ไอคอนหมวดตั้งค่ากินที่จนตกบรรทัด · ตารางกระเป๋าแคบเกินจะใส่ทุกคอลัมน์
+        foreach (var item in LstNav.Items.OfType<ListBoxItem>())
+            ((DockPanel)item.Content!).Children.OfType<TextBlock>().First().IsVisible = !on;
+        Resources["BagStatW"] = new GridLength(on ? 0 : 1, GridUnitType.Star);
+        Resources["BagStatVis"] = !on;
+        SideBox.Margin = on ? new Thickness(10, 8, 10, 6) : new Thickness(10, 14, 10, 12);
+        BoxBrand.Margin = new Thickness(10, 0, 0, on ? 6 : 14);
+        BoxFind.Width = on ? 170 : 210;
         BtnHelp.Content = on ? "❓" : "❓ คำอธิบาย";
         BtnThemeLight.Content = on ? "☀" : "☀ สว่าง";
         BtnThemeDark.Content = on ? "🌙" : "🌙 มืด";
-        TxtInstance.MaxWidth = on ? 60 : 120;
-    }
-
-    /// <summary>หน้าต่างแคบ: เมนูหมวดเหลือแต่ไอคอน (ชื่อหมวดอยู่ใน tooltip) ให้เนื้อหากว้างขึ้น</summary>
-    void CompactNav(bool on)
-    {
-        SettingsLayoutGrid.ColumnDefinitions[0].Width = new GridLength(on ? 92 : 248);
-        foreach (var item in LstNav.Items.OfType<ListBoxItem>())
-        {
-            if (item.Content is not DockPanel dock || dock.Children.OfType<StackPanel>().FirstOrDefault() is not { } text) continue;
-            text.IsVisible = !(on);
-            ToolTip.SetTip(item, on ? text.Children.OfType<TextBlock>().First().Text : null);
-        }
+        BtnVersion.FontSize = on ? 11 : 13;
+        TxtInstance.MaxWidth = on ? 80 : 160;
     }
 
     void SetProblem(string? text)
@@ -390,7 +399,7 @@ public partial class MainWindow : Window
             _ => "ยังอ่านหน้าจอเกมไม่ได้",
         };
         DashAutoText.Text = o.AutoOn ? "AUTO เปิด" : "AUTO ปิด";
-        DashAuto.SetResourceReference(Border.BackgroundProperty, o.AutoOn ? "Accent" : "Coal");
+        if (o.AutoOn) DashAuto.Background = RunBrush; else DashAuto.SetResourceReference(Border.BackgroundProperty, "Coal");
 
         DashHpText.Text = o.Hp is { } hp && o.HpMax is { } hm ? $"{hp:#,0} / {hm:#,0}" : "–";
         Fill(DashHpGrid.ColumnDefinitions[0], DashHpGrid.ColumnDefinitions[1], o.Hp, o.HpMax);
@@ -585,6 +594,8 @@ public partial class MainWindow : Window
         PickChip(ChipWeight, (Math.Clamp((int)Math.Round(s.ShopWeightPercent / 5.0) * 5, 40, 90)).ToString());
         CbBuyPotions.IsChecked = s.BuyPotions;
         CbBrewPotions.IsChecked = s.BrewPotions;
+        CbBrewSwift.IsChecked = s.BrewSwift;
+        TbBrewSwift.Text = s.BrewSwiftTo.ToString();
         CbManageAuto.IsChecked = s.ManageGameAuto;
         PickChip(ChipMonsters, s.AutoAllMonsters ? "all" : "game");
         CbAutoBoss.IsChecked = s.AutoBoss;
@@ -929,6 +940,8 @@ public partial class MainWindow : Window
             s.AutoSpPercent = int.Parse(ChipTag(ChipAutoSp));
             s.BuyPotions = CbBuyPotions.IsChecked == true;
             s.BrewPotions = CbBrewPotions.IsChecked == true;
+            s.BrewSwift = CbBrewSwift.IsChecked == true;
+            s.BrewSwiftTo = I(TbBrewSwift.Text, 5, 100);
             s.ManageGameAuto = CbManageAuto.IsChecked == true;
             s.AutoAllMonsters = ChipTag(ChipMonsters) == "all";
             s.AutoBoss = CbAutoBoss.IsChecked == true;
@@ -1603,14 +1616,17 @@ public partial class MainWindow : Window
     {
         bool show = !PnlBagFilter.IsVisible;
         PnlBagFilter.IsVisible = show;
-        BtnToggleBagFilter.Content = show ? "🔽 ซ่อนตัวกรอง" : "🔼 แสดงตัวกรอง";
+        // พับไว้แต่ยังกรองอยู่: บอกที่ปุ่ม จะได้ไม่งงว่าของหายไปไหน
+        bool active = new[] { CbBagUsable, CbBagNotOurs, CbBagHide }.Any(c => c.IsChecked == true)
+            || new[] { CbBagWear, CbBagWeapon, CbBagElement, CbBagStars }.Any(c => c.IsVisible && c.SelectedIndex > 0);
+        BtnToggleBagFilter.Content = show ? "▴ ซ่อนตัวกรอง" : active ? "▾ ตัวกรอง (กำลังกรองอยู่)" : "▾ ตัวกรองและเรียงลำดับ";
     }
 
-    void ToggleBossFilter_Click(object? sender, RoutedEventArgs e)
+    void ToggleBagEvery_Click(object? sender, RoutedEventArgs e)
     {
-        bool show = !PnlBossFilter.IsVisible;
-        PnlBossFilter.IsVisible = show;
-        BtnToggleBossFilter.Content = show ? "🔍 ซ่อนค้นหา" : "🔍 ค้นหา";
+        bool show = !PnlBagEvery.IsVisible;
+        PnlBagEvery.IsVisible = show;
+        BtnToggleBagEvery.Content = (show ? "▴" : "▾") + " ทำกับทุกชิ้น";
     }
 
     void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); } } }
@@ -1693,6 +1709,9 @@ public partial class MainWindow : Window
                       + (CbBackup.IsChecked == true ? $" · สำรอง {backups} แมป" + (CbAvoidBoss.IsChecked == true ? " · หนีบอส" : "") : " · ไม่ใช้สำรอง")
                       + (CbChannelHop.IsChecked == true ? " · ย้าย CH หนีคน" : "");
         TxtStartMap.Text = NavMap.Text.Split(" · ")[0];
+        bool noMap = CbMainMap.SelectedItem is not MapItem;
+        BtnDashMap.Content = noMap ? "⚠ ยังไม่ได้เลือกแมปหลัก · เลือกก่อนเริ่มฟาร์ม →" : $"📍 แมปหลัก: {TxtStartMap.Text} · เปลี่ยน →";
+        BtnDashMap.SetResourceReference(ForegroundProperty, noMap ? "DirtyText" : "InfoText");
         TxtStartElement.Text = Name(CbElement);
         NavStart.Text = $"ช่อง {(CbSlot.SelectedItem as ComboBoxItem)?.Tag} · {Name(CbServer)}";
         NavPotion.Text = $"ดื่มที่ HP {ChipTag(ChipAutoHp)}% · ซื้อเมื่อเหลือ {TbMinRed.Text.Trim()} ให้ครบ {TbBuyRed.Text.Trim()}";
@@ -1715,6 +1734,8 @@ public partial class MainWindow : Window
         UpdateNavSummaries();
         TxtDirty.IsVisible = on; BtnDiscard.IsVisible = on;
         if (on) TxtSaved.Text = "";
+        BtnSave.Classes.Set("btn", on);
+        BtnSave.Classes.Set("btn2", !on);
         ShowSaveBar();
     }
 
@@ -1749,7 +1770,7 @@ public partial class MainWindow : Window
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
         R(TbDeathRestMin, 1, 480); R(TbMaxDeaths, 1, 20); R(TbDeathWindow, 5, 480);
         R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300);
-        R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbKeepBestWeaponCount, 1, 20);
+        R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbBrewSwift, 5, 100); R(TbKeepBestWeaponCount, 1, 20);
         R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);
         R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);
         R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
@@ -1790,7 +1811,7 @@ public partial class MainWindow : Window
 
         // ช่องที่มีปุ่ม −/+ และหน่วยอยู่ข้าง ๆ: ข้อความผิดอยู่ใต้ทั้งแถว
         foreach (var tb in _rules.Keys) _errors[tb] = AddErrorLine(tb.Parent is StackPanel { Orientation: Orientation.Horizontal } row ? row : tb);
-        _mainMapErr = AddErrorLine((Control)CbMainMap.Parent);
+        _mainMapErr = AddErrorLine(BoxMainMap);
     }
 
     /// <summary>ข้อความแจ้งค่าผิดใต้ช่องนั้นเลย</summary>
@@ -2098,7 +2119,7 @@ public partial class MainWindow : Window
         SumDeaths.SetResourceReference(TextBlock.ForegroundProperty, n.Deaths > 0 ? "BadText" : "Ink");
         SumPotions.Text = n.Potions.ToString();
         SumRecover.Text = n.RecoverOk.ToString();
-        SumRecoverFail.Text = n.RecoverFail > 0 ? $"ครั้ง · ไม่สำเร็จ {n.RecoverFail} ครั้ง" : "ครั้ง · ไม่มีที่ไม่สำเร็จ";
+        SumRecoverFail.Text = n.RecoverFail > 0 ? $"ครั้ง · พลาด {n.RecoverFail}" : "ครั้ง";
         SumRecoverFail.SetResourceReference(TextBlock.ForegroundProperty, n.RecoverFail > 0 ? "BadText" : "Muted");
 
         RenderDeaths(n, At);

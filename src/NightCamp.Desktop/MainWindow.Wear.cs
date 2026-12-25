@@ -55,7 +55,7 @@ public partial class MainWindow
     DockPanel WearItem(BagItem i)
     {
         var pic = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(8), Padding = new Thickness(3), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top, Child = new Image { Source = IconOf(i.MarketKey), Stretch = Stretch.Uniform } };
-        pic.SetResourceReference(Border.BackgroundProperty, "HeaderBg");
+        pic.SetResourceReference(Border.BackgroundProperty, "GameTile");
         DockPanel.SetDock(pic, Dock.Left);
         var name = Text(i.Name + (i.Refine > 0 ? $" +{i.Refine}" : ""), "Ink", 15, weight: FontWeight.SemiBold);
         name.Foreground = GameColor(i.RarityColor, "Ink");
