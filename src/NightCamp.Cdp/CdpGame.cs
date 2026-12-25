@@ -590,6 +590,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 RestCmd => await ClickSelector("#sq [data-a=rest]", ct)
                     ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มพักฟื้น"),
                 SetAutoCmd c => await SetAuto(c, ct),
+                WearSetCmd c => await WearSet(c, ct),
                 SetAutoPotionCmd c => await SetAutoPotion(c, ct),
                 ShopTripCmd c => await ShopTripAndPost(c.Plan, ct),
                 MarketPostCmd c => await MarketPostTrip(c, ct),
@@ -1440,7 +1441,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     let weak = []; try { weak = ATK.map(x => [x, NC.elementMod(x, el)]).filter(x => x[1] >= 1.2).sort((x, y) => y[1] - x[1]).map(x => TH(x[0])); } catch (e) {}
                     let drops = []; try { drops = NC.MapDrops.dropsOf(b.boss, { lv: [b.lv || 1, b.lv || 1], boss: true }).map(d => ({
                       name: (d.kind === 'mat' ? (NC.MATERIALS[d.id] || {}).name : (NC.ITEMS[d.id] || {}).name) || d.id, kind: KIND[d.kind] || d.kind || '', pct: +d.pct || 0, n: d.n ? String(d.n) : null })); } catch (e) {}
-                    return { el: TH(el), weak, drops };
+                    const hits = {}; try { for (const x of NC.ELEMENTS) hits[TH(x)] = +NC.elementMod(x, el) || 0; } catch (e) {}
+                    return { el: TH(el), weak, drops, hits };
                   };
                   return JSON.stringify(a.bosses.filter(b => b && b.boss && (b.map || b.area)).map(b => { const id = b.map || b.area, m = NC.MAPS && NC.MAPS[id];
                     return { key: b.key, boss: b.boss, name: b.name || b.boss, lv: b.lv || 0, map: id, mapName: (m && m.name) || (R.where ? R.where(b) : id),
@@ -1474,10 +1476,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     ? [.. dr.EnumerateArray().Select(x => new BossDrop(x.GetProperty("name").GetString() ?? "", x.GetProperty("kind").GetString() ?? "",
                         x.GetProperty("pct").GetDouble(), x.TryGetProperty("n", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null))]
                     : null;
+                var hits = b.TryGetProperty("hits", out var hs) && hs.ValueKind == JsonValueKind.Object
+                    ? hs.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Number).ToDictionary(x => x.Name, x => x.Value.GetDouble()) : null;
                 list.Add(new BossInfo(S("key"), S("boss"), S("name"), lv, S("map"), S("mapName"),
                     b.TryGetProperty("roam", out var ro) && ro.ValueKind == JsonValueKind.True, T(b, "start"), T(b, "end"), T(b, "next"), area is { Count: > 0 } ? area : null,
                     S("el") is { Length: > 0 } el ? el : null, weak, drops)
-                    { DownHere = b.TryGetProperty("down", out var dn) && dn.ValueKind == JsonValueKind.True });
+                    { DownHere = b.TryGetProperty("down", out var dn) && dn.ValueKind == JsonValueKind.True, Hits = hits is { Count: > 0 } ? hits : null });
             }
             return list;
         }

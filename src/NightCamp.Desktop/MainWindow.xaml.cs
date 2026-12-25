@@ -479,6 +479,7 @@ public partial class MainWindow : Window
             {
                 if (s.BossList is { } bl) _bosses = bl;
                 _bossKills = _bossKillsShown = s.BossKills;
+                _weaponSets = s.WeaponSets ?? _weaponSets;
                 ShowAvoidBoss();
                 if (s.BossWiki is { Count: > 0 } bw) { _bossWiki = bw; _wikiAt = s.WikiAt; }
                 _bossShownAt = s.BossListUtc;
@@ -2223,6 +2224,7 @@ public partial class MainWindow : Window
     // ---------- ล่าบอส ----------
 
     List<BossInfo> _bosses = [];
+    List<WeaponSet>? _weaponSets;
     Dictionary<string, BossWiki>? _bossWiki;
     DateTimeOffset? _wikiAt;
     DateTimeOffset? _bossShownAt;
@@ -2246,6 +2248,7 @@ public partial class MainWindow : Window
             var st = new StateStore(StatePath).Load();
             _bosses = st?.BossList ?? [];
             _bossKills = st?.BossKills;
+            _weaponSets = st?.WeaponSets;
             _bossWiki = st?.BossWiki; _wikiAt = st?.WikiAt;
         }
         catch (Exception) { _bosses = []; }
@@ -2262,6 +2265,8 @@ public partial class MainWindow : Window
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
         CbBossPotion.IsChecked = _settings.BossPotionOn;
+        CbBossSet.IsChecked = _settings.BossSetOn;
+        CbBossSetMain.SelectedIndex = Math.Clamp(_settings.BossSetMain, 1, 3) - 1;
         CbBossRest.IsChecked = _settings.BossRestOn;
         TbBossRestHours.Text = _settings.BossRestAfterHours.ToString();
         TbBossRestMin.Text = _settings.BossRestMinutes.ToString();
@@ -2281,12 +2286,16 @@ public partial class MainWindow : Window
         bool restOn = CbBossRest.IsChecked == true;
         int restHours = int.Parse(TbBossRestHours.Text!.Trim()), restMin = int.Parse(TbBossRestMin.Text!.Trim());
         bool restChanged = restOn != s.BossRestOn || restHours != s.BossRestAfterHours || restMin != s.BossRestMinutes;
+        bool setOn = CbBossSet.IsChecked == true;
+        int setMain = Math.Max(0, CbBossSetMain.SelectedIndex) + 1;
+        bool setChanged = setOn != s.BossSetOn || setMain != s.BossSetMain;
+        s.BossSetOn = setOn; s.BossSetMain = setMain;
         s.BossRestOn = restOn; s.BossRestAfterHours = restHours; s.BossRestMinutes = restMin;
-        bool changed = restChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
+        bool changed = restChanged || setChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
         s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
         TbBossFrom.Text = from; TbBossTo.Text = to;
         if (!changed) return;
-        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
+        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_set = setOn ? $"main {setMain}" : "off", boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
         // เปิดล่า/เข้าช่วงเวลาล่า: อ่านตารางบอสใหม่เลย ไม่รอรอบ 10 นาทีของตอนไม่ได้ล่า
         if (hunt) _engine?.RequestBossRefresh();
         RenderBosses();
@@ -2570,6 +2579,8 @@ public partial class MainWindow : Window
             sp.Children.Add(Tb(map + (note != null ? " · " + note : ""), "Muted", 13));
             if (info?.Element is { } el)
                 sp.Children.Add(Tb($"ธาตุ{el}" + (info.WeakTo is { Count: > 0 } wk ? $" · แพ้ธาตุ {string.Join(", ", wk)}" : ""), "InfoText", 13));
+            if (info != null && _settings.BossSetOn && _weaponSets is { } ws && info.Hits != null && BossSet.Pick(ws, _settings.BossSetMain, info) is { } bs)
+                sp.Children.Add(Tb($"จะใช้เซ็ต {bs.No} ({bs.ElementText} ตีได้ {BossSet.Power(info, bs.Element) * 100:0}%)", "GoodText", 13));
             if (info != null && _bossKills != null)
                 sp.Children.Add(BossKillCount(info) is > 0 and var kn ? Tb($"ฆ่าแล้ว {kn:N0} ครั้ง", "GoodText", 13, true) : Tb("ยังไม่เคยฆ่า", "Muted", 13));
             return sp;
@@ -2579,6 +2590,8 @@ public partial class MainWindow : Window
         var pickedKeys = picks.Select(p => p.Key).ToHashSet();
         var q = TbBossFind.Text.Trim();
         BossAll.Children.Clear();
+        TxtBossSets.Text = _weaponSets is not { Count: > 0 } wsets ? "ยังไม่ได้อ่านเซ็ตจากเกม (ติ๊กแล้วกดบันทึก จะอ่านให้ตอนฟาร์ม)"
+            : string.Join("  ·  ", wsets.Select(x => $"เซ็ต {x.No} {x.ElementText}" + (x.On ? " (ใส่อยู่)" : x.Why is { } why ? $" ({why})" : "")));
         FillBossElements();
         var el0 = (CbBossElement.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var list = _bosses.Where(b => el0.Length == 0 || b.Element == el0).Where(b => q.Length == 0 || b.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || b.MapName.Contains(q, StringComparison.OrdinalIgnoreCase))

@@ -391,6 +391,8 @@ public sealed partial class FakeWorld : IGame
                 if (!WalkHomeStuck) { _arriveAt = now + TimeSpan.FromSeconds(60); _arriveMap = Camp; }
             }) with { Walking = true },
             WarpToCampCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }),
+            WearSetCmd when SetSwapFails-- > 0 => CommandResult.Fail("เกมยังไม่ให้สลับ"),
+            WearSetCmd c when Screen == GameScreen.InGame => Do(() => WearSet(c.No)),
             SetAutoPotionCmd c when Screen == GameScreen.InGame => Do(() => AutoHp = c.HpFraction),
             UseBoostCmd c when Screen == GameScreen.InGame && BoostHave != null => Do(() =>
             {
@@ -440,6 +442,19 @@ public sealed partial class FakeWorld : IGame
         Task.FromResult<IReadOnlyList<LifeSpot>?>(LifeSpots);
 
     public Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult(Season);
+
+    /// <summary>เซ็ตในเกม · SetsByMap = เซ็ตที่เกมจำไว้ของแต่ละแมป (สลับเองตอนเข้าแมป) · SetSwapFails = กี่ครั้งแรกที่เกมไม่ให้สลับ</summary>
+    public List<WeaponSet>? Sets { get; set; }
+    public Dictionary<string, int> SetsByMap { get; } = [];
+    public int SetSwapFails { get; set; }
+    string? _setMap;
+    public int? SetWorn => Sets?.First(s => s.On).No;
+    void WearSet(int no) { Sets = [.. Sets!.Select(s => s with { On = s.No == no })]; SetsByMap[Map] = no; }
+    public Task<IReadOnlyList<WeaponSet>?> ReadWeaponSetsAsync(CancellationToken ct)
+    {
+        if (Sets != null && _setMap != Map) { _setMap = Map; if (SetsByMap.TryGetValue(Map, out var no)) WearSet(no); }
+        return Task.FromResult<IReadOnlyList<WeaponSet>?>(Sets);
+    }
 
     public Task<IReadOnlyList<BossInfo>?> ReadBossesAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<BossInfo>?>(Bosses.Count > 0 ? Bosses.ToList() : null);

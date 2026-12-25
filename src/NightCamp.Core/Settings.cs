@@ -48,6 +48,9 @@ public sealed class AppSettings
     public int BossWarpGapSeconds { get; set; } = 10;
     /// <summary>ระหว่างไปตีบอส กินยาแดงที่ 70% แทนจุดกินตอนฟาร์ม · จบแล้วกลับเป็นค่าเดิม</summary>
     public bool BossPotionOn { get; set; }
+    /// <summary>ไปตีบอสด้วยเซ็ตในเกมที่ธาตุอาวุธเหมาะกับบอสตัวนั้น · BossSetMain (1–3) = เซ็ตหลักที่ดีที่สุด ใช้เมื่อไม่มีเซ็ตที่แรงกว่าชัดเจน และกลับมาใส่เมื่อล่าจบ</summary>
+    public bool BossSetOn { get; set; }
+    public int BossSetMain { get; set; } = 1;
     /// <summary>ล่าบอสเฉพาะช่วงเวลา (เวลาเครื่อง HH:mm) · นอกช่วง = ไม่ไปหาบอส ฟาร์มแมปหลัก · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน · เท่ากัน = ทั้งวัน</summary>
     /// <summary>ล่าบอสต่อเนื่องครบ BossRestAfterHours ชั่วโมง แล้วพักล่าบอส BossRestMinutes นาที (ฟาร์มแมปหลัก) · บอสที่กำลังตีอยู่ตีให้จบก่อน</summary>
     public bool BossRestOn { get; set; }

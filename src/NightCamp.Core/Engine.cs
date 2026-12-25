@@ -503,6 +503,7 @@ public sealed partial class Engine
                 CheckPotionCost(obs, now);
                 MaybeTrialSwitch(obs, now);
             }
+            if (await MaybeWearBossSetAsync(obs, now, ct) is { } ws) return ws;
             // ยืนในแมปมอนโดย AUTO ปิด (เช่นเพิ่งเดินถึงแมปใหม่): เปิด AUTO ก่อน งานตั้งค่าไว้ทำรอบหลัง
             // (เคยตั้งค่า AUTO ในเกมก่อน 1 รอบ ตัวละครยืนเฉยให้มอนรุมจนตายทันทีที่ถึง)
             bool exposed = !obs.AutoOn && obs.MapName != null && !IsCamp(obs.MapName) && State.Pending == null;
