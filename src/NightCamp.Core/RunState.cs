@@ -121,6 +121,8 @@ public sealed class RunState
     /// <summary>ตารางบอสล่าสุดที่อ่านจากเกม (โชว์ในแอปตอนหยุดอยู่ได้)</summary>
     public List<BossInfo>? BossList { get; set; }
     public DateTimeOffset? BossListUtc { get; set; }
+    /// <summary>บอสที่ตัวละครนี้ล้มแล้วกี่ครั้ง (ตาม BossId) อ่านล่าสุดจากเกม · null = ยังไม่เคยอ่านได้ · เปลี่ยนทั้งก้อน ไม่แก้ของเดิม (หน้าจออ่านอยู่อีกเธรด)</summary>
+    public Dictionary<string, BossKill>? BossKills { get; set; }
     /// <summary>ค่าพลังบอสจากวิกิของเกม (ตาม BossId) · WikiAt = วันที่วิกิอัปเดตข้อมูล · BossWikiUtc = ตอนที่แอปอ่าน</summary>
     public Dictionary<string, BossWiki>? BossWiki { get; set; }
     public DateTimeOffset? WikiAt { get; set; }

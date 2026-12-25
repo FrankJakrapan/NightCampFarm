@@ -81,6 +81,52 @@ public class DeathAndDpsTests : IDisposable
         Assert.Equal("ข · กระเป๋าหนัก 91% AUTO ของเกมหยุด", sum.DeathNotes[3].Where);
     }
 
+    [Fact]
+    public async Task BossKills_OnlyNewOnesCountForTheRun_TotalsAreKept()
+    {
+        var me = _w.BossKills[FakeWorld.Characters[_w.Selected]] = new() { ["ราชาเห็ด"] = 7, ["มังกร"] = 2 };
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        me["ราชาเห็ด"] = 8; await Run(e, TimeSpan.FromMinutes(1));
+        me["ราชาเห็ด"] = 9; me["งูยักษ์"] = 1; await Run(e, TimeSpan.FromMinutes(1));
+        log.Dispose();
+        var sum = NightSummary.FromDirectory(LogDir)!;
+        Assert.Equal([("ราชาเห็ด", 2), ("งูยักษ์", 1)], sum.BossKillsByName.Select(k => (k.Name, k.Count)));
+        Assert.Contains("ล้มบอส 3 ครั้ง: ราชาเห็ด 2 · งูยักษ์ 1", sum.ToThaiText(TimeZoneInfo.Utc));
+        var kept = new StateStore(StatePath).Load()!.BossKills!;
+        Assert.Equal((9, 2, 1), (kept["id_ราชาเห็ด"].Count, kept["id_มังกร"].Count, kept["id_งูยักษ์"].Count));
+
+        // เปิดรอบใหม่: ที่ล้มตอนแอปปิดอยู่เข้ายอดรวม แต่ไม่ใช่ของรอบนี้
+        me["มังกร"] = 5;
+        (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Equal(5, e.State.BossKills!["id_มังกร"].Count);
+        Assert.Equal(3, EventLog.ReadAll(LogDir).Count(x => x["type"]?.ToString() == "boss_kill"));
+    }
+
+    [Fact]
+    public async Task BossKills_OtherCharactersNumbers_AreNotLoggedAsKills()
+    {
+        var me = _w.BossKills[FakeWorld.Characters[_w.Selected]] = new() { ["ราชาเห็ด"] = 7 };
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        me.Clear(); me["มังกร"] = 40; // ข้อมูลคนละชุด: เลขเดิมหายไป
+        await Run(e, TimeSpan.FromMinutes(1));
+        me["มังกร"] = 41;
+        await Run(e, TimeSpan.FromMinutes(1));
+        log.Dispose();
+        var one = Assert.Single(NightSummary.FromDirectory(LogDir)!.BossKills);
+        Assert.Equal(("มังกร", 1), (one.Name, one.N));
+    }
+
+    [Fact]
+    public void BossKills_Since_CountsOnlyAfterReset()
+    {
+        var sum = NightSummary.Build([E(0, "session_start"), E(5, "boss_kill", ("boss", "a"), ("name", "ก"), ("n", 1)), E(40, "boss_kill", ("boss", "a"), ("name", "ก"), ("n", 2), ("map", "ข")), E(50, "potion")], "s", Start.AddMinutes(30));
+        Assert.Equal((Start.AddMinutes(40), "ก", "ข", 2), Assert.Single(sum.BossKills));
+    }
+
     static JsonObject[] ResetNight() =>
     [
         E(0, "session_start"), E(0, "farm_confirmed", ("map", "ก")),

@@ -63,6 +63,8 @@ public sealed class FakeWorld : IGame
     double _potAcc;
     /// <summary>ตัวที่ตีเราตาย (โชว์ตอนอยู่หน้าตาย) · null = เกมไม่ได้บอก</summary>
     public KillerInfo? Killer { get; set; }
+    /// <summary>บอสที่ล้มแล้วของแต่ละตัวละคร (ชื่อตัว → ชื่อบอส → ครั้ง) · ไม่มีชื่อตัว = เกมยังไม่ส่งมา</summary>
+    public Dictionary<string, Dictionary<string, int>> BossKills { get; } = [];
     /// <summary>ก้อนดาเมจที่เกมจะส่งให้รอบถัดไป</summary>
     public DpsStats? NextDps { get; set; }
     public DpsStats? TakeDps() { var d = NextDps; NextDps = null; return d; }
@@ -287,6 +289,7 @@ public sealed class FakeWorld : IGame
                 MapId = Map,
                 CharName = HideName ? null : Characters[Selected],
                 Level = Level,
+                BossKills = BossKills.GetValueOrDefault(Characters[Selected])?.ToDictionary(k => "id_" + k.Key, k => new BossKill(k.Key, k.Value)),
                 WindowOpen = Screen == GameScreen.InGame && OpenWindow != null,
                 Hp = Hp,
                 HpMax = 981,

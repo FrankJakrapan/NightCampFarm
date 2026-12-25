@@ -75,6 +75,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // รูนผนึกโลหิต: HP ฟื้นได้ไม่เกินเพดาน (เช่น 33%) เกมคิดจุดกินยา/วาร์ปของ AUTO จากเพดานนี้ แอปก็คิดจากเพดานเหมือนกัน
       try { const p0 = window.__nc?.game?.player; if (p0 && window.NC && NC.hpTop) o.hpTop = String(Math.round(NC.hpTop(p0))); } catch (e) {}
       o.hp = t('#sq [data-f=hpt]'); o.coins = t('#sq [data-f=coins]'); o.wt = t('#sq [data-f=wt]'); o.xp = t('#sq [data-f=xp]');
+      // บอสที่ตัวนี้ล้มแล้วกี่ครั้ง (self.feats.bk ที่เซิร์ฟเวอร์นับ = เลข "ล้มแล้ว" ในสมุดมอน) · ยังไม่มี feats = ไม่ส่ง (ไม่รู้ ไม่ใช่ศูนย์)
+      try { const W = window.NC && NC.OnlineWorld, sf = W && W.snap && W.snap.self, ft = sf && sf.feats;
+        if (ft) o.bossKills = Object.entries(ft.bk || {}).filter(([, n]) => Number.isFinite(n) && n > 0).map(([id, n]) => [id, Math.round(n), String(((NC.MONSTERS || {})[id] || {}).name || id)]); } catch (e) {}
       // จำนวนมอนที่ฆ่าสะสม (NC.Book.book.kills จากสมุดมอนของเกม)
       try {
         const bk = window.NC && NC.Book && NC.Book.book && NC.Book.book.kills;
@@ -422,6 +425,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     x.GetProperty("letters").GetInt32(),
                     x.TryGetProperty("at", out var atp) && atp.ValueKind == JsonValueKind.Number ? atp.GetInt64() : 0))] : null,
             Kills = Long(Str("kills")),
+            BossKills = o.TryGetProperty("bossKills", out var bks) && bks.ValueKind == JsonValueKind.Array
+                ? bks.EnumerateArray().ToDictionary(x => x[0].GetString() ?? "", x => new BossKill(x[2].GetString() ?? "", x[1].GetInt32())) : null,
             Weight = wt,
             WeightMax = wtMax,
             ExpPercent = ExpMax(Str("xp")) ? 100 : Exp(Str("xp")),

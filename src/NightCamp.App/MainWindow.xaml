@@ -2425,12 +2425,16 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Card}" Margin="0" Padding="12,10">
                             <DockPanel>
-                                <DockPanel x:Name="PnlBossFilter" DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <TextBox x:Name="TbBossFind" DockPanel.Dock="Right" Width="210" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป"/>
-                                    <TextBlock DockPanel.Dock="Right" Text="ค้นหา" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <ComboBox x:Name="CbBossElement" DockPanel.Dock="Right" Width="150" Margin="0,0,14,0" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
-                                    <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Style="{StaticResource H}"/>
-                                </DockPanel>
+                                <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Style="{StaticResource H}" TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,0,0,6"/>
+                                <WrapPanel x:Name="PnlBossFilter" DockPanel.Dock="Top">
+                                    <ComboBox x:Name="CbBossElement" Width="150" Margin="0,0,8,6" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
+                                    <ComboBox x:Name="CbBossSort" Width="150" Margin="0,0,14,6" SelectedIndex="0" SelectionChanged="BossElement_Changed" ToolTip="เรียงลำดับบอส" AutomationProperties.Name="เรียงลำดับบอส"><ComboBoxItem Content="ตามเวลาเกิด"/><ComboBoxItem Content="ฆ่ามากสุด"/><ComboBoxItem Content="ฆ่าน้อยสุด"/></ComboBox>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="ค้นหา" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                        <TextBox x:Name="TbBossFind" Width="170" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป" Margin="0,0,0,6"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtBossKills" DockPanel.Dock="Top" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6" ToolTip="นับโดยเกม รวมทุกครั้งที่มีส่วนร่วมตี (เลขเดียวกับสมุดมอนในเกม)"/>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>
                         </Border>
@@ -3241,6 +3245,12 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="BoxSumBossKills" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="บอสที่ฆ่าในรอบนี้" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                        <StackPanel x:Name="SumBossKills"/>
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="BoxSumKillers" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
                                     <StackPanel>
                                         <TextBlock Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>

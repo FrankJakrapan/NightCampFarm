@@ -19,7 +19,7 @@ namespace NightCamp.Desktop;
 
 public partial class MainWindow : Window
 {
-    internal object Res(object key) => this.TryGetResource(key, null, out var v) && v != null ? v : throw new KeyNotFoundException("Resource not found: " + key);
+    internal object Res(object key) => this.TryFindResource(key, ActualThemeVariant, out var v) && v != null ? v : throw new KeyNotFoundException("Resource not found: " + key);
 
     // ข้อมูลอยู่ในโฟลเดอร์ data ข้างไฟล์โปรแกรม (ยกเว้น macOS ที่รันจากใน .app bundle จะเก็บใน ~/Library/Application Support/NightCampFarm เพื่อไม่ให้ติด Gatekeeper/App Translocation)
     internal static readonly string Root = ResolveRoot();
@@ -463,9 +463,10 @@ public partial class MainWindow : Window
             if (s.SeasonUtc != _seasonShownAt) { _seasonShownAt = s.SeasonUtc; RenderSeason(); UpdateNavSummaries(); }
             if (en.CurrentBoss is { } cb)
                 TxtGoal.Text = $"ล่าบอส: {cb.Name} Lv {cb.Lv} ที่ {en.CurrentTarget.Name}" + (cb.Area is { Count: > 0 } ca ? $" (แมป {Math.Min(s.BossAreaIndex + 1, ca.Count)}/{ca.Count} ในย่าน)" : "") + (cb.End is { } be ? $" · หมดรอบ {TimeZoneInfo.ConvertTime(be, tz):HH:mm}" : "");
-            if (s.BossListUtc != _bossShownAt || en.BossReadError != _bossErrShown || DateTimeOffset.UtcNow - _bossRenderedAt > TimeSpan.FromSeconds(30))
+            if (s.BossListUtc != _bossShownAt || s.BossKills != _bossKillsShown || en.BossReadError != _bossErrShown || DateTimeOffset.UtcNow - _bossRenderedAt > TimeSpan.FromSeconds(30))
             {
                 if (s.BossList is { } bl) _bosses = bl;
+                _bossKills = _bossKillsShown = s.BossKills;
                 ShowAvoidBoss();
                 if (s.BossWiki is { Count: > 0 } bw) { _bossWiki = bw; _wikiAt = s.WikiAt; }
                 _bossShownAt = s.BossListUtc;
@@ -1655,7 +1656,7 @@ public partial class MainWindow : Window
         }
         void picked(object? sender, SelectionChangedEventArgs e)
         {
-            if (sender is ComboBox cb && cb != CbBackupRegion && cb != CbBackupMap && cb != CbGpu && cb != CbBossElement)
+            if (sender is ComboBox cb && cb != CbBackupRegion && cb != CbBackupMap && cb != CbGpu && cb != CbBossElement && cb != CbBossSort)
             {
                 if (cb == CbMainMap && CbMainMap.SelectedItem is MapItem) ShowError(_mainMapErr, null);
                 MarkDirty();
@@ -2017,6 +2018,25 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>บอสที่ล้มในรอบนี้: รวมตามตัว มากสุดก่อน พร้อมเวลาและแมปของ 5 ครั้งล่าสุด · ไม่มี = ไม่โชว์การ์ด</summary>
+    void RenderBossKills(NightSummary n, Func<DateTimeOffset, string> at)
+    {
+        BoxSumBossKills.IsVisible = n.BossKills.Count > 0;
+        SumBossKills.Children.Clear();
+        foreach (var (name, total, times) in n.BossKillsByName)
+        {
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+            var count = Text($"{total} ครั้ง", "GoodText", 15, data: true, weight: FontWeight.SemiBold);
+            DockPanel.SetDock(count, Dock.Right);
+            head.Children.Add(count);
+            head.Children.Add(Text(name, "Ink", 15, weight: FontWeight.SemiBold));
+            SumBossKills.Children.Add(head);
+            foreach (var (t, map) in times.Reverse().Take(5)) SumBossKills.Children.Add(Text($"{at(t)}  {map}", "Muted", 13));
+            if (times.Count > 5) SumBossKills.Children.Add(Text($"และก่อนหน้านั้นอีก {times.Count - 5} ครั้ง", "Muted", 13));
+            SumBossKills.Children.Add(new Border { Height = 12 });
+        }
+    }
+
     void RenderSummary(NightSummary n)
     {
         var tz = Tz();
@@ -2080,6 +2100,7 @@ public partial class MainWindow : Window
         SumRecoverFail.SetResourceReference(TextBlock.ForegroundProperty, n.RecoverFail > 0 ? "BadText" : "Muted");
 
         RenderDeaths(n, At);
+        RenderBossKills(n, At);
 
         SumMaps.Children.Clear();
         var maps = n.FarmByMap.Where(kv => kv.Value > TimeSpan.Zero).OrderByDescending(kv => kv.Value).ToList();
@@ -2177,6 +2198,7 @@ public partial class MainWindow : Window
         {
             var st = new StateStore(StatePath).Load();
             _bosses = st?.BossList ?? [];
+            _bossKills = st?.BossKills;
             _bossWiki = st?.BossWiki; _wikiAt = st?.WikiAt;
         }
         catch (Exception) { _bosses = []; }
@@ -2397,6 +2419,11 @@ public partial class MainWindow : Window
         RenderBosses();
     }
 
+    /// <summary>บอสที่ตัวละครนี้ล้มแล้ว (จากเกม) · null = ยังไม่เคยอ่านได้</summary>
+    Dictionary<string, BossKill>? _bossKills, _bossKillsShown;
+
+    int BossKillCount(BossInfo b) => _bossKills?.GetValueOrDefault(b.BossId)?.Count ?? 0;
+
     bool _fillingBossElements;
     string _bossElementsSig = "";
 
@@ -2488,6 +2515,8 @@ public partial class MainWindow : Window
             sp.Children.Add(Tb(map + (note != null ? " · " + note : ""), "Muted", 13));
             if (info?.Element is { } el)
                 sp.Children.Add(Tb($"ธาตุ{el}" + (info.WeakTo is { Count: > 0 } wk ? $" · แพ้ธาตุ {string.Join(", ", wk)}" : ""), "InfoText", 13));
+            if (info != null && _bossKills != null)
+                sp.Children.Add(BossKillCount(info) is > 0 and var kn ? Tb($"ฆ่าแล้ว {kn:N0} ครั้ง", "GoodText", 13, true) : Tb("ยังไม่เคยฆ่า", "Muted", 13));
             return sp;
         }
 
@@ -2499,7 +2528,14 @@ public partial class MainWindow : Window
         var el0 = (CbBossElement.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var list = _bosses.Where(b => el0.Length == 0 || b.Element == el0).Where(b => q.Length == 0 || b.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || b.MapName.Contains(q, StringComparison.OrdinalIgnoreCase))
             .OrderBy(NextAt).ToList();
-        TxtBossAllHead.Text = _bosses.Count == 0 ? "บอสทั้งหมด" : list.Count < _bosses.Count ? $"แสดง {list.Count} จาก {_bosses.Count} ตัว · เรียงตามเวลาเกิด" : $"บอสทั้งหมด {_bosses.Count} ตัว · เรียงตามเวลาเกิด";
+        // เรียงซ้ำแบบคงลำดับเดิม: ฆ่าเท่ากัน = ตามเวลาเกิด
+        int sort = _bossKills == null ? 0 : CbBossSort.SelectedIndex;
+        if (sort == 1) list = [.. list.OrderByDescending(BossKillCount)];
+        else if (sort == 2) list = [.. list.OrderBy(BossKillCount)];
+        string by = sort switch { 1 => "เรียงจากฆ่ามากสุด", 2 => "เรียงจากฆ่าน้อยสุด", _ => "เรียงตามเวลาเกิด" };
+        TxtBossKills.Text = _bossKills == null ? "ยังไม่มีจำนวนที่ฆ่าจากเกม (ยังไม่ได้เริ่มฟาร์มให้แอปอ่าน หรือตัวละครนี้ยังไม่เคยฆ่าบอส)"
+            : _bossKills.Count == 0 ? "ตัวละครนี้ยังไม่เคยฆ่าบอส" : $"ตัวละครนี้ฆ่าบอสแล้ว {_bossKills.Values.Sum(k => k.Count):N0} ครั้ง · {_bossKills.Count} ชนิด";
+        TxtBossAllHead.Text = _bosses.Count == 0 ? "บอสทั้งหมด" : list.Count < _bosses.Count ? $"แสดง {list.Count} จาก {_bosses.Count} ตัว · {by}" : $"บอสทั้งหมด {_bosses.Count} ตัว · {by}";
         if (_bosses.Count == 0)
             BossAll.Children.Add(Tb("ยังไม่มีตาราง: กด ▶ เริ่มฟาร์ม แล้วแอปจะอ่านจากเมนูแข่งล่าบอสของเกมเอง (หรือกด \"อ่านตารางบอสจากเกม\")", "Muted"));
         else if (list.Count == 0) BossAll.Children.Add(Tb("ไม่มีบอสที่ตรงกับตัวกรอง", "Muted"));
@@ -2516,6 +2552,18 @@ public partial class MainWindow : Window
                     _settings.BossPicks = [.. _settings.BossPicks, new BossPick { Key = bb.Key, Name = bb.Name, Lv = bb.Lv, MapName = bb.MapName }];
                     SaveBossPicks("add " + bb.Name);
                 }, !have)));
+        }
+
+        // ล้มแล้วแต่ไม่อยู่ในตารางแข่งล่าบอส (ดันเจี้ยน เนื้อเรื่อง ฯลฯ) · ไม่รู้ธาตุ = ไม่โชว์ตอนกรองธาตุ
+        var inTable = _bosses.Select(b => b.BossId).ToHashSet();
+        var others = el0.Length > 0 ? [] : (_bossKills ?? []).Where(k => !inTable.Contains(k.Key) && (q.Length == 0 || k.Value.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))
+            .Select(k => k.Value).OrderByDescending(k => k.Count).ThenBy(k => k.Name, StringComparer.Ordinal).ToList();
+        if (others.Count > 0)
+        {
+            var head = Tb("บอสอื่นที่เคยฆ่า (ไม่อยู่ในตารางแข่งล่าบอส)", "Ink", 15, true);
+            head.Margin = new Thickness(0, 16, 0, 4);
+            BossAll.Children.Add(head);
+            foreach (var k in others) BossAll.Children.Add(Row(Tb(k.Name, "Ink", 15, true), Tb($"ฆ่าแล้ว {k.Count:N0} ครั้ง", "GoodText", 13, true)));
         }
 
         BossPicked.Children.Clear();

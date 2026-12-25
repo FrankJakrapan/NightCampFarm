@@ -34,6 +34,12 @@ public sealed class NightSummary
     public int Deaths { get; init; }
     /// <summary>ตายแต่ละครั้ง: เมื่อไหร่ ที่ไหน โดนตัวอะไร (เรียงตามเวลา)</summary>
     public List<DeathNote> DeathNotes { get; init; } = [];
+    /// <summary>บอสที่ล้มในรอบนี้ ทีละครั้งที่เลขขึ้น (N = ขึ้นกี่ครั้ง ปกติ 1)</summary>
+    public List<(DateTimeOffset At, string Name, string? Map, int N)> BossKills { get; init; } = [];
+    /// <summary>รวมตามบอส มากสุดก่อน</summary>
+    public IReadOnlyList<(string Name, int Count, IReadOnlyList<(DateTimeOffset At, string? Map)> Times)> BossKillsByName => BossKills
+        .GroupBy(k => k.Name).Select(g => (g.Key, g.Sum(k => k.N), (IReadOnlyList<(DateTimeOffset, string?)>)g.Select(k => (k.At, k.Map)).ToList()))
+        .OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
     /// <summary>ตายเพราะตัวไหนกี่ครั้ง มากสุดก่อน · ครั้งที่ไม่รู้ว่าโดนตัวอะไร (log เก่า หรือเกมไม่ได้บอก) รวมไว้ท้ายสุด</summary>
     public IReadOnlyList<(string Killer, bool Known, IReadOnlyList<DeathNote> Notes)> DeathsByKiller => DeathNotes
         .GroupBy(d => d.By).Select(g => (Killer: g.Last().Killer, Known: g.Key != null, Notes: (IReadOnlyList<DeathNote>)g.ToList()))
@@ -119,6 +125,7 @@ public sealed class NightSummary
         (int, double)? first = null, last = null;
         int deaths = 0, potions = 0, trips = 0;
         var deathNotes = new List<DeathNote>();
+        var bossKills = new List<(DateTimeOffset, string, string?, int)>();
         long? firstGold = null, lastGold = null, prevGold = null, prevKills = null, lastVaultGold = null;
         long earned = 0, spent = 0, sold = 0, pickSold = 0, mailMarket = 0, mailOther = 0, vaultIn = 0, vaultOut = 0;
         long brewSpent = 0, buyPotionsSpent = 0, feathersSpent = 0, repairSpent = 0, warpSpent = 0, marketDepositSpent = 0, lifeBuySpent = 0, killsTotal = 0;
@@ -144,7 +151,7 @@ public sealed class NightSummary
             disc = TimeSpan.Zero;
             ok = fail = deaths = potions = trips = 0;
             lastStep = lastFail = null;
-            returns.Clear(); backups.Clear(); deathNotes.Clear();
+            returns.Clear(); backups.Clear(); deathNotes.Clear(); bossKills.Clear();
             first = last;
             // ขาย/จ่าย/โอนก่อนรีเซ็ตที่ยอดเงินยังไม่ขยับตาม: คิดเข้ายอดตั้งต้นเลย ไม่งั้นจะไปโผล่เป็นรายรับ-รายจ่ายหลังรีเซ็ต
             if (prevGold is { } g)
@@ -331,6 +338,9 @@ public sealed class NightSummary
                     deathNotes.Add(new DeathNote(t, e["map"]?.ToString(), e["by"]?.ToString() is { Length: > 0 } by ? by : null,
                         int.TryParse(e["by_lv"]?.ToString(), out var byLv) ? byLv : null, e["by_kind"]?.ToString(), e["cause"]?.ToString(), e["boss"]?.ToString()));
                     break;
+                case "boss_kill":
+                    bossKills.Add((t, e["name"]?.ToString() ?? S(e, "boss") ?? "?", e["map"]?.ToString(), int.TryParse(S(e, "n"), out var bn) ? bn : 1));
+                    break;
                 case "potion":
                     potions++;
                     break;
@@ -388,6 +398,7 @@ public sealed class NightSummary
             Last = last,
             Deaths = deaths,
             DeathNotes = deathNotes,
+            BossKills = bossKills,
             Potions = potions,
             FirstGold = firstGold,
             LastGold = lastGold,
@@ -461,6 +472,7 @@ public sealed class NightSummary
             sb.AppendLine($"ฆ่ามอน {km:N0} ตัว" + (KillsPerHour is { } kph ? $" ({kph:N0} ตัว/ชม.)" : ""));
         sb.AppendLine($"ตาย {Deaths} ครั้ง · แอปกินยาแดงให้ {Potions} ครั้ง");
         foreach (var k in DeathsByKiller) sb.AppendLine($"  • {k.Killer}: {k.Notes.Count} ครั้ง ({string.Join(", ", k.Notes.Select(d => TimeZoneInfo.ConvertTime(d.At, tz).ToString("HH:mm")))})");
+        if (BossKills.Count > 0) sb.AppendLine($"ล้มบอส {BossKills.Sum(k => k.N)} ครั้ง: {string.Join(" · ", BossKillsByName.Select(k => $"{k.Name} {k.Count}"))}");
         sb.AppendLine($"ฟาร์มที่ยืนยันได้รวม {D(FarmTotal)}");
         foreach (var kv in FarmByMap.OrderByDescending(k => k.Value))
             sb.AppendLine($"  • {kv.Key}: {D(kv.Value)}");
