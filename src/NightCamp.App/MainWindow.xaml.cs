@@ -1759,6 +1759,7 @@ public partial class MainWindow : Window
         BtnDashMap.Content = noMap ? "⚠ ยังไม่ได้เลือกแมปหลัก · เลือกก่อนเริ่มฟาร์ม →" : $"📍 แมปหลัก: {TxtStartMap.Text} · เปลี่ยน →";
         BtnDashMap.SetResourceReference(ForegroundProperty, noMap ? "DirtyText" : "InfoText");
         TxtStartElement.Text = Name(CbElement);
+        NavGuard.Text = $"ตาย {TbMaxDeaths.Text?.Trim()} ครั้ง · ยาแดงอย่างน้อย {TbDunMinRed.Text?.Trim()}";
         NavStart.Text = $"ช่อง {(CbSlot.SelectedItem as ComboBoxItem)?.Tag} · {Name(CbServer)}";
         NavPotion.Text = $"ดื่มที่ HP {ChipTag(ChipAutoHp)}% · ซื้อเมื่อเหลือ {TbMinRed.Text.Trim()} ให้ครบ {TbBuyRed.Text.Trim()}";
         NavCamp.Text = $"ของหนัก {ChipTag(ChipWeight)}% · เก็บอาวุธธาตุ " + System.Text.RegularExpressions.Regex.Replace(Name(CbElement), @"^\S+\s+", "");
