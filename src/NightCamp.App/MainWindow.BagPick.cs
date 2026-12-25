@@ -26,11 +26,35 @@ public partial class MainWindow
         {
             var (us, mats) = LockPicks(on);
             int n = us.Count + mats.Count;
-            b.Content = n > 0 ? $"{text} {n}" : text;
-            b.IsEnabled = n > 0 && !_bagBusy;
+            b.Content = $"{text} {n}";
+            b.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            b.IsEnabled = !_bagBusy;
         }
-        Show(BtnLockPicked, "🔒 ล็อกที่เลือก", true);
-        Show(BtnUnlockPicked, "🔓 ปลดล็อกที่เลือก", false);
+        Show(BtnLockPicked, "🔒 ล็อก", true);
+        Show(BtnUnlockPicked, "🔓 ปลดล็อก", false);
+        int put = PutTicked().Count;
+        BtnPutPicked.Content = $"📦 ฝากเข้าคลัง {put}";
+        BtnPutPicked.Visibility = put > 0 && _sellList.When == SellWhen.NotYet ? Visibility.Visible : Visibility.Collapsed;
+        BtnPutPicked.IsEnabled = !_bagBusy;
+    }
+
+    /// <summary>ชิ้นที่ติ๊กไว้และฝากเข้าคลังได้ (รวมที่ล็อกอยู่)</summary>
+    List<long> PutTicked() => _bag is not { } b ? [] :
+        [.. b.Items.Where(i => DepositPick.Can(i) && Ticked(i.U, CanSell(i))).Select(i => i.U), .. b.Materials.Where(m => DepositPick.Can(m) && Ticked(m.U, CanSell(m))).Select(m => m.U)];
+
+    /// <summary>ย้ายที่ติ๊กไว้ไปลิสต์ฝาก · ยังไม่ไปฝากจนกว่าจะกด "ฝากเข้าคลังตอนนี้" ในแถบที่ขึ้นมา</summary>
+    void PutPicked_Click(object sender, RoutedEventArgs e)
+    {
+        var us = PutTicked().ToHashSet();
+        if (_bagBusy || us.Count == 0) return;
+        _putNote = null;
+        _put.UnionWith(us);
+        _pick.ExceptWith(us);
+        foreach (var r in LstBag.ItemsSource as List<BagRow> ?? [])
+            if (us.Contains(r.U) && r.Sell == null) r.Picked = false;
+        Unpick(us.Where(_sellList.Has).ToList());
+        SyncPutRows();
+        ShowSellBar();
     }
 
     void LockPicked_Click(object sender, RoutedEventArgs e) => _ = LockPickedAsync(true);

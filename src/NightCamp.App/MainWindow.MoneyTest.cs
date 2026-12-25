@@ -167,7 +167,7 @@ public partial class MainWindow
         else if (running) TxtMoneyNow.Text = "กำลังเริ่มทดสอบ… (รอรอบตรวจถัดไป)";
         else if (en?.ExpTestRunning == true) TxtMoneyNow.Text = "กำลังทดสอบแมป EXP อยู่ ทดสอบได้ทีละอย่าง: รอให้จบก่อน";
         else if (!TxtMoneyNow.Text.StartsWith("ยกเลิก", StringComparison.Ordinal))
-            TxtMoneyNow.Text = "แอปพาไปฟาร์มทีละแมปด้วยระบบของเกม (กด M เลือกแมป วาร์ป เปิด AUTO) จับเวลาแมปละกี่นาทีตามที่ตั้ง แล้วเทียบเงินที่ได้จริง (เหรียญ + ของดรอป − ค่ายา)";
+            TxtMoneyNow.Text = "";
 
         if (ExpCharLv is { } clv)
         {

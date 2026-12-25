@@ -299,8 +299,9 @@ public sealed partial class CdpGame
         if (await ReachCamp(plan.Camp, ct) is { } fail) return fail;
         // ต้มยาที่ป้าหมีหม้อดำ ซ่อมของที่ป๋าหมูหริ่ง (ตามบทบาท NPC ของเกม) แล้วค่อยไปลุงโกโก้
         // ต้มยาก่อนขาย: ต้มใช้วัสดุมอนที่ขายได้ถูกสุด ขายก่อนก็ไม่เหลือให้ต้ม
-        long gBrew0 = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await SettledGold(ct) : 0;
-        var brewed = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) ? await BrewPotions(plan, ct) : null;
+        bool brew = plan.BrewFirst && (plan.Buy.Count > 0 || plan.Reserve.Count > 0) || plan.BrewSwiftTo > 0;
+        long gBrew0 = brew ? await SettledGold(ct) : 0;
+        var brewed = brew ? await BrewPotions(plan, ct) : null;
         long brewCost = brewed != null ? Math.Max(0, gBrew0 - await SettledGold(ct)) : 0;
         var (repair, repairCost) = plan.RepairEveryTrip ? await RepairIfWorn(100, ct)
             : plan.RepairBelowPercent > 0 ? await RepairIfWorn(plan.RepairBelowPercent, ct) : (null, 0L);
@@ -335,6 +336,8 @@ public sealed partial class CdpGame
         var (deposited, gearNote) = plan.DepositKeptGear ? await DepositGear(ct) : (0, null);
         var (matsDeposited, matsNote) = storeMats || plan.DepositCards ? await DepositMaterials(ct, storeMats, plan.DepositCards) : (0, null);
         var leaves = plan.KeepReviveLeaves > 0 ? await KeepInBag("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
+        // ฝากวัสดุทั้งหมดอาจพายาว่องไวไปด้วย: เบิกกลับมาให้ครบ ไม่งั้น AUTO ไม่มีดื่ม
+        if (plan.BrewSwiftTo > 0 && await KeepInBag(Swift, SwiftName, plan.BrewSwiftTo, ct, putExtra: false) is { } swift) leaves = leaves == null ? swift : leaves + " · " + swift;
         // ไม่ได้ตั้งให้ซื้อยาฟ้า (ใช้ HP แทน SP) = ยาฟ้าในตัวฝากคลังให้หมด ไม่ให้เกมหยิบกิน/ถ่วงกระเป๋า
         var blues = !PotionJobs(plan).Any(j => j.id.StartsWith("blue")) ? await StoreAllPotions("blue", "ยาฟ้า", ct) : null;
         if (blues != null) leaves = leaves == null ? blues : leaves + " · " + blues;
@@ -784,7 +787,10 @@ public sealed partial class CdpGame
     };
 
     async Task<int> PotionCount(string id, CancellationToken ct) =>
-        (int)(await EvalAsync<double?>($"window.__nc?.game?.player?.{PotionKeys[id].key} ?? null", ct) ?? 0);
+        (int)(await EvalAsync<double?>($"window.__nc?.game?.player?.{(id == Swift ? "mats?." + Swift : PotionKeys[id].key)} ?? null", ct) ?? 0);
+
+    /// <summary>ยาว่องไว: ต้มหม้อเดียวกับยาแดงยาฟ้า แต่เก็บในช่องวัสดุ ร้านไม่ขายและไม่รับซื้อ</summary>
+    const string Swift = "ap_swift", SwiftName = "ยาว่องไว";
 
     /// <summary>ลำดับที่ต้ม/ซื้อ: ยาสำรอง (นับเฉพาะขนาดนั้น) ก่อน แล้วค่อยยาหลัก (นับทุกขนาดรวม)</summary>
     static IEnumerable<(string id, int count, bool sizeOnly)> PotionJobs(ShopPlan plan) =>
@@ -803,15 +809,20 @@ public sealed partial class CdpGame
     /// ต้มยาที่ป้าหมีหม้อดำ (แม่ครัว · ทำอาหาร ต้มยา ตามบทบาท NPC ของเกม · หน้าต่างป๋าหมูหริ่งไม่มีหน้าต้มยา)
     /// เหมือนผู้เล่นกดเอง: เดินไปหา กด T คุย กด "เปิดหน้าทำอาหาร" หน้า "ต้มยา" แล้วกดปุ่มต้ม 100/50/10 ของเกม
     /// ต้มรอบละไม่เกิน 10 หม้อ (100 ขวด เท่าปุ่มในเกม) จนครบจำนวนที่ตั้ง · ต้มเท่าที่วัสดุและเงินพอ
+    /// ยาว่องไว (ถ้าเปิดไว้) ต้มต่อท้ายที่หน้าเดียวกัน หม้อละ 5 ขวด
     /// ข้ามถ้าเกมบอกว่าขายวัสดุแล้วซื้อคุ้มกว่า (วัสดุเลเวลสูงราคาดี) · ที่ยังขาดไปซื้อต่อใน BuyPotions
     /// </summary>
     async Task<string?> BrewPotions(ShopPlan plan, CancellationToken ct)
     {
         var parts = new List<string>();
         bool atForge = false;
-        foreach (var (id, count, sizeOnly) in PotionJobs(plan))
+        // ยาแดงยาฟ้าก่อน (ขาดแล้วฟาร์มต่อไม่ได้) วัสดุที่เหลือค่อยต้มยาว่องไว
+        var jobs = (plan.BrewFirst ? PotionJobs(plan) : []).Concat(plan.BrewSwiftTo > 0 ? [(Swift, plan.BrewSwiftTo, true)] : []);
+        foreach (var (id, count, sizeOnly) in jobs)
         {
-            if (!PotionKeys.ContainsKey(id) || count <= 0) continue;
+            if (id != Swift && !PotionKeys.ContainsKey(id) || count <= 0) continue;
+            int perPot = id == Swift ? 5 : 10;
+            string name = id == Swift ? SwiftName : id;
             // นับยาสีนี้ทุกขนาดรวมกัน: มีครบแล้วไม่ต้ม · ขาดเท่าไหร่ต้มขนาดที่เลือกเท่านั้น (ยาสำรอง: นับเฉพาะขนาดนั้น)
             int have = await PotionCount(id, ct), start = have, total = sizeOnly ? have : await ColorTotal(id, ct);
             if (total >= count) continue;
@@ -833,7 +844,7 @@ public sealed partial class CdpGame
             string? why = null;
             for (int round = 0; round < 10 && total < count; round++)
             {
-                int batches = Math.Min(10, (count - total + 9) / 10);
+                int batches = Math.Min(10, (count - total + perPot - 1) / perPot);
                 var js = $$"""
                     ((id, want, reserve) => {
                       const g = window.__nc && window.__nc.game, B = NC.Brew, p = g && g.player;
@@ -845,7 +856,7 @@ public sealed partial class CdpGame
                       for (const n of [10, 5, 1].filter(n => n <= Math.max(1, want))) {
                         const P = B.plan(p, id, n); last = P;
                         if (!P) return '!ไม่รู้จักยา ' + id;
-                        if (P.save < 0) return '!ขายวัสดุแล้วซื้อคุ้มกว่า';
+                        if (P.save < 0 && !P.R.tonic) return '!ขายวัสดุแล้วซื้อคุ้มกว่า'; // (ยาว่องไวไม่มีขาย เทียบราคาซื้อไม่ได้)
                         if (P.ok && (p.coins ?? p.gold ?? 0) - P.coins >= reserve) return String(n);
                       }
                       return '!' + (last && last.short > 0 ? 'วัสดุมอนไม่พอ' : 'เงินไม่พอ');
@@ -861,8 +872,8 @@ public sealed partial class CdpGame
                 total += now - have;
                 have = now;
             }
-            if (have > start) parts.Add($"ต้ม {id} +{have - start} จ่าย {gold0 - await Gold(ct):N0}");
-            else if (why != null && total < count) parts.Add($"ไม่ได้ต้ม {id} ({why})");
+            if (have > start) parts.Add($"ต้ม {name} +{have - start} จ่าย {gold0 - await Gold(ct):N0}");
+            else if (why != null && total < count) parts.Add($"ไม่ได้ต้ม {name} ({why})");
         }
         if (atForge) await CloseWindows(ct);
         return parts.Count == 0 ? null : string.Join(", ", parts);
@@ -1128,12 +1139,12 @@ public sealed partial class CdpGame
     }
 
     /// <summary>ของชิ้นนี้ให้มีในกระเป๋าพอดี keep: เกินฝากคลังลุงโกโก้ ขาดเบิกจากคลังมาเติม · null = พอดีอยู่แล้ว/ทำไม่ได้</summary>
-    async Task<string?> KeepInBag(string id, string name, int keep, CancellationToken ct)
+    async Task<string?> KeepInBag(string id, string name, int keep, CancellationToken ct, bool putExtra = true)
     {
         string key = JsonSerializer.Serialize(id);
         string Count = $"(() => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return p ? [(p.mats && p.mats[{key}]) || 0, (p.matStore && p.matStore[{key}]) || 0] : null; }})()";
         if (await EvalAsync<int[]>(Count, ct) is not [var bag, var stored]) return null;
-        int n = bag > keep ? bag - keep : Math.Min(stored, keep - bag);
+        int n = bag > keep ? (putExtra ? bag - keep : 0) : Math.Min(stored, keep - bag);
         if (n <= 0) return null;
         string kind = bag > keep ? "put" : "take";
         if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('{kind}', {key}, {n}))", ct))

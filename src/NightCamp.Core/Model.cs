@@ -100,6 +100,8 @@ public sealed record Observation
     public long? Kills { get; init; }
     /// <summary>บอสที่ตัวละครนี้ล้มแล้ว (ตาม BossId) นับโดยเซิร์ฟเวอร์เกม · null = ยังอ่านไม่ได้</summary>
     public IReadOnlyDictionary<string, BossKill>? BossKills { get; init; }
+    /// <summary>อยู่ในห้องดันเจี้ยน (รายวัน/แดนฝันร้าย) · null = ไม่ได้อยู่</summary>
+    public DungeonRoom? Room { get; init; }
     /// <summary>A game window (map, auto panel...) is open over the HUD.</summary>
     public bool WindowOpen { get; init; }
 
@@ -334,6 +336,8 @@ public sealed class ShopPlan
     public Dictionary<string, int> Reserve { get; init; } = [];
     /// <summary>ต้มยาขนาดเดียวกันให้ครบก่อน (ก่อนขายวัสดุ) แล้วค่อยซื้อส่วนที่ยังขาด</summary>
     public bool BrewFirst { get; init; }
+    /// <summary>ต้มยาว่องไวให้มีในตัวครบกี่ขวด · ต้มหลังยาแดงยาฟ้า ก่อนขายวัสดุ · 0 = ไม่ต้ม</summary>
+    public int BrewSwiftTo { get; init; }
     public int GoldReserve { get; init; }
     public bool SellMaterials { get; init; }
     public List<string> KeepMaterialIds { get; init; } = [];
@@ -515,6 +519,8 @@ public interface IGame
     Task<IReadOnlyList<MonEntry>?> ReadMonBookAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MonEntry>?>(null);
     /// <summary>Season Pass ของเกม: ทุกข้อพร้อมความคืบหน้า (อ่านอย่างเดียว) · null = อ่านไม่ได้/ไม่มีซีซัน</summary>
     Task<SeasonInfo?> ReadSeasonAsync(CancellationToken ct) => Task.FromResult<SeasonInfo?>(null);
+    /// <summary>รอบดันเจี้ยนวันนี้ ตั๋ว และกล่องรางวัล (อ่านอย่างเดียว) · null = อ่านไม่ได้</summary>
+    Task<DungeonInfo?> ReadDungeonsAsync(CancellationToken ct) => Task.FromResult<DungeonInfo?>(null);
     /// <summary>จุดฟาร์มอาชีพเสริมทุกแมปที่เข้าได้ (อ่านจากข้อมูลแมปในเกม) · null = อ่านไม่ได้</summary>
     Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<LifeSpot>?>(null);
     /// <summary>สถานะราคาตลาดขายวัสดุและจำนวนในคลังของวันปัจจุบัน · null = อ่านไม่ได้</summary>

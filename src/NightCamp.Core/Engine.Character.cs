@@ -101,6 +101,7 @@ public sealed partial class Engine
         _backupRejects.Clear(); _noFieldWarp.Clear();
         _seasonTriedAt = _claimTriedAt = null; _seasonRefresh = true; _claimFailed.Clear();
         _lifeWarpAt = null;
+        ForgetDungeon();
         _lastLoggedGold = null;
         _bossKillsSeen = null;
         _autoHpTried = null;

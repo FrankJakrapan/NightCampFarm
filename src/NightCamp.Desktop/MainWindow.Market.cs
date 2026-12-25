@@ -310,7 +310,7 @@ public partial class MainWindow
         var img = new Image { Source = IconOf(key), Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
         var bd = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(8), Padding = new Thickness(3), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Child = img };
-        bd.SetResourceReference(Border.BackgroundProperty, "HeaderBg"); // ภาพในเกมวาดมาบนพื้นเข้ม
+        bd.SetResourceReference(Border.BackgroundProperty, "GameTile"); // ภาพในเกมวาดมาบนพื้นเข้ม
         DockPanel.SetDock(bd, Dock.Left);
         return bd;
     }

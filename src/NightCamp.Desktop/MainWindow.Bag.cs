@@ -10,6 +10,7 @@ using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using NightCamp.Cdp;
 using NightCamp.Core;
 
@@ -479,7 +480,7 @@ public partial class MainWindow
         if (_bag is { } b)
             TxtBagState.Text = $"{b.Character} · ตรวจล่าสุด {b.ReadUtc.ToLocalTime():d MMM HH:mm} · กระเป๋า {b.Unworn.Count(i => !i.InStore)}/{b.BagCap} ชิ้น · คลัง {b.StoreUsed}/{b.StoreCap} ชิ้น"
                 + (b.Items.Count(i => i.Worn) is > 0 and var worn ? $" · ไม่รวมที่สวมอยู่ {worn} ชิ้น" : "");
-        PnlBagFilter.IsVisible = !(_bag == null); BagHead.IsVisible = !(_bag == null); BoxBagWhere.IsVisible = !(_bag == null);
+        PnlBagTools.IsVisible = BagHead.IsVisible = _bag != null;
         PrunePut();
         BuildBagFilters();
         ShowBagRows();
@@ -769,6 +770,14 @@ public partial class MainWindow
         ShowSellBar();
     }
 
+    /// <summary>กดตรงไหนของแถวก็ติ๊กได้ (ปุ่มและลิงก์ในแถวยังทำงานของมันเอง)</summary>
+    void BagRow_Tapped(object? sender, TappedEventArgs e)
+    {
+        for (var at = e.Source as Visual; at != null && at != LstBag; at = at.GetVisualParent())
+            if (at is Button) return; // CheckBox ก็เป็น Button
+            else if (at is ListBoxItem row) { BagPick_Click(row, e); return; }
+    }
+
     void BagAll_Click(object sender, RoutedEventArgs e)
     {
         var rows = ((List<BagRow>)LstBag.ItemsSource).Where(r => r.CanPick).ToList();
@@ -817,7 +826,7 @@ public partial class MainWindow
         var when = _sellList.When;
         // เลือกเพิ่มหลังสั่งขายไปแล้ว: ยังไม่ขายจนกว่าจะกดยืนยัน (ไม่นับชิ้นที่รอบนี้ขายไม่ออก)
         int extra = Extra.Count;
-        TxtSellSum.Text = picks.Count == 0 ? "ยังไม่ได้เลือกของขาย" : $"เลือกไว้ขาย {picks.Count} รายการ · ลุงโกโก้ให้ราว {picks.Sum(p => p.Price):N0} เหรียญ";
+        TxtSellSum.Text = picks.Count == 0 ? _pick.Count > 0 ? "ไม่มีของที่จะขาย" : "ยังไม่ได้เลือกของ" : $"เลือกไว้ขาย {picks.Count} รายการ · ลุงโกโก้ให้ราว {picks.Sum(p => p.Price):N0} เหรียญ";
         if (_pick.Count > 0) TxtSellSum.Text += $" · ติ๊กของที่ล็อกหรือเก็บไว้ {_pick.Count} รายการ (ไม่ถูกขาย)";
         long market = picks.Sum(p => MarketNet(p) ?? p.Price);
         TxtSellState.Text = extra > 0 ? $"เลือกเพิ่มอีก {extra} รายการ ยังไม่ได้สั่งขาย · กดปุ่มขายที่เพิ่มด้วย ถ้าจะขายต่อในรอบเดียวกัน" : _errand != null ? _errandText + "..." : _sellNote ?? when switch
@@ -825,19 +834,20 @@ public partial class MainWindow
             SellWhen.Now when _runner?.Paused == true => "แอปพักอยู่ · กด ▶ ทำต่อ แล้วจะไปขายให้",
             SellWhen.Now => "กำลังจะพาตัวละครไปขายให้ลุงโกโก้",
             SellWhen.NextTrip => "จะขายให้ตอนกลับแคมป์รอบหน้า",
-            _ when picks.Count == 0 => "ติ๊กหน้าชิ้นที่อยากขาย แล้วเลือกว่าจะขายเมื่อไหร่",
+            _ when picks.Count == 0 && _pick.Count > 0 => "ของที่ล็อกหรือเก็บไว้ ขายไม่ได้ แต่ฝากหรือปลดล็อกได้",
+            _ when picks.Count == 0 => "กดที่แถวเพื่อเลือก แล้วสั่งขาย ฝาก หรือล็อกทีเดียวหลายชิ้นได้",
             _ when market > picks.Sum(p => p.Price) * 5 => $"ถ้าตั้งขายเองในตลาดกลางอาจได้ราว {market:N0} (หักภาษีแล้ว)",
             _ => "ของที่อยู่ในคลัง แอปเบิกออกมาขายให้",
         };
         bool idle = when == SellWhen.NotYet && _errand == null && !_storeWait;
-        BtnSellNext.IsVisible = idle;
-        BtnSellNow.IsVisible = idle || extra > 0;
+        BtnSellNext.IsVisible = idle && picks.Count > 0;
+        BtnSellNow.IsVisible = (idle || extra > 0) && picks.Count > 0;
         BtnSellNow.Content = extra > 0 ? $"ขายที่เพิ่มด้วย {extra} รายการ" : "ขายให้ลุงโกโก้ตอนนี้";
         BtnSellCancel.IsVisible = !(idle);
         BtnSellCancel.Content = _errand != null ? "หยุด" : _storeWait ? _putTrip ? "ไม่ฝากแล้ว" : "ไม่ตรวจคลังแล้ว" : "ยกเลิกการขาย";
         BtnSellNow.IsEnabled = BtnSellNext.IsEnabled = picks.Count > 0;
         BtnSellCancel.IsEnabled = !_saleStopping;
-        BtnSellClear.IsEnabled = idle && (picks.Count > 0 || _pick.Count > 0);
+        BtnSellClear.IsVisible = idle && (picks.Count > 0 || _pick.Count > 0);
         ShowBagAll();
         ShowSaleBar();
     }

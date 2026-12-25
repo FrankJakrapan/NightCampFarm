@@ -7,12 +7,18 @@
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Ink}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis"/>
-        <!-- ตัวเลขใหญ่มีเงาขอบแบบตัวเลขดาเมจในเกม -->
-        <DropShadowEffect x:Key="NumShadow" ShadowDepth="2" BlurRadius="0" Direction="290" Color="#000000" Opacity="0.55"/>
+        <!-- กรอบตอนเลื่อนด้วยคีย์บอร์ด (คลิกเมาส์ไม่ขึ้น) -->
+        <Style x:Key="FocusRing">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate><Rectangle Margin="-3" RadiusX="10" RadiusY="10" StrokeThickness="2" Stroke="{DynamicResource Ink}"/></ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <Style x:Key="Btn" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource AccentFg}"/>
-            <Setter Property="Background" Value="{DynamicResource Neutral}"/>
+            <Setter Property="Background" Value="{DynamicResource Accent}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="14.5"/>
             <Setter Property="MinHeight" Value="36"/>
@@ -20,36 +26,35 @@
             <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid MinHeight="{TemplateBinding MinHeight}">
-                            <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}"
-                                    BorderBrush="#59000000" BorderThickness="0,0,0,3">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <Border x:Name="Shine" CornerRadius="10,10,4,4" Height="9" VerticalAlignment="Top" Margin="3,2,3,0" Background="#24FFFFFF" IsHitTestVisible="False"/>
-                            <Border x:Name="F" CornerRadius="10" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource Ink}" Visibility="Collapsed"/>
-                        </Grid>
+                        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.9"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="B" Property="BorderThickness" Value="0,0,0,1"/>
-                                <Setter TargetName="B" Property="Margin" Value="0,2,0,0"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="F" Property="Visibility" Value="Visible"/></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.5"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.88"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
         </Style>
         <Style x:Key="Btn2" TargetType="Button" BasedOn="{StaticResource Btn}">
             <Setter Property="Background" Value="{DynamicResource SecondaryBtnBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource SecondaryBtnFg}"/>
         </Style>
         <Style x:Key="HelpBtn" TargetType="Button" BasedOn="{StaticResource Btn2}">
+            <!-- ปุ่มช่วยเหลือ: ขอบบาง ไม่แย่งสายตาจากปุ่มหลัก -->
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontSize" Value="14"/>
@@ -62,19 +67,19 @@
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="12,5"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="B" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}" BorderThickness="2" BorderBrush="Transparent">
+                        <Border x:Name="B" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="B" Property="Background" Value="{DynamicResource Accent}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource AccentFg}"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -84,13 +89,13 @@
         <Style x:Key="Switch" TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <DockPanel Background="Transparent">
                             <Grid DockPanel.Dock="Left" Width="46" Height="26" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <Border x:Name="Track" CornerRadius="13" Background="{DynamicResource SwitchOff}" BorderThickness="2" BorderBrush="Transparent"/>
+                                <Border x:Name="Track" CornerRadius="13" Background="{DynamicResource SwitchOff}"/>
                                 <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="4,0,0,0"/>
                             </Grid>
                             <ContentPresenter VerticalAlignment="Center">
@@ -106,7 +111,6 @@
                                 <Setter TargetName="Thumb" Property="Margin" Value="0,0,4,0"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -165,6 +169,20 @@
             <Setter Property="MinWidth" Value="44"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
+        <!-- คำใบ้ในช่องว่าง: Tag ผูกกับข้อความในช่อง ว่างอยู่ถึงจะเห็น -->
+        <Style x:Key="HintText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="12,0,6,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers><Trigger Property="Tag" Value=""><Setter Property="Visibility" Value="Visible"/></Trigger></Style.Triggers>
+        </Style>
+        <!-- ตารางกระเป๋า: หน้าต่างแคบซ่อนคอลัมน์ค่าสถานะ (ดูได้ใน รายละเอียด) -->
+        <GridLength x:Key="BagStatW">1*</GridLength>
+        <Visibility x:Key="BagStatVis">Visible</Visibility>
         <Style x:Key="Field" TargetType="StackPanel">
             <Setter Property="Margin" Value="0,0,0,14"/>
         </Style>
@@ -175,7 +193,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="Title" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="21"/>
+            <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -183,15 +201,15 @@
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource CardBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Padding" Value="12,10"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+            <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <!-- หน้าตั้งค่า: การ์ด หัวการ์ด กรอบปุ่มตัวเลือก ปุ่ม −/+ ลิงก์ข้ามหมวด และรายละเอียดที่พับไว้ -->
         <Style x:Key="SetCard" TargetType="Border" BasedOn="{StaticResource Card}">
-            <Setter Property="Padding" Value="14,11"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Padding" Value="18,16"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
         <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource H}">
             <Setter Property="FontSize" Value="17"/>
@@ -202,9 +220,9 @@
             <Setter Property="HorizontalAlignment" Value="Left"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+            <Setter Property="Background" Value="{DynamicResource SegBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
-            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="9"/>
             <Setter Property="Padding" Value="3"/>
         </Style>
@@ -283,33 +301,6 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,2,0,10"/>
         </Style>
-        <!-- แท็บแบบปุ่มเมนูในเกม: แท็บที่เลือกเป็นแผงน้ำเงิน ตัวอักษรทอง -->
-        <Style TargetType="TabItem">
-            <Setter Property="FontSize" Value="14.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="B" Background="Transparent" CornerRadius="10" MinHeight="40" Padding="12,7" Margin="0,0,5,6"
-                                BorderThickness="2" BorderBrush="Transparent">
-                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="B" Property="Background" Value="{DynamicResource NavSelectedBg}"/>
-                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource NavSelectedFg}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <!-- แท็บย่อยในหมวด: ขีดเส้นใต้ ต่างจากแท็บบน · จอแคบขึ้นบรรทัดใหม่โดยไม่สลับแถว -->
         <Style x:Key="SubTabs" TargetType="TabControl">
             <Setter Property="Background" Value="Transparent"/>
@@ -334,7 +325,7 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
@@ -347,12 +338,12 @@
                                 <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="H" Property="TextElement.Foreground" Value="{DynamicResource Ink}"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style TargetType="TabItem" BasedOn="{StaticResource SubTab}"/>
         <!-- เมนูหมวดของหน้าตั้งค่า -->
         <!-- แมปที่เข้าไม่ได้ (เลเวลอาชีพเสริมไม่ถึง เหมืองปิด ไม่มีทาง): ตัวแดง กดเลือกไม่ได้ · แมปสำรองที่เลเวลไม่ผ่าน: ตัวแดง -->
         <Style x:Key="MapComboItem" TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
@@ -373,28 +364,64 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="NavItem" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,10" Margin="0,0,0,4" BorderThickness="2" BorderBrush="Transparent">
-                            <DockPanel>
-                                <Border x:Name="Bar" DockPanel.Dock="Left" Width="4" CornerRadius="2" Margin="0,0,10,0" Background="Transparent"/>
-                                <ContentPresenter VerticalAlignment="Center"/>
-                            </DockPanel>
+                        <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,8" Margin="0,0,4,4">
+                            <ContentPresenter VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="B" Property="Background" Value="{DynamicResource NavSelectedBg}"/>
-                                <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NavSelectedFg}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- เมนูหลักด้านซ้าย: Tag = หัวข้อกลุ่ม (ใส่ที่รายการแรกของกลุ่ม) · หน้าต่างแคบ (ListBox.Tag = compact) เหลือแต่ไอคอน หัวข้อกลุ่มเป็นเส้นคั่น -->
+        <Style x:Key="MainNavItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource HeaderInk}"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <StackPanel>
+                            <Grid IsHitTestVisible="False">
+                                <TextBlock x:Name="G" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12.5" Foreground="{DynamicResource HeaderMuted}" Margin="12,12,0,4"/>
+                                <Border x:Name="L" Height="1" Background="{DynamicResource HeaderBorder}" Margin="8,7" Visibility="Collapsed"/>
+                            </Grid>
+                            <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,0" MinHeight="33" Margin="0,1">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="compact">
+                                <Setter TargetName="G" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="L" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="L" Property="Margin" Value="10,3"/>
+                                <Setter TargetName="B" Property="MinHeight" Value="29"/>
+                                <Setter TargetName="B" Property="Margin" Value="0"/>
+                            </DataTrigger>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="G" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="L" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger SourceName="B" Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource NavSelectedBg}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource NavSelectedFg}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -402,22 +429,89 @@
         </Style>
     </Window.Resources>
 
-    <DockPanel>
-        <!-- header -->
-        <Border DockPanel.Dock="Top" Padding="20,10" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,0,3">
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideCol" Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+        <!-- เมนูหลัก: เห็นทุกหน้าพร้อมกัน จัดเป็นกลุ่ม · ลำดับต้องตรงกับ Tabs -->
+        <Border Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,1,0">
+            <DockPanel x:Name="SideBox" Margin="10,14,10,12">
+                <DockPanel x:Name="BoxBrand" DockPanel.Dock="Top" Margin="10,0,0,14">
+                    <TextBlock DockPanel.Dock="Left" Text="🔥" FontSize="20" Width="32" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtBrand" Text="Night Camp Farm" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                    <Button x:Name="BtnHelp" Content="❓ คำอธิบาย" Click="Help_Click" Tag="overview" Style="{StaticResource HelpBtn}" Margin="0,0,0,8"
+                            ToolTip="คำอธิบาย" AutomationProperties.Name="คำอธิบาย"/>
+                    <Border Background="{DynamicResource SegBg}" CornerRadius="9" Padding="3" Margin="0,0,0,8" ToolTip="สลับโหมดสว่าง / มืด">
+                        <UniformGrid x:Name="PnlTheme" Columns="2">
+                            <RadioButton x:Name="BtnThemeLight" GroupName="Theme" Content="☀ สว่าง" AutomationProperties.Name="สว่าง" Checked="ThemeLight_Click" Style="{StaticResource SegBtn}" Padding="4,5"/>
+                            <RadioButton x:Name="BtnThemeDark" GroupName="Theme" Content="🌙 มืด" AutomationProperties.Name="มืด" Checked="ThemeDark_Click" Style="{StaticResource SegBtn}" Padding="4,5"/>
+                        </UniformGrid>
+                    </Border>
+                    <Button x:Name="BtnVersion" Content="v0.0.0" Click="CheckUpdate_Click" Style="{StaticResource HelpBtn}" MinHeight="30" Padding="4,3" FontSize="13" Margin="0" BorderThickness="0"
+                            ToolTip="คลิกเพื่อเช็กเวอร์ชันล่าสุดและอัปเดต" AutomationProperties.Name="เช็กเวอร์ชันและอัปเดต"/>
+                </StackPanel>
+                <ListBox x:Name="LstMain" SelectedIndex="{Binding SelectedIndex, ElementName=Tabs, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0"
+                         ItemContainerStyle="{StaticResource MainNavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="เมนูหลัก">
+                    <ListBoxItem AutomationProperties.Name="แดชบอร์ด">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏠" FontSize="16" Width="30"/><TextBlock Text="แดชบอร์ด" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ตั้งค่า">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚙" FontSize="16" Width="30"/><TextBlock Text="ตั้งค่า" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Tag="ของ" AutomationProperties.Name="กระเป๋าและคลัง">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎒" FontSize="16" Width="30"/><TextBlock Text="กระเป๋าและคลัง" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="สวมใส่">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🛡" FontSize="16" Width="30"/><TextBlock Text="สวมใส่" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ตลาดกลาง">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏪" FontSize="16" Width="30"/><TextBlock Text="ตลาดกลาง" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Tag="กิจกรรม" AutomationProperties.Name="ล่าบอส">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="👑" FontSize="16" Width="30"/><TextBlock Text="ล่าบอส" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ดันเจี้ยน">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🗝" FontSize="16" Width="30"/><TextBlock Text="ดันเจี้ยน" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Season">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎟" FontSize="16" Width="30"/><TextBlock Text="Season" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Tag="หาแมปที่คุ้ม" AutomationProperties.Name="ทดสอบแมป EXP">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⏱" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมป EXP" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ทดสอบแมปเงิน">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="💰" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมปเงิน" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Tag="รายงาน" AutomationProperties.Name="DPS">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚔" FontSize="16" Width="30"/><TextBlock Text="DPS" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="สรุป">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📊" FontSize="16" Width="30"/><TextBlock Text="สรุป" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="บันทึกเหตุการณ์">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📜" FontSize="16" Width="30"/><TextBlock Text="บันทึกเหตุการณ์" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <DockPanel Grid.Column="1">
+        <!-- แถบบน: อยู่หน้าไหน ฟาร์มอยู่ไหม และปุ่มคุมฟาร์ม -->
+        <Border DockPanel.Dock="Top" Padding="20,10" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <!-- มีเวอร์ชันใหม่ / กำลังโหลด -->
                 <DockPanel x:Name="UpdateBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="BtnUpdNotes" Content="มีอะไรใหม่" Click="UpdateNotes_Click" Style="{StaticResource Btn2}" Padding="12,4" FontSize="14"/>
-                        <Button x:Name="BtnUpdGo" Content="อัปเดต" Click="UpdateGo_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="12,4" FontSize="14"/>
+                        <Button x:Name="BtnUpdGo" Content="อัปเดต" Click="UpdateGo_Click" Style="{StaticResource Btn}" Padding="12,4" FontSize="14"/>
                         <Button x:Name="BtnUpdLater" Content="ไว้ทีหลัง" Click="UpdateLater_Click" Style="{StaticResource Btn2}" Padding="12,4" FontSize="14" Margin="0"/>
                     </StackPanel>
-                    <TextBlock x:Name="TxtUpdate" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="TxtUpdate" Foreground="{DynamicResource HeaderInk}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
                 </DockPanel>
                 <!-- ความคืบหน้าตอนขายของในลิสต์ เห็นได้จากทุกแท็บ -->
                 <DockPanel x:Name="SaleBar" DockPanel.Dock="Bottom" Margin="0,9,0,0" Visibility="Collapsed">
-                    <TextBlock x:Name="TxtSale" Foreground="#F6F2E6" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtSale" Foreground="{DynamicResource HeaderInk}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtSalePct" DockPanel.Dock="Right" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
                     <ProgressBar x:Name="PbSale" Height="10" Margin="14,0" VerticalAlignment="Center" Maximum="100" AutomationProperties.Name="ความคืบหน้าการขาย">
                         <ProgressBar.Template>
@@ -439,68 +533,67 @@
                         </ProgressBar.Template>
                     </ProgressBar>
                 </DockPanel>
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🔥 Night Camp Farm" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TitleInk}" VerticalAlignment="Center" Effect="{StaticResource NumShadow}"/>
-                    <Border x:Name="InstanceTag" Visibility="Collapsed" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="9" Padding="9,3" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="ชื่อของแอปชุดนี้">
-                        <TextBlock x:Name="TxtInstance" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" MaxWidth="120" TextTrimming="CharacterEllipsis"/>
-                    </Border>
-                    <Border Background="{DynamicResource SegBg}" CornerRadius="10" MinHeight="36" Padding="3" Margin="16,0,0,0" VerticalAlignment="Center"
-                            ToolTip="สลับโหมดสว่าง / มืด">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton x:Name="BtnThemeLight" GroupName="Theme" Content="☀ สว่าง" AutomationProperties.Name="สว่าง" Checked="ThemeLight_Click" Style="{StaticResource SegBtn}"/>
-                            <RadioButton x:Name="BtnThemeDark" GroupName="Theme" Content="🌙 มืด" AutomationProperties.Name="มืด" Checked="ThemeDark_Click" Style="{StaticResource SegBtn}"/>
-                        </StackPanel>
-                    </Border>
-                    <Button x:Name="BtnVersion" Content="v0.0.0" Click="CheckUpdate_Click" Style="{StaticResource Btn2}" Padding="12,5" Margin="10,0,0,0" VerticalAlignment="Center"
-                            ToolTip="คลิกเพื่อเช็กเวอร์ชันล่าสุดและอัปเดต" AutomationProperties.Name="เช็กเวอร์ชันและอัปเดต"/>
-                </StackPanel>
-                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <Border x:Name="Pill" Background="#4A4D55" CornerRadius="10" MinHeight="36" Padding="14,0" Margin="0,0,10,0" VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="Pill" Background="#566074" CornerRadius="8" MinHeight="36" Padding="14,0" Margin="0,0,10,0" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtRun" Text="หยุดอยู่" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </Border>
-                    <Button x:Name="BtnStart" Content="▶ เริ่มฟาร์ม" Click="Start_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}"/>
-                    <Button x:Name="BtnPause" Content="⏸ พัก" Click="Pause_Click" IsEnabled="False" Style="{StaticResource Btn}" Background="{DynamicResource Warn}" Foreground="White"/>
-                    <Button x:Name="BtnStop" Content="■ หยุด" Click="Stop_Click" IsEnabled="False" Style="{StaticResource Btn}" Background="{DynamicResource Danger}" Foreground="White"/>
-                    <Button x:Name="BtnHelp" Content="❓ คำอธิบาย" Click="Help_Click" Tag="overview" Style="{StaticResource Btn}" Background="#2B3F92" Foreground="#F6F2E6" Margin="0"
-                            ToolTip="คำอธิบาย" AutomationProperties.Name="คำอธิบาย"/>
-                </WrapPanel>
-                <Grid/>
+                    <Button x:Name="BtnStart" Content="▶ เริ่มฟาร์ม" Click="Start_Click" Style="{StaticResource Btn}"/>
+                    <Button x:Name="BtnPause" Content="⏸ พัก" Click="Pause_Click" IsEnabled="False" Style="{StaticResource Btn2}"/>
+                    <Button x:Name="BtnStop" Content="■ หยุด" Click="Stop_Click" IsEnabled="False" Style="{StaticResource Btn2}" Foreground="{DynamicResource BadText}" Margin="0"/>
+                </StackPanel>
+                    <Border x:Name="InstanceTag" DockPanel.Dock="Right" Visibility="Collapsed" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="9" Padding="9,3" Margin="0,0,12,0" VerticalAlignment="Center" ToolTip="ชื่อของแอปชุดนี้">
+                        <TextBlock x:Name="TxtInstance" Foreground="{DynamicResource TitleInk}" FontWeight="SemiBold" MaxWidth="120" TextTrimming="CharacterEllipsis"/>
+                    </Border>
+                <Grid x:Name="BoxFind" DockPanel.Dock="Right" Width="210" Margin="12,0,14,0">
+                    <TextBox x:Name="TbFind" TextChanged="Find_Changed" PreviewKeyDown="Find_KeyDown" AutomationProperties.Name="ค้นหาการตั้งค่า" ToolTip="พิมพ์คำที่จำได้ แล้วไปที่ช่องนั้นเลย (Ctrl+F)"/>
+                    <TextBlock Style="{StaticResource HintText}" Tag="{Binding Text, ElementName=TbFind}" Text="🔎 ค้นหาการตั้งค่า"/>
+                    <Popup x:Name="PopFind" PlacementTarget="{Binding ElementName=TbFind}" Placement="Bottom" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True">
+                        <Border Width="340" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1" CornerRadius="10" Padding="6">
+                            <StackPanel>
+                                <ListBox x:Name="LstFind" Background="Transparent" BorderThickness="0" Padding="0" Focusable="False" MaxHeight="460" PreviewMouseLeftButtonUp="Find_Click"
+                                         ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="ช่องที่เจอ"/>
+                                <TextBlock x:Name="TxtFindNone" Text="ไม่เจอ · ลองคำสั้น ๆ เช่น ยา ขาย บอส" Style="{StaticResource Label}" Margin="10,8"/>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </Grid>
+                <TextBlock Text="{Binding SelectedItem.Header, ElementName=Tabs}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
             </DockPanel>
         </Border>
 
-        <!-- แถบบันทึกขนาดใหญ่เด่นชัดอยู่ขวาบนระดับเดียวกับแถบเมนู -->
-        <Grid Margin="8,6,8,8">
-            <Border x:Name="SaveBar" Panel.ZIndex="10" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="2"
-                    CornerRadius="12" Padding="12,6" Margin="0,-2,2,0" Visibility="Collapsed" Effect="{StaticResource NumShadow}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="TxtDirty" Text="● ยังไม่ได้บันทึก" Foreground="#FFD45E" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed"/>
-                    <TextBlock x:Name="TxtSaved" Foreground="#8EE6A8" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <Button x:Name="BtnDiscard" Content="ยกเลิก" Click="DiscardSettings_Click" Style="{StaticResource Btn2}" MinHeight="40" Padding="14,7" FontSize="14.5" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
-                    <Button x:Name="BtnSave" Content="💾 บันทึกการตั้งค่า" Click="SaveSettings_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" MinHeight="40" Padding="20,7" FontSize="15.5" FontWeight="Bold" Margin="0" ToolTip="บันทึกการตั้งค่า (Ctrl+S)"/>
+        <!-- แถบบันทึก: มีที่ของตัวเองด้านล่าง ไม่ทับเมนูหรือเนื้อหา -->
+        <Border x:Name="SaveBar" DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,1,0,0" Padding="20,10" Visibility="Collapsed">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnDiscard" Content="ยกเลิก" Click="DiscardSettings_Click" Style="{StaticResource Btn2}" Visibility="Collapsed" ToolTip="กลับไปใช้ค่าที่บันทึกไว้ล่าสุด"/>
+                    <Button x:Name="BtnSave" Content="💾 บันทึกการตั้งค่า" Click="SaveSettings_Click" Style="{StaticResource Btn2}" Padding="18,6" Margin="0" ToolTip="บันทึกการตั้งค่า (Ctrl+S)"/>
                 </StackPanel>
-            </Border>
+                <TextBlock x:Name="TxtDirty" Text="● แก้แล้วยังไม่ได้บันทึก" Foreground="{DynamicResource DirtyText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" Visibility="Collapsed"/>
+                <TextBlock x:Name="TxtSaved" Foreground="{DynamicResource GoodText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="กดบันทึกแล้วค่าใหม่ถึงจะมีผล · Ctrl+S" Foreground="{DynamicResource HeaderMuted}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
 
-            <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" SelectionChanged="Tabs_Changed">
+            <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" Margin="20,16,14,14" SelectionChanged="Tabs_Changed">
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
-                        <DockPanel>
-                            <WrapPanel DockPanel.Dock="Top" IsItemsHost="True" Margin="0,0,260,2"
-                                       KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                        <Grid>
+                            <!-- เมนูจริงคือ LstMain ด้านซ้าย หัวแท็บในนี้ไม่แสดง -->
+                            <StackPanel IsItemsHost="True" Height="0" VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False" KeyboardNavigation.TabNavigation="None"/>
                             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
-                        </DockPanel>
+                        </Grid>
                     </ControlTemplate>
                 </TabControl.Template>
             <!-- ================= DASHBOARD ================= -->
             <TabItem Header="แดชบอร์ด">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0">
-                    <StackPanel Margin="4,0,18,4">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,14,0">
                         <!-- ตอนนี้: ตัวละครอยู่ไหน แอปทำอะไร -->
-                        <Border Background="{DynamicResource NightBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="14" Padding="26,20">
+                        <Border Background="{DynamicResource NightBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="12" Padding="22,18">
                             <StackPanel>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="?" Click="Help_Click" Tag="status" Style="{StaticResource HelpBtn}" VerticalAlignment="Top"/>
@@ -511,7 +604,8 @@
                                 </DockPanel>
                                 <TextBlock x:Name="DashHeadline" Text="ยังไม่ได้เริ่มฟาร์ม" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,4,0,2"/>
                                 <TextBlock x:Name="TxtPlan" Text="กด ▶ เริ่มฟาร์ม แอปจะเปิดเบราว์เซอร์ เข้าเกม แล้วพาไปแมปหลักให้" FontSize="15" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap"/>
-                                <Button x:Name="BtnDashGpu" Tag="SubSysBrowser" Click="GoSection_Click" Style="{StaticResource LinkBtn}" Margin="0,12,0,0" ToolTip="ไปเลือกการ์ดจอในหน้าตั้งค่า"/>
+                                <Button x:Name="BtnDashMap" Tag="SubMapMain" Click="GoSection_Click" Style="{StaticResource LinkBtn}" Margin="0,12,0,0" ToolTip="ไปเลือกแมปหลักในหน้าตั้งค่า"/>
+                                <Button x:Name="BtnDashGpu" Tag="SubSysBrowser" Click="GoSection_Click" Style="{StaticResource LinkBtn}" Margin="0,2,0,0" ToolTip="ไปเลือกการ์ดจอในหน้าตั้งค่า"/>
                                 <TextBlock x:Name="TxtDashGpu" Visibility="Collapsed" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
                                 <Grid Margin="0,18,0,0">
@@ -561,42 +655,33 @@
                         </Border>
 
                         <!-- ตัวเลขหลัก -->
-                        <Grid Margin="0,16,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.3*"/><ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="1.2*"/><ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Margin="4,0,16,0">
+                        <UniformGrid Columns="4" Margin="0,12,-12,0">
+                            <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel>
                                 <TextBlock x:Name="DashLvLabel" Text="เลเวล" Style="{StaticResource Label}"/>
-                                <TextBlock x:Name="DashExp" Effect="{StaticResource NumShadow}" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="32" Foreground="{DynamicResource Ember}"/>
+                                <TextBlock x:Name="DashExp" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="28" Foreground="{DynamicResource Ember}"/>
                                 <TextBlock x:Name="DashExpRate" Text="EXP ต่อชั่วโมง: รอข้อมูล" Style="{StaticResource Label}"/>
-                            </StackPanel>
-                            <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                            <StackPanel Grid.Column="2" Margin="18,0,16,0">
+                            </StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel>
                                 <TextBlock Text="เงิน" Style="{StaticResource Label}"/>
-                                <TextBlock x:Name="DashGold" Effect="{StaticResource NumShadow}" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="32" Foreground="{DynamicResource Ink}"/>
+                                <TextBlock x:Name="DashGold" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="28" Foreground="{DynamicResource Ink}"/>
                                 <TextBlock x:Name="DashGoldRate" Text="ต่อชั่วโมง: รอข้อมูล" Style="{StaticResource Label}"/>
-                            </StackPanel>
-                            <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                            <StackPanel Grid.Column="4" Margin="18,0,16,0">
+                            </StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel>
                                 <TextBlock Text="ยาแดง" Style="{StaticResource Label}"/>
-                                <TextBlock x:Name="DashRed" Effect="{StaticResource NumShadow}" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="32" Foreground="{DynamicResource Ink}"/>
+                                <TextBlock x:Name="DashRed" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="28" Foreground="{DynamicResource Ink}"/>
                                 <TextBlock x:Name="DashRedRate" Text="ขวด" Style="{StaticResource Label}"/>
-                            </StackPanel>
-                            <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                            <StackPanel Grid.Column="6" Margin="18,0,4,0">
+                            </StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel>
                                 <TextBlock Text="ยาฟ้า" Style="{StaticResource Label}"/>
-                                <TextBlock x:Name="DashBlue" Effect="{StaticResource NumShadow}" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="32" Foreground="{DynamicResource Ink}"/>
+                                <TextBlock x:Name="DashBlue" FontWeight="Bold" Text="–" FontFamily="Bahnschrift, Leelawadee UI" FontSize="28" Foreground="{DynamicResource Ink}"/>
                                 <TextBlock x:Name="DashBlueRate" Text="ขวด" Style="{StaticResource Label}"/>
-                            </StackPanel>
-                        </Grid>
+                            </StackPanel></Border>
+                        </UniformGrid>
                         <TextBlock x:Name="TxtEconomy" Visibility="Collapsed"/>
                         <TextBlock x:Name="TxtSeen" Visibility="Collapsed"/>
 
                         <!-- แมป / ยา / ร้าน -->
-                        <Grid Margin="0,18,0,0">
+                        <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                             <Border Style="{StaticResource Card}" Margin="0">
                                 <StackPanel>
@@ -693,95 +778,91 @@
 
             <!-- ================= SETTINGS ================= -->
             <TabItem x:Name="TabSettings" Header="ตั้งค่า">
-                <Grid Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="NavCol" Width="248"/>
-                        <ColumnDefinition Width="12"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                <DockPanel>
 
                     <!-- เมนูหมวด (เห็นตลอด) -->
-                    <Border Style="{StaticResource Card}" Padding="8" Margin="0" VerticalAlignment="Stretch">
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,6,14">
                         <ListBox x:Name="LstNav" SelectionChanged="Nav_Changed" Background="Transparent" BorderThickness="0"
-                                 ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBoxItem Tag="PanStart" AutomationProperties.Name="🚩  เริ่มต้น">
+                                 Padding="0" ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavStart}" Tag="PanStart" AutomationProperties.Name="🚩  เริ่มต้น">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="🚩" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="🚩" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="เริ่มต้น"/>
-                                        <TextBlock x:Name="NavStart" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavStart" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanMap" AutomationProperties.Name="🗺  แมป">
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavMap}" Tag="PanMap" AutomationProperties.Name="🗺  แมป">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="🗺" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="🗺" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="แมป"/>
-                                        <TextBlock x:Name="NavMap" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavMap" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanPotion" AutomationProperties.Name="❤  ยา">
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavPotion}" Tag="PanPotion" AutomationProperties.Name="❤  ยา">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="❤" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="❤" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="ยา"/>
-                                        <TextBlock x:Name="NavPotion" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavPotion" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanCamp" AutomationProperties.Name="🛒  กลับแคมป์และขายของ">
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavCamp}" Tag="PanCamp" AutomationProperties.Name="🛒  กลับแคมป์และขายของ">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="🛒" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="🛒" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="กลับแคมป์และขายของ"/>
-                                        <TextBlock x:Name="NavCamp" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavCamp" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanFight" AutomationProperties.Name="⚔  การต่อสู้">
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavFight}" Tag="PanFight" AutomationProperties.Name="⚔  การต่อสู้">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="⚔" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="⚔" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="การต่อสู้"/>
-                                        <TextBlock x:Name="NavFight" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavFight" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanTrouble" AutomationProperties.Name="🛟  เมื่อมีปัญหา">
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavTrouble}" Tag="PanTrouble" AutomationProperties.Name="🛟  เมื่อมีปัญหา">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="🛟" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="🛟" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="เมื่อมีปัญหา"/>
-                                        <TextBlock x:Name="NavTrouble" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavTrouble" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
-                            <ListBoxItem Tag="PanSystem" AutomationProperties.Name="⚙  เบราว์เซอร์และระบบ">
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavSystem}" Tag="PanSystem" AutomationProperties.Name="⚙  เบราว์เซอร์และระบบ">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="⚙" FontSize="16" Width="28" Margin="0,1,0,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="⚙" FontSize="16" Width="26"/>
                                     <StackPanel>
                                         <TextBlock Text="เบราว์เซอร์และระบบ"/>
-                                        <TextBlock x:Name="NavSystem" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="NavSystem" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
                         </ListBox>
                     </Border>
 
-                    <Border Grid.Column="2" Background="{DynamicResource NightBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="14" Padding="0" Margin="0">
+                    <Border>
                         <DockPanel>
                             <!-- เนื้อหาหมวด (เลื่อนเฉพาะส่วนนี้) · การ์ดเรียง 2 คอลัมน์เมื่อกว้างพอ -->
                             <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <Grid x:Name="SettingsContent" Margin="24,20,24,8" MaxWidth="1480">
+                                <Grid x:Name="SettingsContent" Margin="0,0,14,8" MaxWidth="1480">
 
                                     <!-- ===== เริ่มต้น ===== -->
                                     <StackPanel x:Name="PanStart">
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="overview" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="เริ่มต้น" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="เริ่มต้น" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="ตั้ง 3 อย่างนี้ก่อนเริ่มฟาร์มครั้งแรก" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -834,7 +915,7 @@
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="map" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="แมป" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="แมป" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="แมปที่จะฟาร์ม แมปสำรอง และการหลบคนอื่น" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -845,9 +926,15 @@
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
                                                                 <TextBlock Text="📍  แมปหลัก" Style="{StaticResource CardTitle}"/>
-                                                                <local:ResponsiveColumns MinColumnWidth="220" MaxColumns="2">
-                                                                    <ComboBox x:Name="CbMainRegion" SelectionChanged="MainRegion_Changed" ToolTip="โซน" AutomationProperties.Name="โซน" Margin="0,0,0,8"/>
-                                                                    <ComboBox x:Name="CbMainMap" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="MainMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน" AutomationProperties.Name="แมป" Margin="0,0,0,8"/>
+                                                                <local:ResponsiveColumns x:Name="BoxMainMap" MinColumnWidth="220" MaxColumns="2">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="โซน" Style="{StaticResource FLabel}"/>
+                                                                        <ComboBox x:Name="CbMainRegion" SelectionChanged="MainRegion_Changed" ToolTip="โซน" AutomationProperties.Name="โซน" Margin="0,0,0,8"/>
+                                                                    </StackPanel>
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="แมป" Style="{StaticResource FLabel}"/>
+                                                                        <ComboBox x:Name="CbMainMap" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="MainMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน" AutomationProperties.Name="แมป" Margin="0,0,0,8"/>
+                                                                    </StackPanel>
                                                                 </local:ResponsiveColumns>
                                                                 <TextBlock x:Name="TxtMainMapInfo" Style="{StaticResource Label}" Margin="0,0,0,6" Visibility="Collapsed"/>
                                                                 <TextBlock x:Name="TxtMainMapWarn" Foreground="{DynamicResource BadText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
@@ -857,7 +944,10 @@
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
                                                                 <TextBlock Text="🔎  หาแมปจากชื่อมอนหรือไอเทม" Style="{StaticResource CardTitle}"/>
-                                                                <TextBox x:Name="TbMapSearch" TextChanged="MapSearch_Changed" AutomationProperties.Name="ค้นหามอน ไอเทม หรือชื่อแมป"/>
+                                                                <Grid>
+                                                                    <TextBox x:Name="TbMapSearch" TextChanged="MapSearch_Changed" AutomationProperties.Name="ค้นหามอน ไอเทม หรือชื่อแมป"/>
+                                                                    <TextBlock Style="{StaticResource HintText}" Tag="{Binding Text, ElementName=TbMapSearch}" Text="เช่น สไลม์ เขากวาง หรือชื่อแมป"/>
+                                                                </Grid>
                                                                 <TextBlock x:Name="TxtMapSearchNote" Style="{StaticResource Label}" Margin="0,8,0,0"
                                                                            Text="พิมพ์ชื่อมอน ของที่ดรอป หรือชื่อแมป แล้วกดตั้งเป็นแมปหลัก/สำรองได้เลย"/>
                                                                 <StackPanel x:Name="PnlMapSearch" Margin="0,4,0,0"/>
@@ -940,10 +1030,16 @@
                                                                     <ListBox x:Name="LstBackups" ItemContainerStyle="{StaticResource MapListItem}" MinHeight="44" MaxHeight="200" Background="{DynamicResource InputBg}" Foreground="{DynamicResource Ink}"
                                                                              BorderBrush="{DynamicResource InputBorder}" BorderThickness="1"/>
                                                                 </StackPanel>
-                                                                <TextBlock Text="เพิ่มแมปสำรอง" Style="{StaticResource FLabel}"/>
+                                                                <TextBlock Text="เพิ่มแมปสำรอง" Style="{StaticResource H}" Margin="0,4,0,8"/>
                                                                 <local:ResponsiveColumns MinColumnWidth="220" MaxColumns="2">
-                                                                    <ComboBox x:Name="CbBackupRegion" SelectionChanged="BackupRegion_Changed" ToolTip="โซน" AutomationProperties.Name="โซน" Margin="0,0,0,8"/>
-                                                                    <ComboBox x:Name="CbBackupMap" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="BackupMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน" AutomationProperties.Name="แมป" Margin="0,0,0,8"/>
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="โซน" Style="{StaticResource FLabel}"/>
+                                                                        <ComboBox x:Name="CbBackupRegion" SelectionChanged="BackupRegion_Changed" ToolTip="โซน" AutomationProperties.Name="โซน" Margin="0,0,0,8"/>
+                                                                    </StackPanel>
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="แมป" Style="{StaticResource FLabel}"/>
+                                                                        <ComboBox x:Name="CbBackupMap" ItemContainerStyle="{StaticResource MapComboItem}" SelectionChanged="BackupMap_Changed" ToolTip="แมป · ตัวเลขคือเลเวลมอน" AutomationProperties.Name="แมป" Margin="0,0,0,8"/>
+                                                                    </StackPanel>
                                                                 </local:ResponsiveColumns>
                                                                 <TextBlock x:Name="TxtBackupMapInfo" Style="{StaticResource Label}" Margin="0,0,0,6" Visibility="Collapsed"/>
                                                                 <TextBlock x:Name="TxtBackupMapWarn" Foreground="{DynamicResource BadText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
@@ -1088,7 +1184,7 @@
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="potion" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="ยา" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="ยา" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="ดื่มเมื่อไหร่ กลับไปซื้อเมื่อไหร่ และซื้อเท่าไหร่" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -1253,6 +1349,22 @@
                                                                 <Expander Style="{StaticResource Details}" Header="ราคาซื้อและต้ม">
                                                                     <TextBlock Style="{StaticResource Label}" Text="ซื้อขวดละ (เล็ก/กลาง/ใหญ่): ยาแดง 5/16/38 · ยาฟ้า 3/9/22 เหรียญ&#10;ต้ม 10 ขวด: วัสดุมอน 2 ชิ้น + เงินครึ่งราคาซื้อ (เกมใช้วัสดุที่ขายได้ถูกสุดก่อน ของที่ล็อกไว้ไม่ถูกใช้)"/>
                                                                 </Expander>
+                                                                <CheckBox x:Name="CbBrewSwift" Style="{StaticResource Switch}" AutomationProperties.Name="ต้มยาว่องไวด้วย" Margin="0,10,0,6">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ต้มยาว่องไวด้วย" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="ตีเร็วขึ้นตาม AGI นาน 10 นาที · AUTO ของเกมดื่มให้เอง" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                                <StackPanel Orientation="Horizontal" Margin="58,2,0,4">
+                                                                    <TextBlock Text="ให้มีครบ" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                                    <Button Content="−" Tag="TbBrewSwift|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ยาว่องไวให้มีครบ"/>
+                                                                    <TextBox x:Name="TbBrewSwift" Style="{StaticResource StepBox}" AutomationProperties.Name="ยาว่องไวให้มีครบกี่ขวด"/>
+                                                                    <Button Content="+" Tag="TbBrewSwift|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ยาว่องไวให้มีครบ"/>
+                                                                    <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                </StackPanel>
+                                                                <Expander Style="{StaticResource Details}" Header="ยาว่องไวใช้อะไรบ้าง">
+                                                                    <TextBlock Style="{StaticResource Label}" Text="5 ขวด = วัสดุมอน 30 ชิ้น + 500 เหรียญ (ตกขวดละ 100 เหรียญ) · ความเร็วโจมตี +0.3% ต่อ AGI 1 แต้ม สูงสุด +30% · ฟาร์มต่อเนื่องใช้ชั่วโมงละ 6 ขวด&#10;ต้มยาแดงยาฟ้าให้ครบก่อน วัสดุเหลือค่อยต้มยานี้ · AGI น้อยได้ผลน้อย"/>
+                                                                </Expander>
                                                                 <Expander Style="{StaticResource Details}" Header="ขนาดยา &quot;อัตโนมัติ&quot; เลือกยังไง">
                                                                     <TextBlock Style="{StaticResource Label}" Text="แอปคำนวณจาก HP/SP สูงสุด + VIT/INT + % ที่ตั้งในแท็บ ดื่มเมื่อไหร่ แล้วเลือกขนาดที่ได้ HP/SP ต่อเหรียญมากสุดโดยไม่ฟื้นเกินที่ขาด (ผลดูได้ที่การ์ด แผนกินยา ในแดชบอร์ด)"/>
                                                                 </Expander>
@@ -1269,7 +1381,7 @@
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="shop" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="กลับแคมป์และขายของ" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="กลับแคมป์และขายของ" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="กลับเมื่อไหร่ พกอะไรไว้ และขายอะไรบ้าง" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -1598,7 +1710,7 @@
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="auto" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="การต่อสู้" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="การต่อสู้" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="ตัวเลือกเดียวกับหน้าต่างออโต้ฟาร์มของเกม แอปไปตั้งในเกมให้เอง" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -1761,7 +1873,7 @@
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="advanced" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="เมื่อมีปัญหา" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="เมื่อมีปัญหา" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="ให้แอปทำอะไรตอนเกมค้างหรือหลุด" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -1853,7 +1965,7 @@
                                         <DockPanel Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="advanced" Style="{StaticResource HelpBtn}"/>
                                             <StackPanel>
-                                                <TextBlock Text="เบราว์เซอร์และระบบ" Style="{StaticResource Title}" FontSize="26"/>
+                                                <TextBlock Text="เบราว์เซอร์และระบบ" Style="{StaticResource Title}"/>
                                                 <TextBlock Text="เปิดเกมด้วยอะไร และการทำงานของแอป" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
@@ -2034,17 +2146,17 @@
                             </ScrollViewer>
                         </DockPanel>
                     </Border>
-                </Grid>
+                </DockPanel>
             </TabItem>
 
             <!-- ================= กระเป๋าและคลัง ================= -->
             <TabItem x:Name="TabBag" Header="กระเป๋าและคลัง">
-                <DockPanel x:Name="BagContent" Margin="0,10,0,0">
+                <DockPanel x:Name="BagContent">
                     <!-- ของที่เลือกฝากเข้าคลัง -->
                     <Border x:Name="PutBar" DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="16,10" Margin="0,12,0,0" Visibility="Collapsed">
                         <DockPanel>
                             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <Button x:Name="BtnPutNow" Content="📦 ฝากเข้าคลังตอนนี้" Click="PutNow_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,7" Margin="8,0,0,0"/>
+                                <Button x:Name="BtnPutNow" Content="📦 ฝากเข้าคลังตอนนี้" Click="PutNow_Click" Style="{StaticResource Btn}" Padding="14,7" Margin="8,0,0,0"/>
                                 <Button x:Name="BtnPutClear" Content="ล้างที่เลือก" Click="PutClear_Click" Style="{StaticResource Btn2}" Padding="14,7" Margin="8,0,0,0"/>
                             </WrapPanel>
                             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
@@ -2055,38 +2167,46 @@
                     </Border>
                     <!-- ลิสต์ที่จะขาย -->
                     <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="16,10" Margin="0,12,0,0">
-                        <DockPanel>
-                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <Button x:Name="BtnSellNow" Content="ขายให้ลุงโกโก้ตอนนี้" Click="SellNow_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,7" Margin="8,0,0,0"/>
-                                <Button x:Name="BtnSellNext" Content="ขายรอบหน้าที่กลับแคมป์" Click="SellNext_Click" Style="{StaticResource Btn2}" Padding="14,7" Margin="8,0,0,0"/>
-                                <Button x:Name="BtnSellCancel" Content="ยกเลิกการขาย" Click="SellCancel_Click" Style="{StaticResource Btn2}" Padding="14,7" Margin="8,0,0,0" Visibility="Collapsed"/>
-                                <Button x:Name="BtnSellClear" Content="ล้างลิสต์" Click="SellClear_Click" Style="{StaticResource Btn2}" Padding="14,7" Margin="8,0,0,0"/>
+                        <StackPanel>
+                            <TextBlock x:Name="TxtSellSum" Foreground="{DynamicResource Ink}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtSellState" Style="{StaticResource Label}" FontSize="13" Margin="0,2,0,0"/>
+                            <!-- เห็นเฉพาะปุ่มที่ทำกับชิ้นที่ติ๊กได้จริง -->
+                            <WrapPanel>
+                                <Button x:Name="BtnSellNow" Content="ขายให้ลุงโกโก้ตอนนี้" Click="SellNow_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0,8,8,0"/>
+                                <Button x:Name="BtnSellNext" Content="ขายรอบหน้าที่กลับแคมป์" Click="SellNext_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,8,8,0"/>
+                                <Button x:Name="BtnSellCancel" Content="ยกเลิกการขาย" Click="SellCancel_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,8,8,0" Visibility="Collapsed"/>
+                                <Button x:Name="BtnPutPicked" Click="PutPicked_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,8,8,0" Visibility="Collapsed" ToolTip="ย้ายจากลิสต์ขายไปลิสต์ฝากเข้าคลัง ชิ้นที่ล็อกก็ฝากได้"/>
+                                <Button x:Name="BtnLockPicked" Content="🔒 ล็อกที่เลือก" Click="LockPicked_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,8,8,0" Visibility="Collapsed" ToolTip="ล็อกเฉพาะที่ติ๊กไว้ ทั้งในกระเป๋าและคลัง (วัสดุล็อกทั้งชนิด)"/>
+                                <Button x:Name="BtnUnlockPicked" Content="🔓 ปลดล็อกที่เลือก" Click="UnlockPicked_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,8,8,0" Visibility="Collapsed" ToolTip="ปลดล็อกเฉพาะที่ติ๊กไว้ ทั้งในกระเป๋าและคลัง (วัสดุปลดทั้งชนิด)"/>
+                                <Button x:Name="BtnSellClear" Content="เลิกเลือก" Click="SellClear_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,8,0,0"/>
                             </WrapPanel>
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock x:Name="TxtSellSum" Foreground="{DynamicResource Ink}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="TxtSellState" Style="{StaticResource Label}" FontSize="13" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </DockPanel>
+                        </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0" Padding="18,14,18,6">
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="BtnToggleBagFilter" Content="🔽 ซ่อนตัวกรอง" Click="ToggleBagFilter_Click" Style="{StaticResource Btn2}" Padding="12,6" Margin="0,0,8,0" ToolTip="ซ่อนหรือแสดงแถบตัวกรอง"/>
                                     <Button Content="? อธิบาย" Click="Help_Click" Tag="bag" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
-                                    <Button x:Name="BtnBagRead" Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของทุกชิ้น ไม่ต้องกลับแคมป์"/>
+                                    <Button x:Name="BtnBagRead" Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของทุกชิ้น ไม่ต้องกลับแคมป์"/>
                                     <Button x:Name="BtnStoreRead" Content="📦 ตรวจคลัง" Click="StoreRead_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="8,0,0,0" ToolTip="พาตัวละครไปหาลุงโกโก้ เปิดหน้าคลัง แล้วอ่านของทุกชิ้น"/>
                                 </StackPanel>
                                 <WrapPanel VerticalAlignment="Center">
-                                    <Border x:Name="BoxBagWhere" Style="{StaticResource ChipBox}" Margin="0,0,12,0"><WrapPanel x:Name="ChipBagWhere"/></Border>
                                     <TextBlock x:Name="TxtBagState" Style="{StaticResource Label}" FontSize="13.5" VerticalAlignment="Center" Margin="0" Text="กด &quot;ตรวจกระเป๋า&quot; เพื่ออ่านของทุกชิ้นจากเกม (อ่านอย่างเดียว ไม่กดอะไรในเกม)"/>
                                 </WrapPanel>
                             </DockPanel>
-                            <StackPanel x:Name="PnlBagFilter" DockPanel.Dock="Top" Margin="0,2,0,0">
-                                <WrapPanel>
+                            <StackPanel x:Name="PnlBagTools" DockPanel.Dock="Top">
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Grid Width="170" Margin="0,0,14,8">
+                                        <TextBox x:Name="TbBagSearch" TextChanged="BagSearch_Changed" AutomationProperties.Name="ค้นหาชื่อหรือออป"/>
+                                        <TextBlock x:Name="TxtBagSearchHint" Text="ค้นหาชื่อหรือออป" Style="{StaticResource Label}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
+                                    </Grid>
+                                    <Border x:Name="BoxBagWhere" Style="{StaticResource ChipBox}" Margin="0,0,10,8"><WrapPanel x:Name="ChipBagWhere"/></Border>
                                     <Border Style="{StaticResource ChipBox}" Margin="0,0,10,8"><WrapPanel x:Name="ChipBagSlot"/></Border>
                                     <Border x:Name="BoxBagMat" Style="{StaticResource ChipBox}" Margin="0,0,10,8"><WrapPanel x:Name="ChipBagMat"/></Border>
+                                    <Button x:Name="BtnToggleBagFilter" Content="▾ ตัวกรองและเรียงลำดับ" Click="ToggleBagFilter_Click" Style="{StaticResource Btn2}" Margin="0,0,8,8" ToolTip="ซ่อนหรือแสดงแถบตัวกรอง"/>
+                                    <Button x:Name="BtnToggleBagEvery" Content="▾ ทำกับทุกชิ้น" Click="ToggleBagEvery_Click" Style="{StaticResource Btn2}" Margin="0,0,0,8" ToolTip="ล็อก ปลดล็อก หรือเลือกฝากของทั้งหมดทีเดียว"/>
                                 </WrapPanel>
+                            <StackPanel x:Name="PnlBagFilter" Visibility="Collapsed">
                                 <WrapPanel>
                                     <ComboBox x:Name="CbBagWear" Width="170" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ชนิดอุปกรณ์สวมใส่"/>
                                     <ComboBox x:Name="CbBagWeapon" Width="124" Margin="0,0,8,8" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="ประเภทอาวุธ"/>
@@ -2096,31 +2216,28 @@
                                     <ComboBox x:Name="CbBagSort" Width="160" Margin="0,0,6,8" MaxDropDownHeight="420" SelectionChanged="BagFilter_Changed" AutomationProperties.Name="เรียงตาม"/>
                                     <Button x:Name="BtnBagDir" Content="น้อย → มาก" Click="BagDir_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,14,8"/>
                                     <CheckBox x:Name="CbBagGroup" Content="จัดกลุ่มตามชื่อ" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center" ToolTip="ของชื่อเดียวกันอยู่ติดกัน · ในกลุ่มเรียงตามที่เลือกไว้"/>
-                                    <Grid Width="170" Margin="0,0,14,8">
-                                        <TextBox x:Name="TbBagSearch" TextChanged="BagSearch_Changed" AutomationProperties.Name="ค้นหาชื่อหรือออป"/>
-                                        <TextBlock x:Name="TxtBagSearchHint" Text="ค้นหาชื่อหรือออป" Style="{StaticResource Label}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
-                                    </Grid>
                                     <CheckBox x:Name="CbBagUsable" Content="อาชีพเราใส่ได้" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center"/>
                                     <CheckBox x:Name="CbBagNotOurs" Content="ซ่อนของอาชีพเรา" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center" ToolTip="ซ่อนทุกชิ้นที่อาชีพเราใส่ได้ เหลือแต่อาวุธของอาชีพอื่น (เสื้อ กางเกง หมวก เครื่องประดับ โล่ นับว่าใส่ได้ทุกอาชีพ จึงถูกซ่อนด้วย)"/>
                                     <CheckBox x:Name="CbBagHide" Content="ซ่อนของที่ขายไม่ได้" Click="BagFilter_Click" Margin="0,0,14,8" VerticalAlignment="Center"/>
-                                    <Button x:Name="BtnLockAll" Content="🔒 ล็อกอุปกรณ์ทั้งหมด" Click="LockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
-                                    <Button x:Name="BtnUnlockAll" Content="🔓 ปลดล็อกอุปกรณ์ทั้งหมด" Click="UnlockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
-                                    <Button x:Name="BtnLockPicked" Content="🔒 ล็อกที่เลือก" Click="LockPicked_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ล็อกเฉพาะที่ติ๊กไว้ ทั้งในกระเป๋าและคลัง (วัสดุล็อกทั้งชนิด)"/>
-                                    <Button x:Name="BtnUnlockPicked" Content="🔓 ปลดล็อกที่เลือก" Click="UnlockPicked_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ปลดล็อกเฉพาะที่ติ๊กไว้ ทั้งในกระเป๋าและคลัง (วัสดุปลดทั้งชนิด)"/>
-                                    <Button x:Name="BtnPutAll" Content="📦 เลือกฝากทุกชิ้นที่เห็น" Click="PutAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,0,8" ToolTip="เลือกของในกระเป๋าทุกชิ้นที่แสดงอยู่ตามตัวกรอง (รวมที่ล็อก · เว้นที่ติ๊กขายไว้) แล้วกดฝากทีเดียว · กดอีกครั้ง = เลิกเลือก"/>
                                 </WrapPanel>
+                            </StackPanel>
+                            <WrapPanel x:Name="PnlBagEvery" Visibility="Collapsed">
+                                <Button x:Name="BtnLockAll" Content="🔒 ล็อกอุปกรณ์ทั้งหมด" Click="LockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
+                                <Button x:Name="BtnUnlockAll" Content="🔓 ปลดล็อกอุปกรณ์ทั้งหมด" Click="UnlockAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,8,8" ToolTip="ปลดล็อกอุปกรณ์ทุกชิ้นในกระเป๋าและคลัง ยกเว้นของที่สวมอยู่และชุดที่ตั้งไว้"/>
+                                <Button x:Name="BtnPutAll" Content="📦 เลือกฝากทุกชิ้นที่เห็น" Click="PutAll_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,0,8" ToolTip="เลือกของในกระเป๋าทุกชิ้นที่แสดงอยู่ตามตัวกรอง (รวมที่ล็อก · เว้นที่ติ๊กขายไว้) แล้วกดฝากทีเดียว · กดอีกครั้ง = เลิกเลือก"/>
+                            </WrapPanel>
                             </StackPanel>
                             <Border x:Name="BagHead" DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="4,2,12,6">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="34"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
-                                        <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="128"/><ColumnDefinition Width="106"/>
+                                        <ColumnDefinition Width="34"/><ColumnDefinition Width="2.3*"/><ColumnDefinition Width="58"/><ColumnDefinition Width="76"/><ColumnDefinition Width="{DynamicResource BagStatW}"/>
+                                        <ColumnDefinition Width="1.15*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="116"/><ColumnDefinition Width="92"/>
                                     </Grid.ColumnDefinitions>
                                     <CheckBox x:Name="CbBagAll" Click="BagAll_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" ToolTip="เลือกทุกชิ้นที่แสดงอยู่" AutomationProperties.Name="เลือกทุกชิ้นที่แสดงอยู่"/>
                                     <TextBlock Grid.Column="1" x:Name="TxtBagCount" Text="ของ" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="อยู่ที่" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="3" Text="คะแนนชิ้น" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="4" Text="ค่าสถานะ (ช่วง)" ToolTip="ในวงเล็บคือช่วงที่สุ่มได้" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="4" Visibility="{DynamicResource BagStatVis}" Text="ค่าสถานะ (ช่วง)" ToolTip="ในวงเล็บคือช่วงที่สุ่มได้" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="5" Text="ออป" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="6" Text="ลุงโกโก้" Style="{StaticResource Label}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="7" Text="ตลาดกลาง" Style="{StaticResource Label}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center" ToolTip="ต่ำสุด = ราคาถูกสุดที่วางขายอยู่ตอนตรวจ · กลาง = ราคากลางที่ผู้เล่นซื้อขายกันจริงช่วง 7 วันล่าสุด · นับทุกคะแนนและทุกออปรวมกัน"/>
@@ -2134,6 +2251,8 @@
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
                                             <Setter Property="Focusable" Value="False"/>
+                                            <!-- กดตรงไหนของแถวก็ติ๊กได้ (ลิงก์ในแถวยังทำงานของมันเอง) -->
+                                            <EventSetter Event="MouseLeftButtonUp" Handler="BagRow_Click"/>
                                             <!-- ย่อหน้าต่างแล้วแถวต้องแคบตาม (ตัวเสมือนของรายการจำความกว้างมากสุดไว้) -->
                                             <Setter Property="HorizontalAlignment" Value="Left"/>
                                             <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
@@ -2163,13 +2282,13 @@
                                         <DataTemplate>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="34"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.1*"/>
-                                                    <ColumnDefinition Width="1.35*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="128"/><ColumnDefinition Width="106"/>
+                                                    <ColumnDefinition Width="34"/><ColumnDefinition Width="2.3*"/><ColumnDefinition Width="58"/><ColumnDefinition Width="76"/><ColumnDefinition Width="{DynamicResource BagStatW}"/>
+                                                    <ColumnDefinition Width="1.15*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="116"/><ColumnDefinition Width="92"/>
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox IsChecked="{Binding Picked, Mode=OneWay}" IsEnabled="{Binding CanPick}" Click="BagPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding PickName}"/>
                                                 <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                                                     <!-- ภาพในเกมวาดมาบนพื้นเข้ม: ใช้พื้นเข้มทั้งสองธีม -->
-                                                    <Border DockPanel.Dock="Left" Width="46" Height="46" CornerRadius="8" Background="{DynamicResource HeaderBg}" Padding="3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                    <Border DockPanel.Dock="Left" Width="46" Height="46" CornerRadius="8" Background="{DynamicResource GameTile}" Padding="3" Margin="0,0,10,0" VerticalAlignment="Center">
                                                         <Image Source="{Binding Icon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                                     </Border>
                                                     <StackPanel VerticalAlignment="Center">
@@ -2191,12 +2310,12 @@
                                                     <TextBlock Text="{Binding Stars}" Foreground="{DynamicResource DirtyText}" FontSize="11.5"/>
                                                     <TextBlock Text="{Binding Band}" Style="{StaticResource Label}" FontSize="12"/>
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Grid.Column="4" Visibility="{DynamicResource BagStatVis}" VerticalAlignment="Center" Margin="0,0,10,0">
                                                     <ItemsControl ItemsSource="{Binding Stats}" Focusable="False">
                                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <TextBlock Margin="0,0,10,1" FontSize="13.5"><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Value, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding Range, Mode=OneWay}" Foreground="{DynamicResource Muted}" FontSize="12"/></TextBlock>
+                                                                <TextBlock Margin="0,0,10,1" FontSize="13.5" TextWrapping="Wrap"><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Value, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding Range, Mode=OneWay}" Foreground="{DynamicResource Muted}" FontSize="12"/></TextBlock>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
@@ -2247,11 +2366,11 @@
 
             <!-- ================= สวมใส่ ================= -->
             <TabItem x:Name="TabWear" Header="สวมใส่">
-                <DockPanel Margin="4,10,4,4">
+                <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="wear" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
-                            <Button Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของที่ใส่อยู่และของที่มีใหม่ทั้งหมด"/>
+                            <Button Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0" ToolTip="เปิดกระเป๋าในเกมแล้วอ่านของที่ใส่อยู่และของที่มีใหม่ทั้งหมด"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="TxtWearSum" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -2274,18 +2393,18 @@
 
             <!-- ================= ตลาดกลาง ================= -->
             <TabItem x:Name="TabMarket" Header="ตลาดกลาง">
-                <Grid Margin="0,10,0,0">
+                <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="330"/><ColumnDefinition Width="14"/><ColumnDefinition Width="6*" MinWidth="360"/></Grid.ColumnDefinitions>
                     <Border Style="{StaticResource Card}" Margin="0" Padding="16,14,16,10">
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top">
                                 <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="market" Style="{StaticResource HelpBtn}"/>
-                                <TextBlock Text="🏪  ตลาดกลาง" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="ซื้อขายกับผู้เล่นอื่น" Style="{StaticResource CardTitle}"/>
                             </DockPanel>
                             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                <RadioButton x:Name="RbMarketBrowse" GroupName="MarketMode" Content="🔍 ดูของในตลาด" IsChecked="True" Style="{StaticResource ChipBtn}" Checked="MarketMode_Checked"/>
-                                <RadioButton x:Name="RbMarketSell" GroupName="MarketMode" Content="🏷 วางขายของฉัน" Style="{StaticResource ChipBtn}" Checked="MarketMode_Checked"/>
-                                <RadioButton x:Name="RbMarketMine" GroupName="MarketMode" Content="📋 ที่ฉันวางขายอยู่" Style="{StaticResource ChipBtn}" Checked="MarketMode_Checked"/>
+                                <RadioButton x:Name="RbMarketBrowse" GroupName="MarketMode" Content="🔍 ดูของในตลาด" IsChecked="True" Style="{StaticResource ChipBtn}" Padding="7,5" FontSize="13.5" Checked="MarketMode_Checked"/>
+                                <RadioButton x:Name="RbMarketSell" GroupName="MarketMode" Content="🏷 วางขายของฉัน" Style="{StaticResource ChipBtn}" Padding="7,5" FontSize="13.5" Checked="MarketMode_Checked"/>
+                                <RadioButton x:Name="RbMarketMine" GroupName="MarketMode" Content="📋 ที่ฉันวางขายอยู่" Style="{StaticResource ChipBtn}" Padding="7,5" FontSize="13.5" Checked="MarketMode_Checked"/>
                             </WrapPanel>
                             <Grid>
                             <DockPanel x:Name="PnlMarketBrowse">
@@ -2308,7 +2427,7 @@
                                         <ComboBoxItem Tag="pet" Content="สัตว์เลี้ยง"/>
                                         <ComboBoxItem Tag="look" Content="แฟชั่น"/>
                                     </ComboBox>
-                                    <ComboBox x:Name="CbMarketSort" Width="130" Margin="0,0,8,8" SelectionChanged="MarketFilter_Changed" AutomationProperties.Name="เรียงตาม">
+                                    <ComboBox x:Name="CbMarketSort" Width="148" Margin="0,0,8,8" SelectionChanged="MarketFilter_Changed" AutomationProperties.Name="เรียงตาม">
                                         <ComboBoxItem Tag="new" Content="ลงขายล่าสุด" IsSelected="True"/>
                                         <ComboBoxItem Tag="price" Content="ถูกไปแพง"/>
                                         <ComboBoxItem Tag="-price" Content="แพงไปถูก"/>
@@ -2317,7 +2436,7 @@
                                         <TextBox x:Name="TbMarketSearch" KeyDown="MarketSearch_KeyDown" TextChanged="MarketSearch_TextChanged" AutomationProperties.Name="ค้นหาชื่อของ"/>
                                         <TextBlock x:Name="TxtMarketSearchHint" Text="ค้นหาชื่อของ" Style="{StaticResource Label}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
                                     </Grid>
-                                    <Button x:Name="BtnMarketFind" Content="🔍 ค้นหา" Click="MarketFind_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,0,8"/>
+                                    <Button x:Name="BtnMarketFind" Content="🔍 ค้นหา" Click="MarketFind_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0,0,0,8"/>
                                 </WrapPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                                     <Button x:Name="BtnMarketPrev" DockPanel.Dock="Left" Content="◀ หน้าก่อน" Click="MarketPage_Click" Tag="-1" Style="{StaticResource Btn2}" Padding="10,4" IsEnabled="False"/>
@@ -2331,7 +2450,7 @@
                             </DockPanel>
                             <DockPanel x:Name="PnlMarketSell" Visibility="Collapsed">
                                 <WrapPanel DockPanel.Dock="Top">
-                                    <Button x:Name="BtnMkHeldRead" Content="🎒 อ่านของในกระเป๋า" Click="MkHeldRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,8,8"/>
+                                    <Button x:Name="BtnMkHeldRead" Content="🎒 อ่านของในกระเป๋า" Click="MkHeldRead_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0,0,8,8"/>
                                     <ComboBox x:Name="CbMkHeldKind" Width="130" Margin="0,0,8,8" SelectionChanged="MkHeldFilter_Changed" AutomationProperties.Name="ชนิดของ">
                                         <ComboBoxItem Tag="" Content="ทุกชนิด" IsSelected="True"/>
                                         <ComboBoxItem Tag="item" Content="อุปกรณ์"/>
@@ -2366,7 +2485,7 @@
                             </DockPanel>
                             <DockPanel x:Name="PnlMarketMine" Visibility="Collapsed">
                                 <WrapPanel DockPanel.Dock="Top">
-                                    <Button x:Name="BtnMkMineRead" Content="↻ อ่านรายการของฉัน" Click="MkMineRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Padding="14,6" Margin="0,0,8,8"/>
+                                    <Button x:Name="BtnMkMineRead" Content="↻ อ่านรายการของฉัน" Click="MkMineRead_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0,0,8,8"/>
                                     <ComboBox x:Name="CbMkMineState" Width="130" Margin="0,0,8,8" SelectionChanged="MkMineFilter_Changed" AutomationProperties.Name="สถานะรายการ">
                                         <ComboBoxItem Tag="" Content="ทั้งหมด" IsSelected="True"/>
                                         <ComboBoxItem Tag="open" Content="วางอยู่"/>
@@ -2382,6 +2501,15 @@
                         </DockPanel>
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" Padding="16,14,16,10">
+                        <Grid>
+                            <TextBlock Text="เลือกของทางซ้าย รายละเอียดและราคาจะขึ้นตรงนี้" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" Foreground="{DynamicResource Muted}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding ActualHeight, ElementName=PnlMarketHead}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         <DockPanel>
                             <StackPanel x:Name="PnlMarketHead" DockPanel.Dock="Top"/>
                             <Border x:Name="BoxMkSellForm" DockPanel.Dock="Top" Visibility="Collapsed" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10" BorderBrush="{DynamicResource Accent}">
@@ -2391,62 +2519,64 @@
                                 <StackPanel x:Name="PnlMarketListings"/>
                             </ScrollViewer>
                         </DockPanel>
+                        </Grid>
                     </Border>
                 </Grid>
             </TabItem>
 
             <!-- ================= BOSS HUNT ================= -->
             <TabItem x:Name="TabBoss" Header="ล่าบอส">
-                <DockPanel x:Name="BossContent" Margin="2,6,2,2">
-                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,8">
+                <DockPanel x:Name="BossContent">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="BtnToggleBossFilter" Content="🔍 ค้นหา" Click="ToggleBossFilter_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0,0,6,0" ToolTip="ซ่อนหรือแสดงช่องค้นหาบอส"/>
-                                <Button Content="🔃 อ่านตารางบอส" Click="BossRefresh_Click" Style="{StaticResource Btn2}" Padding="10,5" Margin="0"/>
-                                <Button Content="? อธิบาย" Click="Help_Click" Tag="boss" Style="{StaticResource HelpBtn}" Margin="6,0,0,0"/>
-                            </StackPanel>
-                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <CheckBox x:Name="CbBossHunt" Style="{StaticResource Switch}" Margin="0,0,12,0" VerticalAlignment="Center">
-                                    <TextBlock Text="ล่าบอส" Style="{StaticResource H}"/>
-                                </CheckBox>
-                                <TextBlock x:Name="TxtBossNow" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="วาร์ปห่างกัน" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <TextBox x:Name="TbBossWarpGap" Width="54" Margin="0,0,4,0" VerticalAlignment="Center"
                                              ToolTip="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย (0–300 วิ)"/>
-                                    <TextBlock Text="วิ" Style="{StaticResource Unit}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                    <TextBlock Text="วิ" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,20,0"/>
                                 </StackPanel>
-                                <CheckBox x:Name="CbBossPotion" Content="กินยาแดงที่ 70% ตอนไปตีบอส" VerticalAlignment="Center" Margin="0,0,14,0"
+                                <CheckBox x:Name="CbBossPotion" Content="กินยาแดงที่ 70% ตอนไปตีบอส" VerticalAlignment="Center" Margin="0,0,20,0"
                                           ToolTip="ระหว่างไปหาและตีบอส ให้ AUTO กินยาแดงเมื่อเลือดต่ำกว่า 70% · จบแล้วกลับไปใช้จุดกินเดิมที่ตั้งในหน้ายา"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <CheckBox x:Name="CbBossHours" Content="ช่วงเวลา" VerticalAlignment="Center" Margin="0,0,6,0"
+                                    <CheckBox x:Name="CbBossHours" MinWidth="0" Content="ล่าเฉพาะช่วงเวลา" VerticalAlignment="Center" Margin="0,0,6,0"
                                               ToolTip="นอกช่วงนี้ไม่ไปหาบอส ฟาร์มแมปหลักอย่างเดียว · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน เช่น 08:00 ถึง 00:00"/>
-                                    <TextBox x:Name="TbBossFrom" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="เริ่มล่า (เช่น 08:00)"/>
+                                    <TextBox x:Name="TbBossFrom" IsEnabled="{Binding IsChecked, ElementName=CbBossHours}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="เริ่มล่า (เช่น 08:00)"/>
                                     <TextBlock Text="–" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                    <TextBox x:Name="TbBossTo" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
-                                    <TextBlock Text="น." Style="{StaticResource Unit}" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="TbBossTo" IsEnabled="{Binding IsChecked, ElementName=CbBossHours}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
+                                    <TextBlock Text="น." Style="{StaticResource Label}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </WrapPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                <Button Content="🔃 อ่านตารางบอส" Click="BossRefresh_Click" Style="{StaticResource Btn2}" Margin="0"/>
+                                <Button Content="? อธิบาย" Click="Help_Click" Tag="boss" Style="{StaticResource HelpBtn}" Margin="6,0,0,0"/>
+                            </StackPanel>
+                            <DockPanel>
+                                <CheckBox x:Name="CbBossHunt" DockPanel.Dock="Left" Style="{StaticResource Switch}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <TextBlock Text="ล่าบอส" Style="{StaticResource H}"/>
+                                </CheckBox>
+                                <TextBlock x:Name="TxtBossNow" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            </DockPanel>
                         </DockPanel>
                     </Border>
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource Card}" Margin="0" Padding="12,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Margin="0">
                             <DockPanel>
                                 <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Style="{StaticResource H}" TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,0,0,6"/>
                                 <WrapPanel x:Name="PnlBossFilter" DockPanel.Dock="Top">
-                                    <ComboBox x:Name="CbBossElement" Width="150" Margin="0,0,8,6" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
-                                    <ComboBox x:Name="CbBossSort" Width="150" Margin="0,0,14,6" SelectedIndex="0" SelectionChanged="BossElement_Changed" ToolTip="เรียงลำดับบอส" AutomationProperties.Name="เรียงลำดับบอส"><ComboBoxItem Content="ตามเวลาเกิด"/><ComboBoxItem Content="ฆ่ามากสุด"/><ComboBoxItem Content="ฆ่าน้อยสุด"/></ComboBox>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="ค้นหา" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                                        <TextBox x:Name="TbBossFind" Width="170" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป" Margin="0,0,0,6"/>
-                                    </StackPanel>
+                                    <ComboBox x:Name="CbBossElement" Width="124" Margin="0,0,8,6" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
+                                    <ComboBox x:Name="CbBossSort" Width="140" Margin="0,0,8,6" SelectedIndex="0" SelectionChanged="BossElement_Changed" ToolTip="เรียงลำดับบอส" AutomationProperties.Name="เรียงลำดับบอส"><ComboBoxItem Content="ตามเวลาเกิด"/><ComboBoxItem Content="ฆ่ามากสุด"/><ComboBoxItem Content="ฆ่าน้อยสุด"/></ComboBox>
+                                    <Grid Width="180" Margin="0,0,0,6">
+                                        <TextBox x:Name="TbBossFind" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป" AutomationProperties.Name="ค้นหาชื่อบอสหรือแมป"/>
+                                        <TextBlock Style="{StaticResource HintText}" Tag="{Binding Text, ElementName=TbBossFind}" Text="ชื่อบอสหรือแมป"/>
+                                    </Grid>
                                 </WrapPanel>
                                 <TextBlock x:Name="TxtBossKills" DockPanel.Dock="Top" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6" ToolTip="นับโดยเกม รวมทุกครั้งที่มีส่วนร่วมตี (เลขเดียวกับสมุดมอนในเกม)"/>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" Padding="12,10">
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="ลำดับที่จะล่า" Style="{StaticResource H}"/>
                                 <TextBlock DockPanel.Dock="Top" Text="ไล่จากบนลงล่าง: ตัวบนสุดที่เกิดอยู่ได้ไปก่อน" Style="{StaticResource Label}" Margin="0,2,0,8"/>
@@ -2457,17 +2587,148 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- ================= ดันเจี้ยน ================= -->
+            <TabItem x:Name="TabDungeon" Header="ดันเจี้ยน">
+                <Border>
+                    <ScrollViewer x:Name="DungeonScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid x:Name="DungeonContent" Margin="0,0,14,8" MaxWidth="1480">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,18">
+                                    <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="dungeon" Style="{StaticResource HelpBtn}"/>
+                                    <TextBlock Text="ลงดันเจี้ยนให้ครบรอบของวัน แล้วกลับไปฟาร์มต่อ" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
+                                </DockPanel>
+                                <TextBlock x:Name="NavDungeon" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap" Margin="0,-6,0,14"/>
+                                <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
+                                            <TextBlock Text="🗝  ดันเจี้ยนรายวัน · โพรงเนื้อหนาม" Style="{StaticResource CardTitle}"/>
+                                            <CheckBox x:Name="CbDungeonOn" Style="{StaticResource Switch}" AutomationProperties.Name="ลงดันเจี้ยนรายวันให้ครบทุกวัน" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="ลงดันเจี้ยนรายวันให้ครบทุกวัน" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="เข้าห้อง เปิด AUTO สู้จนล้มบอส เปิดหีบ แล้วออก" Style="{StaticResource Label}" FontSize="13"/>
+                                                </StackPanel>
+                                            </CheckBox>
+                                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=CbDungeonOn}">
+                                                <TextBlock Text="ระดับที่จะลง" Style="{StaticResource FLabel}"/>
+                                                <WrapPanel Margin="0,0,0,8">
+                                                    <CheckBox x:Name="CbDunEasy" Content="ง่าย (Lv 40+)" Margin="0,0,20,6"/>
+                                                    <CheckBox x:Name="CbDunNormal" Content="ปกติ (Lv 60+)" Margin="0,0,20,6"/>
+                                                    <CheckBox x:Name="CbDunHard" Content="ยาก (Lv 80+)" Margin="0,0,0,6"/>
+                                                </WrapPanel>
+                                                <TextBlock Text="รอบฟรีหมดแล้ว ใช้ตั๋วรีดันเพิ่มต่อระดับ" Style="{StaticResource FLabel}"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Content="−" Tag="TbDunTickets|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ใช้ตั๋วรีดันเพิ่มต่อระดับ"/>
+                                                    <TextBox x:Name="TbDunTickets" Style="{StaticResource StepBox}" AutomationProperties.Name="ใช้ตั๋วรีดันเพิ่มต่อระดับ"/>
+                                                    <Button Content="+" Tag="TbDunTickets|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ใช้ตั๋วรีดันเพิ่มต่อระดับ"/>
+                                                    <TextBlock Text="ใบต่อวัน" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                </StackPanel>
+                                                <TextBlock Text="0 = ไม่ใช้ตั๋ว · เกมให้ใช้ได้ไม่เกิน 3 ใบต่อระดับ" Style="{StaticResource Label}" FontSize="13" Margin="0,6,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                        <StackPanel>
+                                            <TextBlock Text="🌙  แดนฝันร้าย" Style="{StaticResource CardTitle}"/>
+                                            <CheckBox x:Name="CbNightmareOn" Style="{StaticResource Switch}" AutomationProperties.Name="ลงแดนฝันร้าย" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="ลงแดนฝันร้าย (Lv 90 ขึ้นไป)" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="ลงคนเดียว ใช้ตั๋วเท่าเลขขั้นต่อรอบ และรับหีบในกล่องรางวัลให้" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </CheckBox>
+                                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=CbNightmareOn}">
+                                                <local:ResponsiveColumns MinColumnWidth="170" MaxColumns="3">
+                                                    <StackPanel Margin="0,0,0,12">
+                                                        <TextBlock Text="ขั้น (1–10)" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbNmTier|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ขั้นของแดนฝันร้าย"/>
+                                                            <TextBox x:Name="TbNmTier" Style="{StaticResource StepBox}" AutomationProperties.Name="ขั้นของแดนฝันร้าย"/>
+                                                            <Button Content="+" Tag="TbNmTier|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ขั้นของแดนฝันร้าย"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,12">
+                                                        <TextBlock Text="วันละไม่เกิน" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbNmRuns|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ลงแดนฝันร้ายวันละไม่เกิน"/>
+                                                            <TextBox x:Name="TbNmRuns" Style="{StaticResource StepBox}" AutomationProperties.Name="ลงแดนฝันร้ายวันละไม่เกิน"/>
+                                                            <Button Content="+" Tag="TbNmRuns|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ลงแดนฝันร้ายวันละไม่เกิน"/>
+                                                            <TextBlock Text="รอบ" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,12">
+                                                        <TextBlock Text="เหลือตั๋วไว้" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbNmKeep|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เหลือตั๋วแดนฝันร้ายไว้"/>
+                                                            <TextBox x:Name="TbNmKeep" Style="{StaticResource StepBox}" AutomationProperties.Name="เหลือตั๋วแดนฝันร้ายไว้"/>
+                                                            <Button Content="+" Tag="TbNmKeep|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เหลือตั๋วแดนฝันร้ายไว้"/>
+                                                            <TextBlock Text="ใบ" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </local:ResponsiveColumns>
+                                                <TextBlock Text="ฉาก" Style="{StaticResource FLabel}"/>
+                                                <WrapPanel x:Name="ChipNmScene">
+                                                    <RadioButton GroupName="ChipNmScene" Tag="rotate" Content="🔄 สลับทุกรอบ" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="carnival" Content="งานวัดฝันร้าย" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="sea" Content="ฝันใต้สมุทร" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="wax" Content="สุสานเทียนไข" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="mirror" Content="สวนกระจกแตก" Style="{StaticResource ChipBtn}"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <Button DockPanel.Dock="Right" Content="🔄 อ่านจากเกมใหม่" Click="DungeonRefresh_Click" Style="{StaticResource Btn2}" Padding="10,4" Margin="8,0,0,0"/>
+                                                <TextBlock x:Name="TxtDungeonHead" Text="รอบวันนี้" Style="{StaticResource H}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                            <StackPanel x:Name="LstDungeon"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                        <StackPanel>
+                                            <TextBlock Text="🛡  กันตายซ้ำ (ใช้กับทั้งสองดัน)" Style="{StaticResource CardTitle}"/>
+                                            <local:ResponsiveColumns MinColumnWidth="300" MaxColumns="2">
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock Text="ก่อนเข้าต้องมียาแดงอย่างน้อย" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbDunMinRed|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
+                                                        <TextBox x:Name="TbDunMinRed" Style="{StaticResource StepBox}" AutomationProperties.Name="ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
+                                                        <Button Content="+" Tag="TbDunMinRed|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
+                                                        <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock Text="เลิกลงระดับนั้นในวันนั้น เมื่อไม่ผ่านครบ" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbDunFails|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เลิกลงเมื่อไม่ผ่านครบ"/>
+                                                        <TextBox x:Name="TbDunFails" Style="{StaticResource StepBox}" AutomationProperties.Name="เลิกลงเมื่อไม่ผ่านครบ"/>
+                                                        <Button Content="+" Tag="TbDunFails|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เลิกลงเมื่อไม่ผ่านครบ"/>
+                                                        <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </local:ResponsiveColumns>
+                                            <Expander Style="{StaticResource Details}" Header="แอปลงดันเจี้ยนตอนไหน">
+                                                <TextBlock Style="{StaticResource Label}" Text="ทำธุระที่แคมป์ให้เสร็จก่อน (ซื้อยา ขายของ ซ่อม) แล้วเข้าห้องจากแคมป์ · กำลังล่าบอสหรือทดสอบแมปอยู่ = รอให้จบก่อน&#10;อยู่ในห้องแล้วงานอื่นรอหมด เพราะออกกลางทางเสียรอบ · ยาแดงหมดกลางดันแอปออกไปซื้อให้ไม่ได้&#10;ดันเจี้ยนรายวันตายแล้วกลับค่าย รอบนั้นเสียไป · แดนฝันร้ายฟื้นที่ทางเข้า ล้มครบ 3 ครั้งถึงจะออก&#10;รอบของวันขึ้นใหม่เที่ยงคืนเวลาไทย"/>
+                                            </Expander>
+                                        </StackPanel>
+                                    </Border>
+                                </local:ResponsiveColumns>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
+            </TabItem>
+
             <!-- ================= SEASON ================= -->
             <TabItem x:Name="TabSeason" Header="Season">
-                <Border Style="{StaticResource Card}" Padding="0" Margin="0,10,0,0">
+                <Border>
                     <ScrollViewer x:Name="SeasonScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid x:Name="SeasonContent" Margin="24,20,24,8" MaxWidth="1480">
+                        <Grid x:Name="SeasonContent" Margin="0,0,14,8" MaxWidth="1480">
                             <!-- ===== Season ===== -->
                             <StackPanel x:Name="PanSeason">
                                 <DockPanel Margin="0,0,0,18">
                                     <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="season" Style="{StaticResource HelpBtn}"/>
                                     <StackPanel>
-                                        <TextBlock Text="Season" Style="{StaticResource Title}" FontSize="26"/>
                                         <TextBlock Text="ไล่ทำเควส Season Pass ทีละข้อตามลำดับของเกม และฝึกอาชีพเสริม" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
@@ -2644,22 +2905,23 @@
             <!-- ================= EXP MAP TEST ================= -->
             <!-- หน้าตาแบบเดียวกับหน้าตั้งค่า: หัวหน้า · การ์ด 2 คอลัมน์ (แคบ = คอลัมน์เดียว) · ปุ่ม −/+ · สวิตช์พร้อมคำอธิบาย -->
             <TabItem x:Name="TabExp" Header="ทดสอบแมป EXP">
-                <DockPanel x:Name="ExpContent" Margin="4,10,4,4">
+                <DockPanel x:Name="ExpContent">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,12,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="exptest" Style="{StaticResource HelpBtn}"/>
-                            <Button x:Name="BtnExpRun" Content="▶ เริ่มทดสอบ" Click="ExpRun_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Margin="10,0,0,0"/>
+                            <Button x:Name="BtnExpRun" Content="▶ เริ่มทดสอบ" Click="ExpRun_Click" Style="{StaticResource Btn}" Margin="10,0,0,0"/>
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="ทดสอบแมป EXP" Style="{StaticResource Title}" FontSize="26"/>
                             <TextBlock Text="หาแมปที่ฟาร์มแล้วได้ EXP เยอะที่สุด: แอปพาไปฟาร์มจริงทีละแมป จับเวลา แล้วเทียบผล" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                         </StackPanel>
                     </DockPanel>
-                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,12,4">
+                    <Border DockPanel.Dock="Top" Padding="14,10" Margin="0,0,12,4">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card}"><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=TxtExpNow}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+                        </Border.Style>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Text="⏳" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <TextBlock x:Name="TxtExpNow" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
-                                       Text="แอปพาไปฟาร์มทีละแมปด้วยระบบของเกม (กด M เลือกแมป วาร์ป เปิด AUTO) จับเวลาแมปละกี่นาทีตามที่ตั้ง แล้วเทียบ EXP ที่ได้จริง"/>
+                            <TextBlock x:Name="TxtExpNow" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>
                     <TabControl x:Name="ExpTabs" Background="Transparent" BorderThickness="0" Margin="0,4,0,0">
@@ -2779,8 +3041,10 @@
                                             <TextBlock x:Name="TxtExpTickHead" Style="{StaticResource Label}" Margin="0,0,0,12"/>
                                             <Border Style="{StaticResource ChipBox}" Margin="0,0,0,8"><WrapPanel x:Name="ChipExpBand"/></Border>
                                             <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10"><WrapPanel x:Name="ChipExpRegion"/></Border>
-                                            <TextBlock Text="ค้นหาชื่อแมปหรือโซน" Style="{StaticResource FLabel}"/>
-                                            <TextBox x:Name="TbExpFind" TextChanged="ExpFind_Changed" AutomationProperties.Name="ค้นหาชื่อแมปหรือโซน"/>
+                                            <Grid>
+                                                <TextBox x:Name="TbExpFind" TextChanged="ExpFind_Changed" AutomationProperties.Name="ค้นหาชื่อแมปหรือโซน"/>
+                                                <TextBlock Style="{StaticResource HintText}" Tag="{Binding Text, ElementName=TbExpFind}" Text="ค้นหาชื่อแมปหรือโซน"/>
+                                            </Grid>
                                             <TextBlock x:Name="TxtExpShown" Style="{StaticResource Label}" Margin="0,8,0,0"/>
                                             <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
                                                 <StackPanel x:Name="ExpMapList" Margin="0,0,8,0"/>
@@ -2796,7 +3060,7 @@
                                     <Border Style="{StaticResource SetCard}">
                                         <StackPanel>
                                             <DockPanel>
-                                                <Button x:Name="BtnExpApply" DockPanel.Dock="Right" Content="✅ ตั้งแมปหลัก/สำรองตามผลนี้" Click="ExpApply_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                                                <Button x:Name="BtnExpApply" DockPanel.Dock="Right" Content="✅ ตั้งแมปหลัก/สำรองตามผลนี้" Click="ExpApply_Click" Style="{StaticResource Btn}" VerticalAlignment="Top" Margin="12,0,0,0"/>
                                                 <TextBlock x:Name="TxtExpBest" Text="ยังไม่เคยทดสอบ" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
                                             </DockPanel>
                                             <TextBlock x:Name="TxtExpSum" Style="{StaticResource Label}"/>
@@ -2822,22 +3086,23 @@
             <!-- ================= MONEY MAP TEST ================= -->
             <!-- หน้าตาแบบเดียวกับหน้าตั้งค่า: หัวหน้า · การ์ด 2 คอลัมน์ (แคบ = คอลัมน์เดียว) · ปุ่ม −/+ · สวิตช์พร้อมคำอธิบาย -->
             <TabItem x:Name="TabMoney" Header="ทดสอบแมปเงิน">
-                <DockPanel x:Name="MoneyContent" Margin="4,10,4,4">
+                <DockPanel x:Name="MoneyContent">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,12,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="moneytest" Style="{StaticResource HelpBtn}"/>
-                            <Button x:Name="BtnMoneyRun" Content="▶ เริ่มทดสอบ" Click="MoneyRun_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Margin="10,0,0,0"/>
+                            <Button x:Name="BtnMoneyRun" Content="▶ เริ่มทดสอบ" Click="MoneyRun_Click" Style="{StaticResource Btn}" Margin="10,0,0,0"/>
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="ทดสอบแมปเงิน" Style="{StaticResource Title}" FontSize="26"/>
                             <TextBlock Text="หาแมปที่ฟาร์มแล้วได้เงินเยอะที่สุด: แอปพาไปฟาร์มจริงทีละแมป นับเหรียญและของดรอปที่ได้ หักค่ายา แล้วเทียบผล" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
                         </StackPanel>
                     </DockPanel>
-                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,12,4">
+                    <Border DockPanel.Dock="Top" Padding="14,10" Margin="0,0,12,4">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card}"><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=TxtMoneyNow}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+                        </Border.Style>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Text="⏳" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <TextBlock x:Name="TxtMoneyNow" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
-                                       Text="แอปพาไปฟาร์มทีละแมปด้วยระบบของเกม (กด M เลือกแมป วาร์ป เปิด AUTO) จับเวลาแมปละกี่นาทีตามที่ตั้ง แล้วเทียบเงินที่ได้จริง"/>
+                            <TextBlock x:Name="TxtMoneyNow" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>
                     <TabControl x:Name="MoneyTabs" Background="Transparent" BorderThickness="0" Margin="0,4,0,0">
@@ -2944,8 +3209,10 @@
                                             <TextBlock x:Name="TxtMoneyTickHead" Style="{StaticResource Label}" Margin="0,0,0,12"/>
                                             <Border Style="{StaticResource ChipBox}" Margin="0,0,0,8"><WrapPanel x:Name="ChipMoneyBand"/></Border>
                                             <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10"><WrapPanel x:Name="ChipMoneyRegion"/></Border>
-                                            <TextBlock Text="ค้นหาชื่อแมปหรือโซน" Style="{StaticResource FLabel}"/>
-                                            <TextBox x:Name="TbMoneyFind" TextChanged="MoneyFind_Changed" AutomationProperties.Name="ค้นหาชื่อแมปหรือโซน"/>
+                                            <Grid>
+                                                <TextBox x:Name="TbMoneyFind" TextChanged="MoneyFind_Changed" AutomationProperties.Name="ค้นหาชื่อแมปหรือโซน"/>
+                                                <TextBlock Style="{StaticResource HintText}" Tag="{Binding Text, ElementName=TbMoneyFind}" Text="ค้นหาชื่อแมปหรือโซน"/>
+                                            </Grid>
                                             <TextBlock x:Name="TxtMoneyShown" Style="{StaticResource Label}" Margin="0,8,0,0"/>
                                             <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
                                                 <StackPanel x:Name="MoneyMapList" Margin="0,0,8,0"/>
@@ -2961,7 +3228,7 @@
                                     <Border Style="{StaticResource SetCard}">
                                         <StackPanel>
                                             <DockPanel>
-                                                <Button x:Name="BtnMoneyApply" DockPanel.Dock="Right" Content="✅ ตั้งแมปหลัก/สำรองตามผลนี้" Click="MoneyApply_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                                                <Button x:Name="BtnMoneyApply" DockPanel.Dock="Right" Content="✅ ตั้งแมปหลัก/สำรองตามผลนี้" Click="MoneyApply_Click" Style="{StaticResource Btn}" VerticalAlignment="Top" Margin="12,0,0,0"/>
                                                 <TextBlock x:Name="TxtMoneyBest" Text="ยังไม่เคยทดสอบ" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
                                             </DockPanel>
                                             <TextBlock x:Name="TxtMoneySum" Style="{StaticResource Label}"/>
@@ -2986,7 +3253,7 @@
 
             <!-- ================= DPS ================= -->
             <TabItem x:Name="TabDps" Header="DPS">
-                <DockPanel Margin="4,10,4,4">
+                <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Style="{StaticResource Btn2}"/>
@@ -3082,10 +3349,10 @@
 
             <!-- ================= SUMMARY ================= -->
             <TabItem x:Name="TabSummary" Header="สรุป">
-                <DockPanel Margin="4,10,4,4">
+                <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Button Content="🔃 โหลดสรุปล่าสุด" Click="Summary_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}"/>
+                            <Button Content="🔃 โหลดสรุปล่าสุด" Click="Summary_Click" Style="{StaticResource Btn2}"/>
                             <Button Content="📂 เปิดโฟลเดอร์ log" Click="OpenLogs_Click" Style="{StaticResource Btn2}"/>
                             <Button x:Name="BtnCopySummary" Content="📋 คัดลอกเป็นข้อความ" Click="CopySummary_Click" Style="{StaticResource Btn2}"/>
                             <Button x:Name="BtnSumReset" Content="↺ รีเซ็ตค่า" Click="SummaryReset_Click" Style="{StaticResource Btn2}" ToolTip="เริ่มนับสรุปใหม่จากตอนนี้ · ไฟล์ log ไม่ถูกลบ กลับไปดูทั้งรอบได้"/>
@@ -3172,49 +3439,49 @@
                                         <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*" MinWidth="158"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="0.75*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="1.15*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="4,0,16,0">
                                         <TextBlock Text="EXP ที่ได้" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumExp" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ember}"/>
+                                        <TextBlock x:Name="SumExp" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ember}"/>
                                         <TextBlock x:Name="SumExpFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
                                     </StackPanel>
                                     <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
                                     <StackPanel Grid.Column="2" Margin="18,0,16,0">
                                         <TextBlock Text="เงินที่ได้ (สุทธิ)" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumGold" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource GoodText}"/>
+                                        <TextBlock x:Name="SumGold" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource GoodText}"/>
                                         <TextBlock x:Name="SumGoldFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
                                     <StackPanel Grid.Column="4" Margin="18,0,16,0">
                                         <TextBlock Text="ฆ่ามอน" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumKills" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumKills" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumKillsRate" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
                                     </StackPanel>
                                     <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="6" Margin="18,0,16,0">
+                                    <StackPanel Grid.Column="6" Margin="14,0,8,0">
                                         <TextBlock Text="ฆ่าบอส" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumBossTotal" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumBossTotal" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumBossKinds" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
                                     </StackPanel>
                                     <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
+                                    <StackPanel Grid.Column="8" Margin="14,0,8,0">
                                         <TextBlock Text="ตาย" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumDeaths" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumDeaths" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
                                     </StackPanel>
                                     <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="10" Margin="18,0,16,0">
-                                        <TextBlock Text="แอปกินยาแดงให้" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumPotions" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                    <StackPanel Grid.Column="10" Margin="14,0,6,0">
+                                        <TextBlock Text="กินยาแดง" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumPotions" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
                                     </StackPanel>
                                     <Border Grid.Column="11" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="12" Margin="18,0,4,0">
-                                        <TextBlock Text="แอปแก้ปัญหาเอง" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumRecover" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                    <StackPanel Grid.Column="12" Margin="14,0,0,0">
+                                        <TextBlock Text="แก้ปัญหาเอง" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumRecover" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumRecoverFail" Style="{StaticResource Label}"/>
                                     </StackPanel>
                                 </Grid>
@@ -3295,7 +3562,7 @@
 
             <!-- ================= LOG ================= -->
             <TabItem x:Name="TabLog" Header="บันทึกเหตุการณ์">
-                <DockPanel x:Name="LogContent" Margin="0,10,0,0">
+                <DockPanel x:Name="LogContent">
                     <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,12,0,0">
                         <StackPanel>
                             <TextBlock Text="🗂  การเก็บไฟล์ log" Style="{StaticResource CardTitle}"/>
@@ -3342,7 +3609,7 @@
                     </Border>
                 </DockPanel>
             </TabItem>
-        </TabControl>
-        </Grid>
-    </DockPanel>
+            </TabControl>
+        </DockPanel>
+    </Grid>
 </Window>

@@ -513,6 +513,23 @@ public sealed class FreeAutoTests : IDisposable
         Assert.True(trip.Plan.RepairEveryTrip);
     }
 
+    [Theory]
+    [InlineData(false, 20, 0)]  // ปิดไว้ = ไม่ต้ม
+    [InlineData(true, 20, 20)]
+    [InlineData(true, 0, 5)]    // ไฟล์ตั้งค่าแก้มือ: อย่างน้อยหนึ่งหม้อ
+    [InlineData(true, 999, 100)]
+    public async Task BrewSwift_GoesIntoTheShopPlan(bool on, int to, int want)
+    {
+        _s.AutoPickMap = false;
+        (_s.BrewSwift, _s.BrewSwiftTo) = (on, to);
+        _w.Weight = _w.WeightMax; // กระเป๋าเต็ม = กลับไปขาย
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Equal(want, _w.Commands.Select(c => c.cmd).OfType<ShopTripCmd>().First().Plan.BrewSwiftTo);
+    }
+
     const string BossMapName = "ลานบอส";
 
     BossInfo AddBoss(TimeSpan liveFor, TimeSpan startsIn = default)

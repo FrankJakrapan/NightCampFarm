@@ -1,41 +1,55 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- กลางวัน: กระดาษแผนที่นักผจญภัย แถบหัวน้ำเงินแบบในเกม ปุ่มทอง -->
-    <SolidColorBrush x:Key="WindowBg" Color="#E6D7B8"/>
-    <SolidColorBrush x:Key="HeaderBg" Color="#1C2B66"/>
-    <SolidColorBrush x:Key="HeaderBorder" Color="#0F1A45"/>
-    <SolidColorBrush x:Key="CardBg" Color="#FBF4E4"/>
-    <SolidColorBrush x:Key="CardBorder" Color="#C4A672"/>
-    <SolidColorBrush x:Key="PaneBg" Color="#F6ECD6"/>
-    <SolidColorBrush x:Key="InputBg" Color="#FFFCF4"/>
-    <SolidColorBrush x:Key="InputBorder" Color="#B3955F"/>
-    <SolidColorBrush x:Key="Ink" Color="#2A2212"/>
-    <SolidColorBrush x:Key="Muted" Color="#6A5B40"/>
-    <SolidColorBrush x:Key="NavHover" Color="#F0E1C2"/>
-    <SolidColorBrush x:Key="NavSelectedBg" Color="#1C2B66"/>
-    <SolidColorBrush x:Key="NavSelectedFg" Color="#FFE7A0"/>
-    <SolidColorBrush x:Key="SecondaryBtnBg" Color="#E8D5AC"/>
-    <SolidColorBrush x:Key="SecondaryBtnFg" Color="#2A2212"/>
-    <SolidColorBrush x:Key="SegBg" Color="#0F1A45"/>
-    <SolidColorBrush x:Key="SwitchOff" Color="#C4A672"/>
-    <SolidColorBrush x:Key="InfoText" Color="#1C4E9E"/>
-    <SolidColorBrush x:Key="GoodText" Color="#22703D"/>
-    <SolidColorBrush x:Key="BadText" Color="#B3262F"/>
-    <SolidColorBrush x:Key="WarnBoxBg" Color="#F7E1AE"/>
-    <SolidColorBrush x:Key="WarnBoxText" Color="#6B4708"/>
-    <SolidColorBrush x:Key="DirtyText" Color="#8A5A00"/>
-    <SolidColorBrush x:Key="Accent" Color="#F5BE2E"/>
-    <SolidColorBrush x:Key="AccentFg" Color="#2B1B00"/>
-    <SolidColorBrush x:Key="Warn" Color="#C9741A"/>
+    <!-- สว่าง: พื้นขาวเทา ตัวหนังสือเข้ม สีส้มกองไฟใช้เฉพาะปุ่มหลักกับสิ่งที่เลือกอยู่ -->
+    <SolidColorBrush x:Key="WindowBg" Color="#F4F5F8"/>
+    <SolidColorBrush x:Key="HeaderBg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="HeaderBorder" Color="#DFE3EA"/>
+    <SolidColorBrush x:Key="CardBg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#DDE1E8"/>
+    <SolidColorBrush x:Key="PaneBg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="InputBg" Color="#FAFBFC"/>
+    <SolidColorBrush x:Key="InputBorder" Color="#8791A3"/>
+    <SolidColorBrush x:Key="Ink" Color="#1B2130"/>
+    <SolidColorBrush x:Key="Muted" Color="#556073"/>
+    <SolidColorBrush x:Key="NavHover" Color="#EEF0F4"/>
+    <SolidColorBrush x:Key="NavSelectedBg" Color="#FDE9DA"/>
+    <SolidColorBrush x:Key="NavSelectedFg" Color="#8F3F00"/>
+    <SolidColorBrush x:Key="SecondaryBtnBg" Color="#E8EBF0"/>
+    <SolidColorBrush x:Key="SecondaryBtnFg" Color="#1B2130"/>
+    <SolidColorBrush x:Key="SegBg" Color="#E8EBF0"/>
+    <SolidColorBrush x:Key="SwitchOff" Color="#8791A3"/>
+    <SolidColorBrush x:Key="InfoText" Color="#1A5BB8"/>
+    <SolidColorBrush x:Key="GoodText" Color="#1B7341"/>
+    <SolidColorBrush x:Key="BadText" Color="#B62B2B"/>
+    <SolidColorBrush x:Key="WarnBoxBg" Color="#FFF0D2"/>
+    <SolidColorBrush x:Key="WarnBoxText" Color="#6B4400"/>
+    <SolidColorBrush x:Key="DirtyText" Color="#8A4F00"/>
+    <SolidColorBrush x:Key="Accent" Color="#F58A42"/>
+    <SolidColorBrush x:Key="AccentFg" Color="#2A1300"/>
+    <SolidColorBrush x:Key="Warn" Color="#A05F00"/>
     <SolidColorBrush x:Key="Danger" Color="#C93A36"/>
-    <SolidColorBrush x:Key="Neutral" Color="#4A5A93"/>
+    <SolidColorBrush x:Key="Neutral" Color="#6B7689"/>
     <SolidColorBrush x:Key="Fire" Color="#D9661E"/>
-    <SolidColorBrush x:Key="Ember" Color="#D8731A"/>
+    <SolidColorBrush x:Key="Ember" Color="#B04E08"/>
     <SolidColorBrush x:Key="EmberDeep" Color="#B5491A"/>
-    <SolidColorBrush x:Key="Coal" Color="#B39D74"/>
-    <SolidColorBrush x:Key="Track" Color="#E8D5AC"/>
-    <SolidColorBrush x:Key="NightBg" Color="#FFF9EC"/>
-    <SolidColorBrush x:Key="TitleInk" Color="#FFD45E"/>
-    <SolidColorBrush x:Key="HeaderInk" Color="#F6F2E6"/>
-    <SolidColorBrush x:Key="HeaderMuted" Color="#AAB6DA"/>
+    <SolidColorBrush x:Key="Coal" Color="#6B7689"/>
+    <SolidColorBrush x:Key="Track" Color="#E3E7ED"/>
+    <SolidColorBrush x:Key="NightBg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TitleInk" Color="#8F3F00"/>
+    <SolidColorBrush x:Key="HeaderInk" Color="#1B2130"/>
+    <SolidColorBrush x:Key="HeaderMuted" Color="#556073"/>
+    <!-- พื้นหลังรูปไอเทม: ภาพในเกมวาดมาบนพื้นเข้ม ใช้พื้นเข้มทั้งสองธีม -->
+    <SolidColorBrush x:Key="GameTile" Color="#232A38"/>
+    <!-- ตัวหนังสือบนป้ายสีเข้ม -->
+    <SolidColorBrush x:Key="OnColor" Color="#FFFFFF"/>
+    <!-- ช่องติ๊กใช้สีของแอป -->
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#F58A42"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#F58A42"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#F58A42"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#F58A42"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#F58A42"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#F58A42"/>
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#2A1300"/>
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#2A1300"/>
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#2A1300"/>
 </ResourceDictionary>

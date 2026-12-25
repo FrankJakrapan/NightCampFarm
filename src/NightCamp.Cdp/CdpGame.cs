@@ -322,6 +322,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
           for (const w of D.win) if (now - w[0] < 10000) s += w[1];
           o.dps = { ...b, Now: s / 10, Elements: Object.values(el), Skills: Object.values(sk) };
           D.b = D.fresh(); } } catch (e) { }
+
+    """ + DungeonRoomJs + """
+
       return JSON.stringify(o);
     })()
     """;
@@ -454,6 +457,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             BossesNear = o.TryGetProperty("bossNear", out var bn) && bn.ValueKind == JsonValueKind.Array ? [.. bn.EnumerateArray().Select(x => x.GetString() ?? "")] : null,
             FightingBoss = Str("fightBoss"),
             FightingBossName = Str("fightBossName"),
+            Room = ParseRoom(o),
             BossNews = o.TryGetProperty("bossNews", out var bw) && bw.ValueKind == JsonValueKind.Array
                 ? [.. bw.EnumerateArray().Select(x => new BossSpotNews(x[0].GetString() ?? "", x[1].GetString() ?? "", x[2].GetString() ?? ""))] : null,
             InParty = B("inParty"),
@@ -586,6 +590,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 TravelCmd { Map.Id: { Length: > 0 } } c => await TravelById(c, ct),
                 TravelCmd c => await Travel(c, ct),
                 HuntBossCmd c => await HuntBoss(c, ct),
+                EnterDungeonCmd c => await EnterDungeon(c, ct),
+                OpenDungeonChestCmd => await OpenDungeonChest(ct),
+                LeaveDungeonCmd => await LeaveDungeon(ct),
+                ClaimNightmareBoxCmd => await ClaimNightmareBox(ct),
                 _ => CommandResult.Fail("ไม่รู้จักคำสั่ง"),
             };
         }

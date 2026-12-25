@@ -19,6 +19,7 @@ public partial class MainWindow
         _charShown = name;
         _savedCharLv = _expLv = null;
         _savedSeason = null;
+        _savedDungeon = null;
         _seasonShownAt = null;
         _bookShown = null;
         _expSig = _expListSig = null;
@@ -28,6 +29,7 @@ public partial class MainWindow
         TxtExpNow.Text = "";
         TxtMoneyNow.Text = "";
         RenderSeason();
+        RenderDungeon();
         UpdateNavSummaries();
         if (_bag?.Character != name) SwapBag(name);
     }
@@ -41,6 +43,7 @@ public partial class MainWindow
             FollowCharacter(st?.Character); // กดหยุดทันทีที่เปลี่ยนตัว: หน้าจอยังไม่ทันเห็นตัวใหม่
             _savedCharLv = st?.MapBookLv;
             _savedSeason = st?.Season;
+            _savedDungeon = st;
         }
         catch (IOException) { }
         _expFileLoaded = false;
@@ -48,6 +51,7 @@ public partial class MainWindow
         _moneyFileLoaded = false;
         _moneySig = _moneyListSig = null;
         RenderSeason();
+        RenderDungeon();
     }
 
     void SwapBag(string name)
