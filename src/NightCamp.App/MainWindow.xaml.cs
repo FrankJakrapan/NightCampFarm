@@ -2147,6 +2147,7 @@ public partial class MainWindow : Window
     {
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
+        CbBossPotion.IsChecked = _settings.BossPotionOn;
         CbBossHours.IsChecked = _settings.BossHoursOn;
         TbBossFrom.Text = _settings.BossHoursFrom;
         TbBossTo.Text = _settings.BossHoursTo;
@@ -2157,14 +2158,14 @@ public partial class MainWindow : Window
     {
         var s = _settings;
         string Clock(TextBox tb) => AppSettings.ParseClock(tb.Text) is { } t ? t.ToString(@"hh\:mm") : throw new FormatException("เวลาล่าบอสใส่แบบ 08:00");
-        bool hunt = CbBossHunt.IsChecked == true, hoursOn = CbBossHours.IsChecked == true;
+        bool hunt = CbBossHunt.IsChecked == true, hoursOn = CbBossHours.IsChecked == true, potion = CbBossPotion.IsChecked == true;
         int gap = int.Parse(TbBossWarpGap.Text.Trim());
         string from = Clock(TbBossFrom), to = Clock(TbBossTo);
-        bool changed = hunt != s.BossHuntOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
-        s.BossHuntOn = hunt; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
+        bool changed = hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
+        s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
         TbBossFrom.Text = from; TbBossTo.Text = to;
         if (!changed) return;
-        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_hours = hoursOn ? $"{from}-{to}" : "off" });
+        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_hours = hoursOn ? $"{from}-{to}" : "off" });
         // เปิดล่า/เข้าช่วงเวลาล่า: อ่านตารางบอสใหม่เลย ไม่รอรอบ 10 นาทีของตอนไม่ได้ล่า
         if (hunt) _engine?.RequestBossRefresh();
         RenderBosses();

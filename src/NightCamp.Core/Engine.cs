@@ -1412,7 +1412,7 @@ public sealed partial class Engine
 
     async Task<TickReport?> MaybeDrinkAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
-        if (_s.PotionHpPercent <= 0 || o.Screen != GameScreen.InGame || o.HpPercent is not { } hp || hp <= 0)
+        if (_s.PotionHpPercent <= 0 && !BossPotion || o.Screen != GameScreen.InGame || o.HpPercent is not { } hp || hp <= 0)
             return null;
         // The game's AUTO drinks only while it is farming: walking a route, a hunt trip, or an open panel (map,
         // shop...) drinks nothing, which killed the character. Then the app drinks at the plan's point itself;
@@ -1421,6 +1421,8 @@ public sealed partial class Engine
         bool autoFarming = o.AutoOn && !o.WindowOpen && State.Pending?.Key is not ("travel" or "warp-camp" or "walk-camp" or "shop");
         double limit = autoFarming ? Math.Min(_s.PotionHpPercent, planAt - 10)
             : _s.TravelPotionHpPercent > 0 ? _s.TravelPotionHpPercent : Math.Max(_s.PotionHpPercent, planAt);
+        // ไปตีบอส: AUTO ของเกมกินที่ 70% แล้ว แอปสำรองให้ที่ 60% · AUTO ไม่ได้กินให้ (เดินอยู่ หรือยังตั้งในเกมไม่ได้) แอปกินเองที่ 70%
+        if (BossPotion) limit = Math.Max(limit, autoFarming && State.AppliedAutoHp is >= BossDrinkAt - 0.001 ? 60 : BossDrinkAt * 100);
         if (hp >= limit) return null;
         if (IsCamp(o.MapName)) return null; // safe zone: handled before leaving (TravelOrRest)
         // ทำอาชีพเสริมที่ฟาร์มหิ่งห้อย (ไม่มีมอน): ไม่กินยา · เลือดที่ลดเองตอนไม่ได้สู้ (เช่นนิสัย "กระหาย" 1%/วิ) เกมหยุดไว้ที่ 10%
@@ -1621,21 +1623,28 @@ public sealed partial class Engine
         };
     }
 
+    /// <summary>กำลังไปตี/ตีบอสอยู่ และติ๊กให้กินยาแดงที่ 70% ไว้</summary>
+    bool BossPotion => _s.BossPotionOn && State.BossKey != null;
+    const double BossDrinkAt = 0.7;
+    double? _autoHpTried;
+
     async Task<TickReport?> MaybeApplyAutoPotionAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
         if (!_s.ManageGameAutoPotion || PotionPlan is not { } plan || State.Pending != null) return null;
-        var want = _s.AutoHpPercent == 0 ? 0 : plan.Best.DrinkAt; // 0 = ไม่ใช้ยาแดงใน AUTO (ตัวเลือก "ไม่ใช้" ของเกม)
+        var want = BossPotion ? BossDrinkAt : _s.AutoHpPercent == 0 ? 0 : plan.Best.DrinkAt; // 0 = ไม่ใช้ยาแดงใน AUTO (ตัวเลือก "ไม่ใช้" ของเกม)
         if (State.AppliedAutoHp is { } have && Math.Abs(have - want) < 0.001)
             return await MaybeApplyAutoSpAsync(o, now, ct);
-        if (State.LastAutoPotionTryUtc is { } t && now - t < TimeSpan.FromMinutes(5)) return null;
+        // เริ่ม/จบล่าบอส = จุดกินเปลี่ยน ตั้งเลย · ตั้งค่าเดิมไม่สำเร็จ = เว้น 5 นาที
+        if (_autoHpTried == want && State.LastAutoPotionTryUtc is { } t && now - t < TimeSpan.FromMinutes(5)) return null;
         // Only when calm: at camp, or AUTO running with HP comfortably high.
         if (!IsCamp(o.MapName) && !(o.AutoOn && o.HpPercent is > 75)) return null;
         State.LastAutoPotionTryUtc = now;
+        _autoHpTried = want;
         var cmd = new SetAutoPotionCmd(want);
         var r = await _game.ExecuteAsync(cmd, ct);
         if (r.Ok) State.AppliedAutoHp = want;
         _log.Write("auto_potion", new { hp = want, ok = r.Ok, detail = r.Detail, plan = plan.Explain });
-        return Report(o, r.Ok ? (want > 0 ? $"ตั้ง AUTO ดื่มยาที่ {want * 100:0}% · {plan.Explain}" : "ตั้ง AUTO ไม่ใช้ยาแดง") : "ตั้งจุดกินยาใน AUTO ไม่สำเร็จ: " + r.Detail, cmd);
+        return Report(o, r.Ok ? (want > 0 ? $"ตั้ง AUTO ดื่มยาที่ {want * 100:0}% · {(BossPotion ? "ระหว่างไปตีบอส" : plan.Explain)}" : "ตั้ง AUTO ไม่ใช้ยาแดง") : "ตั้งจุดกินยาใน AUTO ไม่สำเร็จ: " + r.Detail, cmd);
     }
 
     /// <summary>

@@ -48,6 +48,8 @@ public sealed class AppSettings
     public int BossSpotGiveUpSeconds { get; set; } = 20;
     /// <summary>ล่าบอส: วาร์ปแต่ละครั้งห่างกันอย่างน้อยกี่วิ (ถึงแมปแล้วอ่านข้อมูลมอนก่อน · กันวาร์ปรัว ๆ ดูผิดปกติ)</summary>
     public int BossWarpGapSeconds { get; set; } = 10;
+    /// <summary>ระหว่างไปตีบอส กินยาแดงที่ 70% แทนจุดกินตอนฟาร์ม · จบแล้วกลับเป็นค่าเดิม</summary>
+    public bool BossPotionOn { get; set; }
     /// <summary>ล่าบอสเฉพาะช่วงเวลา (เวลาเครื่อง HH:mm) · นอกช่วง = ไม่ไปหาบอส ฟาร์มแมปหลัก · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน · เท่ากัน = ทั้งวัน</summary>
     public bool BossHoursOn { get; set; }
     public string BossHoursFrom { get; set; } = "08:00";
