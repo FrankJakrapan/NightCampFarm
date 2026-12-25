@@ -833,6 +833,15 @@
                                     </StackPanel>
                                 </DockPanel>
                             </ListBoxItem>
+                            <ListBoxItem ToolTip="{Binding Text, ElementName=NavGuard}" Tag="PanGuard" AutomationProperties.Name="💀  กันตายซ้ำ">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="💀" FontSize="16" Width="26"/>
+                                    <StackPanel>
+                                        <TextBlock Text="กันตายซ้ำ"/>
+                                        <TextBlock x:Name="NavGuard" Visibility="Collapsed" FontSize="12.5" FontWeight="Normal" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </ListBoxItem>
                             <ListBoxItem ToolTip="{Binding Text, ElementName=NavTrouble}" Tag="PanTrouble" AutomationProperties.Name="🛟  เมื่อมีปัญหา">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Text="🛟" FontSize="16" Width="26"/>
@@ -1022,48 +1031,7 @@
                                                             </CheckBox>
                                                         </StackPanel>
                                                     </Border>
-                                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
-                                                        <StackPanel>
-                                                            <TextBlock Text="💀  ตายซ้ำ" Style="{StaticResource CardTitle}"/>
-                                                            <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2">
-                                                                <StackPanel Margin="0,0,0,14">
-                                                                    <TextBlock Text="ตายกี่ครั้ง" Style="{StaticResource FLabel}"/>
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <Button Content="−" Tag="TbMaxDeaths|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายกี่ครั้ง"/>
-                                                                        <TextBox x:Name="TbMaxDeaths" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายกี่ครั้ง"/>
-                                                                        <Button Content="+" Tag="TbMaxDeaths|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายกี่ครั้ง"/>
-                                                                        <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                                    </StackPanel>
-                                                                </StackPanel>
-                                                                <StackPanel Margin="0,0,0,14">
-                                                                    <TextBlock Text="ภายในกี่นาที" Style="{StaticResource FLabel}"/>
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <Button Content="−" Tag="TbDeathWindow|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ภายในกี่นาที"/>
-                                                                        <TextBox x:Name="TbDeathWindow" Style="{StaticResource StepBox}" AutomationProperties.Name="ภายในกี่นาที"/>
-                                                                        <Button Content="+" Tag="TbDeathWindow|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ภายในกี่นาที"/>
-                                                                        <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                                    </StackPanel>
-                                                                </StackPanel>
-                                                            </local:ResponsiveColumns>
-                                                            <CheckBox x:Name="CbDeathRest" Style="{StaticResource Switch}" Margin="0,0,0,14" AutomationProperties.Name="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม">
-                                                                <StackPanel>
-                                                                    <TextBlock Text="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม" TextWrapping="Wrap"/>
-                                                                    <TextBlock Text="นับทุกการตาย ยกเว้นตอนล่าบอสและทดสอบแมป · ปิด = ตายครบแล้วย้ายไปแมปสำรอง ตายครบทุกแมปค่อยพัก 15 / 30 / 60 นาที" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                                                </StackPanel>
-                                                            </CheckBox>
-                                                            <StackPanel Visibility="{Binding IsChecked, ElementName=CbDeathRest, Converter={StaticResource BoolVis}}">
-                                                                <StackPanel Margin="0">
-                                                                    <TextBlock Text="พักนาน" Style="{StaticResource FLabel}"/>
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <Button Content="−" Tag="TbDeathRestMin|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด พักนาน"/>
-                                                                        <TextBox x:Name="TbDeathRestMin" Style="{StaticResource StepBox}" AutomationProperties.Name="พักนาน"/>
-                                                                        <Button Content="+" Tag="TbDeathRestMin|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม พักนาน"/>
-                                                                        <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                                    </StackPanel>
-                                                                </StackPanel>
-                                                            </StackPanel>
-                                                        </StackPanel>
-                                                    </Border>
+                                                    <Button Content="💀 จำนวนครั้งที่ตายและยาแดงขั้นต่ำ: ตั้งที่หมวดกันตายซ้ำ →" Tag="PanGuard" Click="GoSection_Click" Style="{StaticResource LinkBtn}" HorizontalAlignment="Left" Margin="0,0,0,14"/>
                                                     <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2" x:Name="PanBackupDetail" Visibility="{Binding IsChecked, ElementName=CbBackup, Converter={StaticResource BoolVis}}">
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
@@ -1927,6 +1895,66 @@
                                         </TabControl>
                                     </StackPanel>
 
+                                    <!-- ===== กันตายซ้ำ ===== -->
+                                    <StackPanel x:Name="PanGuard" Visibility="Collapsed">
+                                        <StackPanel Margin="0,0,0,18">
+                                            <TextBlock Text="กันตายซ้ำ" Style="{StaticResource Title}"/>
+                                            <TextBlock Text="ตายกี่ครั้งถึงเลิกหรือพัก และยาแดงขั้นต่ำก่อนออกจากแคมป์ · ใช้กับฟาร์ม ล่าบอส ดันเจี้ยน" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="💀  กันตายซ้ำ (ใช้กับฟาร์ม ล่าบอส และดันเจี้ยน)" Style="{StaticResource CardTitle}"/>
+                                                <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2">
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="ตายกี่ครั้ง" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbMaxDeaths|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ตายกี่ครั้ง"/>
+                                                            <TextBox x:Name="TbMaxDeaths" Style="{StaticResource StepBox}" AutomationProperties.Name="ตายกี่ครั้ง"/>
+                                                            <Button Content="+" Tag="TbMaxDeaths|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ตายกี่ครั้ง"/>
+                                                            <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,14">
+                                                        <TextBlock Text="ภายในกี่นาที" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbDeathWindow|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ภายในกี่นาที"/>
+                                                            <TextBox x:Name="TbDeathWindow" Style="{StaticResource StepBox}" AutomationProperties.Name="ภายในกี่นาที"/>
+                                                            <Button Content="+" Tag="TbDeathWindow|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ภายในกี่นาที"/>
+                                                            <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </local:ResponsiveColumns>
+                                                <TextBlock Text="จำนวนครั้ง: แมปฟาร์มนับภายในเวลาที่ตั้ง · บอสตายครบในรอบเกิดเดียวข้ามตัวนั้น · ดันระดับเดียวไม่ผ่านครบเลิกลงวันนั้น" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                                                <StackPanel Margin="0,0,0,14">
+                                                    <TextBlock Text="ก่อนออกจากแคมป์ต้องมียาแดงอย่างน้อย" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbDunMinRed|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ก่อนออกจากแคมป์ต้องมียาแดงอย่างน้อย"/>
+                                                        <TextBox x:Name="TbDunMinRed" Style="{StaticResource StepBox}" AutomationProperties.Name="ก่อนออกจากแคมป์ต้องมียาแดงอย่างน้อย"/>
+                                                        <Button Content="+" Tag="TbDunMinRed|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ก่อนออกจากแคมป์ต้องมียาแดงอย่างน้อย"/>
+                                                        <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <CheckBox x:Name="CbDeathRest" Style="{StaticResource Switch}" Margin="0,0,0,14" AutomationProperties.Name="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม">
+                                                    <StackPanel>
+                                                        <TextBlock Text="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="นับทุกการตาย ยกเว้นตอนล่าบอสและทดสอบแมป · ปิด = ตายครบแล้วย้ายไปแมปสำรอง ตายครบทุกแมปค่อยพัก 15 / 30 / 60 นาที" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                </CheckBox>
+                                                <StackPanel Visibility="{Binding IsChecked, ElementName=CbDeathRest, Converter={StaticResource BoolVis}}">
+                                                    <StackPanel Margin="0">
+                                                        <TextBlock Text="พักนาน" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbDeathRestMin|-5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด พักนาน"/>
+                                                            <TextBox x:Name="TbDeathRestMin" Style="{StaticResource StepBox}" AutomationProperties.Name="พักนาน"/>
+                                                            <Button Content="+" Tag="TbDeathRestMin|5" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม พักนาน"/>
+                                                            <TextBlock Text="นาที" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
                                     <!-- ===== เมื่อมีปัญหา ===== -->
                                     <StackPanel x:Name="PanTrouble" Visibility="Collapsed">
                                         <DockPanel Margin="0,0,0,18">
@@ -2612,6 +2640,14 @@
                                     <TextBox x:Name="TbBossTo" IsEnabled="{Binding IsChecked, ElementName=CbBossHours}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="หยุดล่า (เช่น 00:00 = เที่ยงคืน)"/>
                                     <TextBlock Text="น." Style="{StaticResource Label}" VerticalAlignment="Center"/>
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="20,0,0,0">
+                                    <CheckBox x:Name="CbBossRest" MinWidth="0" Content="พักตีบอส เมื่อตีต่อเนื่องครบ" VerticalAlignment="Center" Margin="0,0,6,0"
+                                              ToolTip="ระหว่างพักแอปฟาร์มแมปหลัก ไม่ไปหาบอส · ตัวที่กำลังตีอยู่ตีให้จบก่อน · ว่างจากบอสนานเท่าเวลาพัก = เริ่มนับใหม่"/>
+                                    <TextBox x:Name="TbBossRestHours" IsEnabled="{Binding IsChecked, ElementName=CbBossRest}" Width="52" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="ตีต่อเนื่องกี่ชั่วโมง (1–24)"/>
+                                    <TextBlock Text="ชม. พัก" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox x:Name="TbBossRestMin" IsEnabled="{Binding IsChecked, ElementName=CbBossRest}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="พักกี่นาที (1–600)"/>
+                                    <TextBlock Text="นาที" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </WrapPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                                 <Button Content="🔃 อ่านตารางบอส" Click="BossRefresh_Click" Style="{StaticResource Btn2}" Margin="0"/>
@@ -2752,29 +2788,9 @@
                                     </Border>
                                     <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
                                         <StackPanel>
-                                            <TextBlock Text="🛡  กันตายซ้ำ (ใช้กับทั้งสองดัน)" Style="{StaticResource CardTitle}"/>
-                                            <local:ResponsiveColumns MinColumnWidth="300" MaxColumns="2">
-                                                <StackPanel Margin="0,0,0,8">
-                                                    <TextBlock Text="ก่อนเข้าต้องมียาแดงอย่างน้อย" Style="{StaticResource FLabel}"/>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Button Content="−" Tag="TbDunMinRed|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
-                                                        <TextBox x:Name="TbDunMinRed" Style="{StaticResource StepBox}" AutomationProperties.Name="ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
-                                                        <Button Content="+" Tag="TbDunMinRed|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
-                                                        <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                                <StackPanel Margin="0,0,0,8">
-                                                    <TextBlock Text="เลิกลงระดับนั้นในวันนั้น เมื่อไม่ผ่านครบ" Style="{StaticResource FLabel}"/>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Button Content="−" Tag="TbDunFails|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เลิกลงเมื่อไม่ผ่านครบ"/>
-                                                        <TextBox x:Name="TbDunFails" Style="{StaticResource StepBox}" AutomationProperties.Name="เลิกลงเมื่อไม่ผ่านครบ"/>
-                                                        <Button Content="+" Tag="TbDunFails|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เลิกลงเมื่อไม่ผ่านครบ"/>
-                                                        <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </local:ResponsiveColumns>
+                                            <TextBlock Text="🛡  ดันเจี้ยน" Style="{StaticResource CardTitle}"/>
                                             <Expander Style="{StaticResource Details}" Header="แอปลงดันเจี้ยนตอนไหน">
-                                                <TextBlock Style="{StaticResource Label}" Text="ทำธุระที่แคมป์ให้เสร็จก่อน (ซื้อยา ขายของ ซ่อม) แล้วเข้าห้องจากแคมป์ · กำลังล่าบอสหรือทดสอบแมปอยู่ = รอให้จบก่อน&#10;อยู่ในห้องแล้วงานอื่นรอหมด เพราะออกกลางทางเสียรอบ · ยาแดงหมดกลางดันแอปออกไปซื้อให้ไม่ได้&#10;ดันเจี้ยนรายวันตายแล้วกลับค่าย รอบนั้นเสียไป · แดนฝันร้ายฟื้นที่ทางเข้า ล้มครบ 3 ครั้งถึงจะออก&#10;รอบของวันขึ้นใหม่เที่ยงคืนเวลาไทย"/>
+                                                <TextBlock Style="{StaticResource Label}" Text="ทำธุระที่แคมป์ให้เสร็จก่อน (ซื้อยา ขายของ ซ่อม) แล้วเข้าห้องจากแคมป์ · กำลังล่าบอสหรือทดสอบแมปอยู่ = รอให้จบก่อน&#10;อยู่ในห้องแล้วงานอื่นรอหมด เพราะออกกลางทางเสียรอบ · ยาแดงหมดกลางดันแอปออกไปซื้อให้ไม่ได้&#10;ดันเจี้ยนรายวันตายแล้วกลับค่าย รอบนั้นเสียไป · แดนฝันร้ายฟื้นที่ทางเข้า ล้มครบ 3 ครั้งถึงจะออก&#10;รอบของวันขึ้นใหม่เที่ยงคืนเวลาไทย&#10;ยาแดงขั้นต่ำและจำนวนครั้งที่ยอมให้ตาย ตั้งที่ ตั้งค่า › กันตายซ้ำ"/>
                                             </Expander>
                                         </StackPanel>
                                     </Border>

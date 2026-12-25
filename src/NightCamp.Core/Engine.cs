@@ -1606,10 +1606,17 @@ public sealed partial class Engine
     /// <summary>ยาแดงต่ำกว่าจุดกลับร้าน (ห้ามออกไป/อยู่ในแมปฟาร์มต่อ)</summary>
     bool LowRed(Observation o) => _s.BuyPotions && _s.MinRedPotions > 0 && RedLeft(o) is { } r && r < _s.MinRedPotions;
 
+    /// <summary>ยาแดงขั้นต่ำก่อนออกจากแคมป์ (ฟาร์ม ล่าบอส ดันเจี้ยน) · ไม่เกินจำนวนที่ซื้อให้ครบ</summary>
+    int RedToLeave => Math.Min(_s.DungeonMinRed, _s.BuyRedTo);
+    bool RedShort(Observation o) => _s.BuyPotions && RedLeft(o) is { } r && r < RedToLeave;
+    /// <summary>กำลังจะออกเดินทาง: อยู่แคมป์ หรือกำลังจะไปหาบอสแต่ยังไม่ถึง</summary>
+    bool HeadingOut(Observation o) => IsCamp(o.MapName) || _boss != null && State.BossArriveUtc == null && !OnTarget(o.MapName, Target);
+
     string? ShopReason(Observation o)
     {
         if (_s.BuyPotions && _s.MinRedPotions > 0 && RedLeft(o) is { } red && red < _s.MinRedPotions)
             return $"ยาแดงเหลือ {red}";
+        if (RedShort(o) && HeadingOut(o)) return $"ยาแดงเหลือ {RedLeft(o)} ไม่ถึง {RedToLeave} ขวดที่ต้องมีก่อนออกจากแคมป์";
         if (_dungeonShop) return $"ยาแดงเหลือ {RedLeft(o)} ไม่ถึง {Math.Min(_s.DungeonMinRed, _s.BuyRedTo)} ขวดสำหรับลงดันเจี้ยน";
         // นับยาทุกขนาดรวมกัน (ผู้ใช้ขอ): มียาใหญ่เหลือเยอะก็ไม่กลับไปเติมยากลาง · AUTO ของเกมเลือกขนาดที่พอดีเอง
         // (ขวดใหญ่สุดที่ไม่เสียเกินราว 1/5 ไม่งั้นขวดเล็กสุดที่มี)
@@ -2488,11 +2495,12 @@ public sealed partial class Engine
                 : _s.BossHuntOn && inHours && State.TestQueue == null && _s.BossPicks.Any(p => p.Key == cur))
             { want = cb; fromSeason = cur == State.SeasonBossKey; }
         }
+        if (BossWaitsPotions(want, now) || BossRestHolds(want, now)) { want = null; fromSeason = false; }
         if (want?.Key != State.BossKey || want != null && want.Start != State.BossRound)
         {
             if (State.BossKey is { } old && want?.Key != old)
             {
-                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : !inHours && old != State.SeasonBossKey ? "นอกช่วงเวลาล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
+                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : BossResting(now) ? "พักตีบอส" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : !inHours && old != State.SeasonBossKey ? "นอกช่วงเวลาล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
                 // หมดรอบเกิดทั้งที่เห็นบอสยังไม่ล้ม (ข้อเดิม ความคืบหน้าเท่าเดิม) = ตีไม่ลง 1 ครั้ง
                 if (old == State.SeasonBossKey && !State.BossSkip.ContainsKey(old) && State.BossEverSeen
                     && State.Season?.Current is { Kind: "boss" } sc && State.SeasonBossHave == new SeasonMark(sc.No, sc.Have)
@@ -2504,8 +2512,12 @@ public sealed partial class Engine
             {
                 _log.Write("boss_hunt", new { action = "start", key = want.Key, name = want.Name, lv = want.Lv, map = want.MapName, until = want.End, season = fromSeason });
                 if (fromSeason && State.Season?.Current is { } cs) State.SeasonBossHave = new SeasonMark(cs.No, cs.Have);
-                State.BossQuickDeaths[want.Key] = 0;
-                State.BossDeaths[want.Key] = 0;
+                if (!State.BossDeathRound.TryGetValue(want.Key, out var counted) || counted != want.Start)
+                {
+                    State.BossDeathRound[want.Key] = want.Start;
+                    State.BossQuickDeaths[want.Key] = 0;
+                    State.BossDeaths[want.Key] = 0;
+                }
                 State.OffTargetSinceUtc = null;
             }
             State.BossKey = want?.Key;
@@ -2521,6 +2533,46 @@ public sealed partial class Engine
         }
         State.SeasonBossKey = fromSeason ? want?.Key : null;
         _boss = want;
+    }
+
+    /// <summary>ยาแดงยังไม่ถึงขั้นต่ำและเพิ่งไปร้านมาแล้ว (เงินไม่พอ): ยังไม่ออกไปตีบอส ฟาร์มหาเงินก่อน</summary>
+    bool BossWaitsPotions(BossInfo? want, DateTimeOffset now) =>
+        want != null && State.BossArriveUtc == null && !State.ShopAfterCheck && _lastAlive is { } o && RedShort(o) && !OnTarget(o.MapName, BossMap(want))
+        && State.LastShopUtc is { } shop && now - shop < TimeSpan.FromMinutes(_s.ShopRetryMinutes);
+
+    public bool BossResting(DateTimeOffset now) => _s.BossRestOn && State.BossRestUntilUtc is { } until && now < until;
+
+    /// <summary>
+    /// รอบตี/พักบอส: true = ตอนนี้ไม่ไปตีบอส · นับต่อเนื่องจากบอสตัวแรก ช่วงว่างที่สั้นกว่าเวลาพักยังนับรวม
+    /// ครบชั่วโมงที่ตั้งแล้วตีตัวที่ค้างอยู่ให้จบก่อน แล้วจึงเริ่มพัก
+    /// </summary>
+    bool BossRestHolds(BossInfo? want, DateTimeOffset now)
+    {
+        if (!_s.BossRestOn)
+        {
+            State.BossStreakStartUtc = State.BossStreakLastUtc = State.BossRestUntilUtc = null;
+            return false;
+        }
+        if (State.BossRestUntilUtc is { } until)
+        {
+            if (now < until) return true;
+            State.BossRestUntilUtc = null;
+            _log.Write("boss_rest", new { action = "end" });
+        }
+        var rest = TimeSpan.FromMinutes(Math.Max(1, _s.BossRestMinutes));
+        if (State.BossStreakLastUtc is { } last && now - last >= rest) State.BossStreakStartUtc = State.BossStreakLastUtc = null;
+        if (want == null) return false;
+        var limit = TimeSpan.FromHours(Math.Max(1, _s.BossRestAfterHours));
+        if (State.BossStreakStartUtc is { } start && now - start >= limit && want.Key != State.BossKey)
+        {
+            State.BossStreakStartUtc = State.BossStreakLastUtc = null;
+            State.BossRestUntilUtc = now + rest;
+            _log.Write("boss_rest", new { action = "start", hours = _s.BossRestAfterHours, minutes = _s.BossRestMinutes, until = State.BossRestUntilUtc });
+            return true;
+        }
+        State.BossStreakStartUtc ??= now;
+        State.BossStreakLastUtc = now;
+        return false;
     }
 
     // ---------- Auto Season ----------
@@ -2929,7 +2981,7 @@ public sealed partial class Engine
         if (b.Key == State.SeasonBossKey) SeasonBossTry(b, "ตาย");
         // ตายไวติดกันครบ = บอสตัวนี้แรงเกินตัวเรา: ไม่ไปอีก 24 ชม. (เดิมข้ามแค่รอบนี้ ครบ 5 ครั้ง รอบเกิดหน้าก็ไปตายซ้ำ)
         if (streak >= _s.BossQuickDeathLimit) SkipBoss(b, $"ตายไว {streak} ครั้งติดกัน (ภายใน {_s.BossQuickDeathSeconds} วิหลังไปถึง)", now, BossKillerSkip);
-        else if (total >= _s.BossMaxDeaths) SkipBoss(b, $"ตาย {total} ครั้งในรอบเกิดนี้", now);
+        else if (total >= _s.MaxDeaths) SkipBoss(b, $"ตาย {total} ครั้งในรอบเกิดนี้", now);
     }
 
     async Task<TickReport> HuntBossAsync(Observation o, DateTimeOffset now, HuntBossCmd cmd, string plan, CancellationToken ct)

@@ -40,8 +40,6 @@ public sealed class AppSettings
     /// (ชื่อใหม่แทน BossQuickDeaths ที่เคยเป็น 5: ไฟล์ตั้งค่าเดิมเก็บ 5 ไว้ ชื่อใหม่เลยได้ค่าใหม่ 2 ทุกเครื่อง)</summary>
     public int BossQuickDeathLimit { get; set; } = 2;
     public int BossQuickDeathSeconds { get; set; } = 60;
-    /// <summary>ตายกับบอสตัวเดียวรวมกี่ครั้งในรอบเกิดเดียว (ไม่ว่าเร็วหรือช้า) แล้วข้าม กันตายวนทั้งรอบ</summary>
-    public int BossMaxDeaths { get; set; } = 8;
     /// <summary>ถึงแมปบอสแล้วไม่เห็นบอสเลยกี่นาที (หรือเห็นแล้วหายไป 90 วิ) = บอสแชนแนลนี้ถูกล้มแล้ว/ไม่อยู่ ข้ามไปตัวถัดไป</summary>
     public int BossLostMinutes { get; set; } = 5;
     /// <summary>ถึงจุดเกิดบอสแล้วไม่เห็นบอสกี่วิ = บอสถูกล้มไปแล้ว กลับไปฟาร์มเลย (รอให้มอนรอบจุดเกิดโหลดก่อน)</summary>
@@ -51,6 +49,10 @@ public sealed class AppSettings
     /// <summary>ระหว่างไปตีบอส กินยาแดงที่ 70% แทนจุดกินตอนฟาร์ม · จบแล้วกลับเป็นค่าเดิม</summary>
     public bool BossPotionOn { get; set; }
     /// <summary>ล่าบอสเฉพาะช่วงเวลา (เวลาเครื่อง HH:mm) · นอกช่วง = ไม่ไปหาบอส ฟาร์มแมปหลัก · เริ่มมากกว่าจบ = ข้ามเที่ยงคืน · เท่ากัน = ทั้งวัน</summary>
+    /// <summary>ล่าบอสต่อเนื่องครบ BossRestAfterHours ชั่วโมง แล้วพักล่าบอส BossRestMinutes นาที (ฟาร์มแมปหลัก) · บอสที่กำลังตีอยู่ตีให้จบก่อน</summary>
+    public bool BossRestOn { get; set; }
+    public int BossRestAfterHours { get; set; } = 2;
+    public int BossRestMinutes { get; set; } = 30;
     public bool BossHoursOn { get; set; }
     public string BossHoursFrom { get; set; } = "08:00";
     public string BossHoursTo { get; set; } = "00:00";
@@ -122,7 +124,8 @@ public sealed class AppSettings
     /// <summary>ยาแดงรวมต่ำกว่านี้ = กลับไปซื้อยา · 0 = ปิด</summary>
     public int MinRedPotions { get; set; } = 40;
     public int ShopRetryMinutes { get; set; } = 10;
-    /// <summary>ตายครบกี่ครั้งภายใน DeathWindowMinutes ถึงจะเลิกไปแมปนั้น (ตั้งได้ในแท็บตั้งค่า การ์ด "ตายซ้ำ")</summary>
+    /// <summary>กันตายซ้ำ ใช้ทั้งฟาร์ม ล่าบอส และดันเจี้ยน (การ์ด "กันตายซ้ำ"): แมปฟาร์มตายครบใน DeathWindowMinutes = ย้าย/พัก ·
+    /// บอสตายครบในรอบเกิดเดียว = ข้ามตัวนั้น · ดันระดับเดียวไม่ผ่านครบ = เลิกลงวันนั้น</summary>
     public int MaxDeaths { get; set; } = 3;
     public int DeathWindowMinutes { get; set; } = 60;
     /// <summary>ตายครบ MaxDeaths ใน DeathWindowMinutes แล้วพักที่แคมป์ DeathRestMinutes ก่อน แล้วกลับไปฟาร์มแมปเดิม · false = ย้ายแมปตามเดิม (แมปสำรอง/แมปใหม่)</summary>
@@ -415,9 +418,7 @@ public sealed class AppSettings
     public List<string> DungeonTiers { get; set; } = ["easy", "normal", "hard"];
     /// <summary>รอบฟรีหมดแล้วใช้ตั๋วรีดันเพิ่มได้กี่ใบต่อระดับต่อวัน (0 = ไม่ใช้ · เกมให้ได้ไม่เกิน 3)</summary>
     public int DungeonTicketsPerTier { get; set; }
-    /// <summary>ไม่ผ่านกี่ครั้งในวันเดียว แล้วเลิกลงระดับนั้นจนขึ้นวันใหม่ (แดนฝันร้ายใช้ค่าเดียวกัน)</summary>
-    public int DungeonMaxFails { get; set; } = 2;
-    /// <summary>ยาแดงต้องมีอย่างน้อยเท่านี้ก่อนเข้า ไม่ถึง = ไปซื้อก่อน (ไม่เกินจำนวนที่ตั้งให้ซื้อ)</summary>
+    /// <summary>ก่อนออกจากแคมป์ (ฟาร์ม ล่าบอส ดันเจี้ยน) ต้องมียาแดงอย่างน้อยเท่านี้ ไม่ถึงไปซื้อก่อน · 0 = ไม่บังคับ</summary>
     public int DungeonMinRed { get; set; } = 60;
     /// <summary>ลงแดนฝันร้าย (Lv 90+) · ใช้ตั๋วเท่าเลขขั้นต่อรอบ</summary>
     public bool NightmareOn { get; set; }

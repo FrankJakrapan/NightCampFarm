@@ -569,6 +569,7 @@ public partial class MainWindow : Window
         CbDeathRest.IsChecked = s.DeathRestOn;
         TbDeathRestMin.Text = s.DeathRestMinutes.ToString();
         TbMaxDeaths.Text = s.MaxDeaths.ToString();
+        TbDunMinRed.Text = s.DungeonMinRed.ToString();
         TbDeathWindow.Text = s.DeathWindowMinutes.ToString();
         CbAvoidBoss.IsChecked = s.AvoidBoss;
         TbAvoidBossLv.Text = s.AvoidBossLvBelow.ToString();
@@ -926,6 +927,7 @@ public partial class MainWindow : Window
             s.DeathRestOn = CbDeathRest.IsChecked == true;
             s.DeathRestMinutes = I(TbDeathRestMin.Text, 1, 480);
             s.MaxDeaths = I(TbMaxDeaths.Text, 1, 20);
+            s.DungeonMinRed = I(TbDunMinRed.Text, 0, 500);
             s.DeathWindowMinutes = I(TbDeathWindow.Text, 5, 480);
             s.AvoidBoss = CbAvoidBoss.IsChecked == true;
             s.AvoidBossLvBelow = I(TbAvoidBossLv.Text, 0, 99);
@@ -1732,6 +1734,7 @@ public partial class MainWindow : Window
         BtnDashMap.Content = noMap ? "⚠ ยังไม่ได้เลือกแมปหลัก · เลือกก่อนเริ่มฟาร์ม →" : $"📍 แมปหลัก: {TxtStartMap.Text} · เปลี่ยน →";
         BtnDashMap.SetResourceReference(ForegroundProperty, noMap ? "DirtyText" : "InfoText");
         TxtStartElement.Text = Name(CbElement);
+        NavGuard.Text = $"ตาย {TbMaxDeaths.Text?.Trim()} ครั้ง · ยาแดงอย่างน้อย {TbDunMinRed.Text?.Trim()}";
         NavStart.Text = $"ช่อง {(CbSlot.SelectedItem as ComboBoxItem)?.Tag} · {Name(CbServer)}";
         NavPotion.Text = $"ดื่มที่ HP {ChipTag(ChipAutoHp)}% · ซื้อเมื่อเหลือ {TbMinRed.Text.Trim()} ให้ครบ {TbBuyRed.Text.Trim()}";
         NavCamp.Text = $"ของหนัก {ChipTag(ChipWeight)}% · เก็บอาวุธธาตุ " + System.Text.RegularExpressions.Regex.Replace(Name(CbElement), @"^\S+\s+", "");
@@ -1793,7 +1796,7 @@ public partial class MainWindow : Window
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbBrewSwift, 5, 100); R(TbKeepBestWeaponCount, 1, 20);
         R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);
         R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);
-        R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbDunTickets, 0, 3); R(TbDunMinRed, 0, 500); R(TbDunFails, 1, 10); R(TbNmTier, 1, Dungeons.NightmareTiers); R(TbNmRuns, 1, 50); R(TbNmKeep, 0, 999); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
+        R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbDunTickets, 0, 3); R(TbDunMinRed, 0, 500); R(TbNmTier, 1, Dungeons.NightmareTiers); R(TbNmRuns, 1, 50); R(TbNmKeep, 0, 999); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
         _rules[TbBuyRed] = () => Int(TbBuyRed.Text, 0, 2000) ??
             (CbBuyPotions.IsChecked == true && int.TryParse(TbBuyRed.Text.Trim(), out var buy) && int.TryParse(TbMinRed.Text.Trim(), out var min) && min > 0 && buy <= min
@@ -1814,7 +1817,7 @@ public partial class MainWindow : Window
         }
         Range(TbClickMin, TbClickMax, 0.2, 10); Range(TbWarpDelayMin, TbWarpDelayMax, 0.8, 10);
         // แท็บล่าบอส / ทดสอบแมป EXP (ใช้แถบบันทึกเดียวกัน)
-        R(TbBossWarpGap, 0, 300);
+        R(TbBossWarpGap, 0, 300); R(TbBossRestHours, 1, 24); R(TbBossRestMin, 1, 600);
         static string? Clock(string t) => AppSettings.ParseClock(t) == null ? "ใส่เวลาแบบ 08:00 (00:00–23:59)" : null;
         _rules[TbBossFrom] = () => Clock(TbBossFrom.Text);
         _rules[TbBossTo] = () => Clock(TbBossTo.Text);
@@ -2258,6 +2261,9 @@ public partial class MainWindow : Window
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
         CbBossPotion.IsChecked = _settings.BossPotionOn;
+        CbBossRest.IsChecked = _settings.BossRestOn;
+        TbBossRestHours.Text = _settings.BossRestAfterHours.ToString();
+        TbBossRestMin.Text = _settings.BossRestMinutes.ToString();
         CbBossHours.IsChecked = _settings.BossHoursOn;
         TbBossFrom.Text = _settings.BossHoursFrom;
         TbBossTo.Text = _settings.BossHoursTo;
@@ -2271,11 +2277,15 @@ public partial class MainWindow : Window
         bool hunt = CbBossHunt.IsChecked == true, hoursOn = CbBossHours.IsChecked == true, potion = CbBossPotion.IsChecked == true;
         int gap = int.Parse(TbBossWarpGap.Text.Trim());
         string from = Clock(TbBossFrom), to = Clock(TbBossTo);
-        bool changed = hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
+        bool restOn = CbBossRest.IsChecked == true;
+        int restHours = int.Parse(TbBossRestHours.Text!.Trim()), restMin = int.Parse(TbBossRestMin.Text!.Trim());
+        bool restChanged = restOn != s.BossRestOn || restHours != s.BossRestAfterHours || restMin != s.BossRestMinutes;
+        s.BossRestOn = restOn; s.BossRestAfterHours = restHours; s.BossRestMinutes = restMin;
+        bool changed = restChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
         s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
         TbBossFrom.Text = from; TbBossTo.Text = to;
         if (!changed) return;
-        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_hours = hoursOn ? $"{from}-{to}" : "off" });
+        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
         // เปิดล่า/เข้าช่วงเวลาล่า: อ่านตารางบอสใหม่เลย ไม่รอรอบ 10 นาทีของตอนไม่ได้ล่า
         if (hunt) _engine?.RequestBossRefresh();
         RenderBosses();
@@ -2637,6 +2647,7 @@ public partial class MainWindow : Window
         TxtBossNow.Text = (_engine?.CurrentBoss is { } cb ? $"กำลังล่า {cb.Name} ที่ {_engine.CurrentTarget.Name}" + (cb.Area is { Count: > 0 } ca ? $" (ไล่ดูแมป {Math.Min(_engine.State.BossAreaIndex + 1, ca.Count)}/{ca.Count} ในย่าน{cb.MapName})" : "") + (cb.End is { } ce ? $" · หมดรอบ {Hm(ce)}" : "")
             : !_settings.BossHuntOn ? "ปิดอยู่ · เปิดแล้วแอปจะไปตีบอสที่เลือกตอนเกิด แล้วกลับมาฟาร์มแมปหลักเอง"
             : picks.Count == 0 ? "เปิดอยู่ แต่ยังไม่ได้เลือกบอส"
+            : _engine is { } re && re.BossResting(DateTimeOffset.UtcNow) ? $"เปิดอยู่ · พักตีบอสถึง {Hm(re.State.BossRestUntilUtc!.Value)} ฟาร์มแมปหลักไปก่อน"
             : !_settings.BossHoursAllow(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Tz()).TimeOfDay) ? $"เปิดอยู่ · นอกช่วงเวลาล่าบอส ({_settings.BossHoursFrom}–{_settings.BossHoursTo} น.) ฟาร์มแมปหลักไปก่อน"
             : "เปิดอยู่ · ตอนนี้ไม่มีบอสที่เลือกเกิดอยู่ ฟาร์มแมปหลักไปก่อน") + table;
     }

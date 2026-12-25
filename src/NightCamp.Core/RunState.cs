@@ -202,6 +202,13 @@ public sealed class RunState
     public DateTimeOffset? AutoFailUtc { get; set; }
     /// <summary>พักที่แคมป์หลังตายซ้ำ ถึงเวลานี้แล้วกลับไปฟาร์มเอง (แทนการหยุดถาวร)</summary>
     public DateTimeOffset? RestUntilUtc { get; set; }
+    /// <summary>รอบล่าบอสต่อเนื่อง: เริ่มเมื่อไหร่ และล่าล่าสุดเมื่อไหร่ (ว่างนานเท่าเวลาพัก = เริ่มนับใหม่)</summary>
+    public DateTimeOffset? BossStreakStartUtc { get; set; }
+    public DateTimeOffset? BossStreakLastUtc { get; set; }
+    /// <summary>พักล่าบอสถึงเวลานี้ (ยังฟาร์มตามปกติ)</summary>
+    public DateTimeOffset? BossRestUntilUtc { get; set; }
+    /// <summary>รอบเกิดที่ตัวนับการตายของบอสแต่ละตัวนับอยู่: พักไปแล้วกลับมาตีรอบเดิม นับต่อจากเดิม</summary>
+    public Dictionary<string, DateTimeOffset?> BossDeathRound { get; set; } = [];
     public string? RestReason { get; set; }
     /// <summary>พักจบแล้วเริ่มใหม่ที่แมปหลัก</summary>
     public bool RestToMain { get; set; }
