@@ -110,7 +110,7 @@ public sealed partial class Engine
     {
         var items = list.Picks.Where(p => r.Sold.Contains(p.U)).Select(p => p.Label).ToList();
         list.Apply(r);
-        log.Write("sell_picks", new { sold = r.Sold.Count, items, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
+        log.Write("sell_picks", new { sold = r.Sold.Count, items, booked = r.Booked.Count, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
     }
 
     /// <summary>คิววางขายในตลาดกลาง: วางให้เมื่อตัวละครอยู่แคมป์ (หรือกดวางตอนนี้)</summary>

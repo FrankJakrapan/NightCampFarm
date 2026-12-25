@@ -71,5 +71,23 @@ public sealed class DepositWearTests
     }
 
     [Fact]
+    public void OtherSet_IsComparedWithItsOwnPieces_NotTheWornOnes()
+    {
+        WearCompare C(double power) => new("weapon", power, power, 0);
+        var bag = new BagSnapshot
+        {
+            Equip = [new("weapon", "อาวุธ", 1, "g1", "ดาบ")],
+            // 1 ใส่อยู่ · 2 อยู่ในเซ็ต 2 (แย่กว่าที่ใส่ 10) · 3 แย่กว่าที่ใส่ แต่ดีกว่าของเซ็ต 2 · 4 ดีกว่าไม่ชัด
+            Items = [Gear(1) with { Worn = true }, Gear(2, cmp: C(-10)), Gear(3, cmp: C(-4)), Gear(4, cmp: C(-9))],
+        };
+        var set = new GearSet(2, "ตีบอส", false, [new("weapon", "อาวุธ", 2, "g2", "ดาบ")]);
+        var row = Assert.Single(WearAdvice.Rows(bag, set));
+        Assert.Equal([(1L, 10d), (3L, 6d)], row.Better.Select(i => (i.U, i.Compare!.Power)));
+        Assert.Empty(WearAdvice.Rows(bag, set with { Slots = [] }));
+        // ไม่รู้ว่าชิ้นไหน: โชว์ชื่อ แต่ไม่เดาว่าอะไรดีกว่า
+        Assert.Empty(Assert.Single(WearAdvice.Rows(bag, set with { Slots = [new("weapon", "อาวุธ", 0, "g2", "ดาบ")] })).Better);
+    }
+
+    [Fact]
     public void Wear_OldBagFileWithoutWornData_IsEmpty() => Assert.Empty(WearAdvice.Rows(new BagSnapshot { Items = [Gear(1)] }));
 }

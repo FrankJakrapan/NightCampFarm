@@ -2,7 +2,7 @@
   <!-- The source folder path is long; keep obj/bin short so WPF's temp project and apphost stay under MAX_PATH. -->
   <!-- เลขเวอร์ชันที่เดียว: แอป (หัวหน้าต่าง) และตัวติดตั้งใช้เลขนี้ · ออกตัวใหม่: เพิ่มเลขนี้ + เขียน installer\patchnotes\<เลข>.md แล้วรัน installer\release.ps1 -->
   <PropertyGroup>
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
   </PropertyGroup>
   <PropertyGroup>
     <NcBuildRoot>$([System.IO.Path]::Combine($([System.IO.Path]::GetTempPath()), 'ncm-build', '$(MSBuildProjectName)'))</NcBuildRoot>

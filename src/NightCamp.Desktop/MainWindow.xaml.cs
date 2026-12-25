@@ -117,6 +117,7 @@ public partial class MainWindow : Window
         KeyDown += SaveShortcut;
         SetupFind();
         LstBag.Tapped += BagRow_Tapped;
+        LstClear.Tapped += ClearRow_Tapped;
         Directory.CreateDirectory(Root);
         _settings = AppSettings.Load(SettingsPath);
         bool firstRun = !File.Exists(SettingsPath) || File.Exists(FirstRunMarker);
@@ -1650,7 +1651,7 @@ public partial class MainWindow : Window
         BtnToggleBagEvery.Content = (show ? "▴" : "▾") + " ทำกับทุกชิ้น";
     }
 
-    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); } } }
+    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); if (Tabs.SelectedItem == TabClear) OpenClear(); } } }
 
     /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
     void ShowSaveBar()
