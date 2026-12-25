@@ -400,7 +400,7 @@
                                 <TextBlock x:Name="G" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12.5" Foreground="{DynamicResource HeaderMuted}" Margin="12,12,0,4"/>
                                 <Border x:Name="L" Height="1" Background="{DynamicResource HeaderBorder}" Margin="8,7" Visibility="Collapsed"/>
                             </Grid>
-                            <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,0" MinHeight="36" Margin="0,1">
+                            <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,0" MinHeight="33" Margin="0,1">
                                 <ContentPresenter VerticalAlignment="Center"/>
                             </Border>
                         </StackPanel>
@@ -409,7 +409,7 @@
                                 <Setter TargetName="G" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="L" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="L" Property="Margin" Value="10,3"/>
-                                <Setter TargetName="B" Property="MinHeight" Value="32"/>
+                                <Setter TargetName="B" Property="MinHeight" Value="29"/>
                                 <Setter TargetName="B" Property="Margin" Value="0"/>
                             </DataTrigger>
                             <Trigger Property="Tag" Value="{x:Null}">
@@ -470,6 +470,9 @@
                     </ListBoxItem>
                     <ListBoxItem Tag="กิจกรรม" AutomationProperties.Name="ล่าบอส">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="👑" FontSize="16" Width="30"/><TextBlock Text="ล่าบอส" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ดันเจี้ยน">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🗝" FontSize="16" Width="30"/><TextBlock Text="ดันเจี้ยน" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem AutomationProperties.Name="Season">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎟" FontSize="16" Width="30"/><TextBlock Text="Season" VerticalAlignment="Center"/></DockPanel>
@@ -2582,6 +2585,138 @@
                         </Border>
                     </Grid>
                 </DockPanel>
+            </TabItem>
+
+            <!-- ================= ดันเจี้ยน ================= -->
+            <TabItem x:Name="TabDungeon" Header="ดันเจี้ยน">
+                <Border>
+                    <ScrollViewer x:Name="DungeonScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid x:Name="DungeonContent" Margin="0,0,14,8" MaxWidth="1480">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,18">
+                                    <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="dungeon" Style="{StaticResource HelpBtn}"/>
+                                    <TextBlock Text="ลงดันเจี้ยนให้ครบรอบของวัน แล้วกลับไปฟาร์มต่อ" Style="{StaticResource Label}" FontSize="14.5" Margin="0,3,0,0"/>
+                                </DockPanel>
+                                <TextBlock x:Name="NavDungeon" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap" Margin="0,-6,0,14"/>
+                                <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                        <StackPanel>
+                                            <TextBlock Text="🗝  ดันเจี้ยนรายวัน · โพรงเนื้อหนาม" Style="{StaticResource CardTitle}"/>
+                                            <CheckBox x:Name="CbDungeonOn" Style="{StaticResource Switch}" AutomationProperties.Name="ลงดันเจี้ยนรายวันให้ครบทุกวัน" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="ลงดันเจี้ยนรายวันให้ครบทุกวัน" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="เข้าห้อง เปิด AUTO สู้จนล้มบอส เปิดหีบ แล้วออก" Style="{StaticResource Label}" FontSize="13"/>
+                                                </StackPanel>
+                                            </CheckBox>
+                                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=CbDungeonOn}">
+                                                <TextBlock Text="ระดับที่จะลง" Style="{StaticResource FLabel}"/>
+                                                <WrapPanel Margin="0,0,0,8">
+                                                    <CheckBox x:Name="CbDunEasy" Content="ง่าย (Lv 40+)" Margin="0,0,20,6"/>
+                                                    <CheckBox x:Name="CbDunNormal" Content="ปกติ (Lv 60+)" Margin="0,0,20,6"/>
+                                                    <CheckBox x:Name="CbDunHard" Content="ยาก (Lv 80+)" Margin="0,0,0,6"/>
+                                                </WrapPanel>
+                                                <TextBlock Text="รอบฟรีหมดแล้ว ใช้ตั๋วรีดันเพิ่มต่อระดับ" Style="{StaticResource FLabel}"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Content="−" Tag="TbDunTickets|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ใช้ตั๋วรีดันเพิ่มต่อระดับ"/>
+                                                    <TextBox x:Name="TbDunTickets" Style="{StaticResource StepBox}" AutomationProperties.Name="ใช้ตั๋วรีดันเพิ่มต่อระดับ"/>
+                                                    <Button Content="+" Tag="TbDunTickets|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ใช้ตั๋วรีดันเพิ่มต่อระดับ"/>
+                                                    <TextBlock Text="ใบต่อวัน" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                </StackPanel>
+                                                <TextBlock Text="0 = ไม่ใช้ตั๋ว · เกมให้ใช้ได้ไม่เกิน 3 ใบต่อระดับ" Style="{StaticResource Label}" FontSize="13" Margin="0,6,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                        <StackPanel>
+                                            <TextBlock Text="🌙  แดนฝันร้าย" Style="{StaticResource CardTitle}"/>
+                                            <CheckBox x:Name="CbNightmareOn" Style="{StaticResource Switch}" AutomationProperties.Name="ลงแดนฝันร้าย" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="ลงแดนฝันร้าย (Lv 90 ขึ้นไป)" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="ลงคนเดียว ใช้ตั๋วเท่าเลขขั้นต่อรอบ และรับหีบในกล่องรางวัลให้" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </CheckBox>
+                                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=CbNightmareOn}">
+                                                <local:ResponsiveColumns MinColumnWidth="170" MaxColumns="3">
+                                                    <StackPanel Margin="0,0,0,12">
+                                                        <TextBlock Text="ขั้น (1–10)" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbNmTier|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ขั้นของแดนฝันร้าย"/>
+                                                            <TextBox x:Name="TbNmTier" Style="{StaticResource StepBox}" AutomationProperties.Name="ขั้นของแดนฝันร้าย"/>
+                                                            <Button Content="+" Tag="TbNmTier|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ขั้นของแดนฝันร้าย"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,12">
+                                                        <TextBlock Text="วันละไม่เกิน" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbNmRuns|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ลงแดนฝันร้ายวันละไม่เกิน"/>
+                                                            <TextBox x:Name="TbNmRuns" Style="{StaticResource StepBox}" AutomationProperties.Name="ลงแดนฝันร้ายวันละไม่เกิน"/>
+                                                            <Button Content="+" Tag="TbNmRuns|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ลงแดนฝันร้ายวันละไม่เกิน"/>
+                                                            <TextBlock Text="รอบ" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,12">
+                                                        <TextBlock Text="เหลือตั๋วไว้" Style="{StaticResource FLabel}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="−" Tag="TbNmKeep|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เหลือตั๋วแดนฝันร้ายไว้"/>
+                                                            <TextBox x:Name="TbNmKeep" Style="{StaticResource StepBox}" AutomationProperties.Name="เหลือตั๋วแดนฝันร้ายไว้"/>
+                                                            <Button Content="+" Tag="TbNmKeep|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เหลือตั๋วแดนฝันร้ายไว้"/>
+                                                            <TextBlock Text="ใบ" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </local:ResponsiveColumns>
+                                                <TextBlock Text="ฉาก" Style="{StaticResource FLabel}"/>
+                                                <WrapPanel x:Name="ChipNmScene">
+                                                    <RadioButton GroupName="ChipNmScene" Tag="rotate" Content="🔄 สลับทุกรอบ" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="carnival" Content="งานวัดฝันร้าย" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="sea" Content="ฝันใต้สมุทร" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="wax" Content="สุสานเทียนไข" Style="{StaticResource ChipBtn}"/>
+                                                    <RadioButton GroupName="ChipNmScene" Tag="mirror" Content="สวนกระจกแตก" Style="{StaticResource ChipBtn}"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <Button DockPanel.Dock="Right" Content="🔄 อ่านจากเกมใหม่" Click="DungeonRefresh_Click" Style="{StaticResource Btn2}" Padding="10,4" Margin="8,0,0,0"/>
+                                                <TextBlock x:Name="TxtDungeonHead" Text="รอบวันนี้" Style="{StaticResource H}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                            <StackPanel x:Name="LstDungeon"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.SpanAll="True">
+                                        <StackPanel>
+                                            <TextBlock Text="🛡  กันตายซ้ำ (ใช้กับทั้งสองดัน)" Style="{StaticResource CardTitle}"/>
+                                            <local:ResponsiveColumns MinColumnWidth="300" MaxColumns="2">
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock Text="ก่อนเข้าต้องมียาแดงอย่างน้อย" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbDunMinRed|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
+                                                        <TextBox x:Name="TbDunMinRed" Style="{StaticResource StepBox}" AutomationProperties.Name="ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
+                                                        <Button Content="+" Tag="TbDunMinRed|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม ก่อนเข้าต้องมียาแดงอย่างน้อย"/>
+                                                        <TextBlock Text="ขวด" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock Text="เลิกลงระดับนั้นในวันนั้น เมื่อไม่ผ่านครบ" Style="{StaticResource FLabel}"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="−" Tag="TbDunFails|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เลิกลงเมื่อไม่ผ่านครบ"/>
+                                                        <TextBox x:Name="TbDunFails" Style="{StaticResource StepBox}" AutomationProperties.Name="เลิกลงเมื่อไม่ผ่านครบ"/>
+                                                        <Button Content="+" Tag="TbDunFails|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เลิกลงเมื่อไม่ผ่านครบ"/>
+                                                        <TextBlock Text="ครั้ง" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </local:ResponsiveColumns>
+                                            <Expander Style="{StaticResource Details}" Header="แอปลงดันเจี้ยนตอนไหน">
+                                                <TextBlock Style="{StaticResource Label}" Text="ทำธุระที่แคมป์ให้เสร็จก่อน (ซื้อยา ขายของ ซ่อม) แล้วเข้าห้องจากแคมป์ · กำลังล่าบอสหรือทดสอบแมปอยู่ = รอให้จบก่อน&#10;อยู่ในห้องแล้วงานอื่นรอหมด เพราะออกกลางทางเสียรอบ · ยาแดงหมดกลางดันแอปออกไปซื้อให้ไม่ได้&#10;ดันเจี้ยนรายวันตายแล้วกลับค่าย รอบนั้นเสียไป · แดนฝันร้ายฟื้นที่ทางเข้า ล้มครบ 3 ครั้งถึงจะออก&#10;รอบของวันขึ้นใหม่เที่ยงคืนเวลาไทย"/>
+                                            </Expander>
+                                        </StackPanel>
+                                    </Border>
+                                </local:ResponsiveColumns>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
             </TabItem>
 
             <!-- ================= SEASON ================= -->

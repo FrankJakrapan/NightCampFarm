@@ -38,7 +38,7 @@ public partial class MainWindow
         foreach (var pan in SettingsContent.Children.OfType<Control>())
             if (LstNav.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == pan.Name) is { } nav)
                 Collect(pan, "ตั้งค่า › " + Bare(nav.GetValue(AutomationProperties.NameProperty) as string), "", all);
-        foreach (var (page, tab) in new (Control, TabItem)[] { (BossContent, TabBoss), (SeasonContent, TabSeason), (ExpContent, TabExp), (MoneyContent, TabMoney) })
+        foreach (var (page, tab) in new (Control, TabItem)[] { (BossContent, TabBoss), (DungeonContent, TabDungeon), (SeasonContent, TabSeason), (ExpContent, TabExp), (MoneyContent, TabMoney) })
             Collect(page, (string)tab.Header, "", all);
         return _findAll = [.. all.DistinctBy(x => (x.Item1.Name, x.Item1.Path))];
     }

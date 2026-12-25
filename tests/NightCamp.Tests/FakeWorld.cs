@@ -6,7 +6,7 @@ namespace NightCamp.Tests;
 /// Simulated Night Camp: screens, maps, AUTO, progress, and scripted incidents on a virtual clock.
 /// Records every command the engine sends.
 /// </summary>
-public sealed class FakeWorld : IGame
+public sealed partial class FakeWorld : IGame
 {
     readonly ManualClock _clock;
     readonly List<(DateTimeOffset at, Action act)> _events = [];
@@ -250,6 +250,7 @@ public sealed class FakeWorld : IGame
         }
         var minutes = (now - _lastSim).TotalMinutes;
         _lastSim = now;
+        SimulateDungeon(now, minutes);
         if (Screen == GameScreen.InGame && Map == AmbushMap && minutes > 0)
         {
             Hp = Math.Max(0, Hp - (int)((AutoOn ? AmbushDrainAutoOn : 3000) * minutes));
@@ -311,12 +312,13 @@ public sealed class FakeWorld : IGame
                     BoostUntil.TryGetValue(kv.Key, out var u) && u > _clock.UtcNow ? (int)Math.Ceiling((u - _clock.UtcNow).TotalSeconds) : 0)),
                 Vit = Vit,
                 AutoOn = AutoOn,
+                Room = Room,
                 AutoBuffsOff = BuffsOff,
                 RedPotions = RedPotions,
                 RedBySize = RedLarge is { } rl && RedPotions is { } rp ? new Dictionary<string, int> { ["red_m"] = rp - rl, ["red_l"] = rl } : null,
                 LootValue = Loot is { } lv ? (long)lv : null,
             },
-            GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981, KilledBy = Killer },
+            GameScreen.Dead => new Observation { Screen = Screen, MapName = Map, Hp = 0, HpMax = 981, KilledBy = Killer, Room = Room },
             GameScreen.CharacterSelect => new Observation { Screen = Screen, SelectedCharacter = Characters[Selected], EnteringGame = EnterLocked, CharacterNames = ShowCharNames ? Characters : null },
             _ => new Observation { Screen = Screen },
         };
@@ -327,6 +329,7 @@ public sealed class FakeWorld : IGame
     {
         ct.ThrowIfCancellationRequested();
         Commands.Add((_clock.UtcNow, command));
+        if (Room != null) RoomCommands.Add(command);
         if (StopDuringShop && command is ShopTripCmd or BuySuppliesCmd)
         {
             StopDuringShop = false;
@@ -362,6 +365,13 @@ public sealed class FakeWorld : IGame
             CloseWindowsCmd => CloseWindow(),
             // ปิด-เปิดเบราว์เซอร์: ตัวละครยังอยู่ที่เดิม หน้าเกมกลับมาที่หน้าเลือกตัว
             RestartBrowserCmd => Do(() => { BrowserRestarts++; PageHung &= !RestartFixesPage; PageLoadedAt = now; Screen = GameScreen.CharacterSelect; AutoOn = false; }),
+            ReturnToCampCmd when Screen == GameScreen.Dead && Room?.Kind == Dungeons.Nightmare => Do(() => { Screen = GameScreen.InGame; Hp = 981; }),
+            ReturnToCampCmd when Screen == GameScreen.Dead && Room != null => Do(() => { Screen = GameScreen.InGame; Hp = RespawnHp; LeaveRoom(); }),
+            EnterDungeonCmd c when Screen == GameScreen.InGame => EnterDungeon(c),
+            OpenDungeonChestCmd when Room is { ChestWaits: true } => Do(() => { Chests++; Room = Room with { ChestWaits = false }; }) with { Detail = "เศษเนื้อ x3" },
+            LeaveDungeonCmd when Room != null => Do(LeaveRoom),
+            ClaimNightmareBoxCmd when BagFull => CommandResult.Fail("กระเป๋าเต็ม"),
+            ClaimNightmareBoxCmd when Dungeon != null => Do(() => Dungeon = Dungeon with { NightmareBox = 0 }),
             ReturnToCampCmd when Screen == GameScreen.Dead => Do(() => { Screen = GameScreen.InGame; Map = Camp; Hp = RespawnHp; }),
             BuySuppliesCmd when Screen == GameScreen.InGame && ShopWorks => Do(() => { RedPotions = 150; Map = Camp; Weight = 0; }),
             DrinkPotionCmd when Screen == GameScreen.InGame && RedPotions > 0 => Do(() => { RedPotions--; Hp = Math.Min(981, Hp + 400); }),

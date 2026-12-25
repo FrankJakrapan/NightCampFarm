@@ -466,9 +466,11 @@ public partial class MainWindow : Window
             TxtShop.Text = s.LastShopResult ?? "ยังไม่ได้ไปร้านรอบนี้";
             var ss = en.SeasonStatus();
             var lt = en.LifeTrainStatus();
+            var ds = en.DungeonStatus();
+            RenderDungeonIfChanged();
             var lf = en.LifeFarmStatus();
-            BoxSeasonDash.IsVisible = !(ss == null && lt == null && lf == null);
-            TxtSeasonDash.Text = string.Join("\n", new[] { ss == null ? null : "🎟 Auto Season · " + ss, lt == null ? null : "🌱 ฝึกอาชีพเสริม · " + lt, lf == null ? null : "⛏ ขุดอาชีพเสริม · " + lf }.Where(x => x != null));
+            BoxSeasonDash.IsVisible = !(ds == null && ss == null && lt == null && lf == null);
+            TxtSeasonDash.Text = string.Join("\n", new[] { ds == null ? null : "🗝 ดันเจี้ยน · " + ds, ss == null ? null : "🎟 Auto Season · " + ss, lt == null ? null : "🌱 ฝึกอาชีพเสริม · " + lt, lf == null ? null : "⛏ ขุดอาชีพเสริม · " + lf }.Where(x => x != null));
             if (s.SeasonUtc != _seasonShownAt) { _seasonShownAt = s.SeasonUtc; RenderSeason(); UpdateNavSummaries(); }
             if (en.CurrentBoss is { } cb)
                 TxtGoal.Text = $"ล่าบอส: {cb.Name} Lv {cb.Lv} ที่ {en.CurrentTarget.Name}" + (cb.Area is { Count: > 0 } ca ? $" (แมป {Math.Min(s.BossAreaIndex + 1, ca.Count)}/{ca.Count} ในย่าน)" : "") + (cb.End is { } be ? $" · หมดรอบ {TimeZoneInfo.ConvertTime(be, tz):HH:mm}" : "");
@@ -522,6 +524,7 @@ public partial class MainWindow : Window
         Pick(CbSlot, (s.CharacterSlot > 0 ? s.CharacterSlot : 1).ToString());
         LoadCatalog();
         RenderSeason();
+        RenderDungeon();
         FillRegions(CbMainRegion);
         FillRegions(CbBackupRegion);
         CbMainRegion.SelectedItem = s.MainMap.Region;
@@ -536,6 +539,7 @@ public partial class MainWindow : Window
         CbAutoLogin.IsChecked = s.AutoLogin;
         CbBrowserRestart.IsChecked = s.BrowserRestartOn;
         TbBrowserRestart.Text = s.BrowserRestartHours.ToString();
+        LoadDungeon(s);
         CbSeasonOn.IsChecked = s.SeasonOn;
         CbSeasonClaim.IsChecked = s.SeasonClaim;
         TbSeasonLv.Text = s.SeasonBossLvAbove.ToString();
@@ -695,6 +699,13 @@ public partial class MainWindow : Window
     {
         var all = p.Children.OfType<RadioButton>().ToList();
         (all.FirstOrDefault(r => (string)r.Tag == tag) ?? all[0]).IsChecked = true;
+    }
+
+    static int I(string t, int min, int max)
+    {
+        var v = int.Parse(t.Trim());
+        if (v < min || v > max) throw new FormatException($"ค่า {v} ต้องอยู่ระหว่าง {min}–{max}");
+        return v;
     }
 
     static string ChipTag(Panel p) =>
@@ -872,18 +883,13 @@ public partial class MainWindow : Window
         }
         try
         {
-            static int I(string t, int min, int max)
-            {
-                var v = int.Parse(t.Trim());
-                if (v < min || v > max) throw new FormatException($"ค่า {v} ต้องอยู่ระหว่าง {min}–{max}");
-                return v;
-            }
             var s = _settings;
             s.Server = Tag(CbServer);
             s.CharacterSlot = int.Parse(Tag(CbSlot));
             s.AutoLogin = CbAutoLogin.IsChecked == true;
             s.BrowserRestartOn = CbBrowserRestart.IsChecked == true;
             s.BrowserRestartHours = I(TbBrowserRestart.Text, 1, 48);
+            SaveDungeon(s);
             s.SeasonOn = CbSeasonOn.IsChecked == true;
             s.SeasonClaim = CbSeasonClaim.IsChecked == true;
             s.SeasonBossLvAbove = I(TbSeasonLv.Text, 0, 50);
@@ -1195,6 +1201,7 @@ public partial class MainWindow : Window
             var st = new StateStore(StatePath).Load();
             _savedCharLv = st?.MapBookLv;
             _savedSeason = st?.Season;
+            _savedDungeon = st;
             if (st?.MapBook is { Count: > 0 } book) { _catalog = book; return; }
         }
         catch (Exception) { }
@@ -1635,7 +1642,7 @@ public partial class MainWindow : Window
     void ShowSaveBar()
     {
         if (SaveBar != null && TabSeason != null)
-            SaveBar.IsVisible = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabBoss.IsSelected || TabExp.IsSelected || TabMoney.IsSelected;
+            SaveBar.IsVisible = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabDungeon.IsSelected || TabBoss.IsSelected || TabExp.IsSelected || TabMoney.IsSelected;
     }
 
     void SaveShortcut(object sender, KeyEventArgs e)
@@ -1689,7 +1696,7 @@ public partial class MainWindow : Window
         {
             if (e.Property == Slider.ValueProperty) { RunRadius.Text = ((int)SlRadius.Value).ToString(); MarkDirty(); }
         };
-        foreach (var page in new Control[] { SettingsContent, SeasonContent, LogContent, BossContent, ExpContent, MoneyContent })
+        foreach (var page in new Control[] { SettingsContent, SeasonContent, DungeonContent, LogContent, BossContent, ExpContent, MoneyContent })
             foreach (var c in Descendants(page).OfType<Control>().Prepend(page))
             {
                 if (c is TextBox tb) tb.TextChanged += typed;
@@ -1722,6 +1729,7 @@ public partial class MainWindow : Window
         NavTrouble.Text = (CbAutoLogin.IsChecked == true ? "เข้าเกมใหม่เองเมื่อหลุด" : "ไม่เข้าเกมเองเมื่อหลุด")
             + (CbBrowserRestart.IsChecked == true ? $" · เปิดใหม่ทุก {TbBrowserRestart.Text.Trim()} ชม." : "");
         NavSystem.Text = (ChipTag(ChipBrowser) == "chrome" ? "Chrome" : "Edge") + $" · {(CbGpu.SelectedItem as ComboBoxItem)?.Content}";
+        NavDungeon.Text = DungeonNav();
         NavSeason.Text = (CbSeasonOn.IsChecked != true ? "Auto Season ปิดอยู่"
             : SeasonNow() is { Current: { } c } ? $"Auto Season เปิดอยู่ · ข้อ {c.No} {c.Words}" : "Auto Season เปิดอยู่ · รออ่านจากเกม")
             + (CbLifeTrainOn.IsChecked == true ? " · ฝึกอาชีพเสริม" : "")
@@ -1773,7 +1781,7 @@ public partial class MainWindow : Window
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbBrewSwift, 5, 100); R(TbKeepBestWeaponCount, 1, 20);
         R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);
         R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);
-        R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
+        R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbDunTickets, 0, 3); R(TbDunMinRed, 0, 500); R(TbDunFails, 1, 10); R(TbNmTier, 1, Dungeons.NightmareTiers); R(TbNmRuns, 1, 50); R(TbNmKeep, 0, 999); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
         _rules[TbBuyRed] = () => Int(TbBuyRed.Text, 0, 2000) ??
             (CbBuyPotions.IsChecked == true && int.TryParse(TbBuyRed.Text.Trim(), out var buy) && int.TryParse(TbMinRed.Text.Trim(), out var min) && min > 0 && buy <= min

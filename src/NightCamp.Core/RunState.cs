@@ -158,6 +158,16 @@ public sealed class RunState
     public Dictionary<string, int> BossQuickDeaths { get; set; } = [];
     public Dictionary<string, int> BossDeaths { get; set; } = [];
 
+    // ---------- ดันเจี้ยน ----------
+    /// <summary>รอบและตั๋วดันเจี้ยนที่อ่านล่าสุดจากเกม</summary>
+    public DungeonInfo? Dungeon { get; set; }
+    public DateTimeOffset? DungeonUtc { get; set; }
+    /// <summary>รอบที่กำลังลงอยู่ · null = ไม่ได้อยู่ในดัน</summary>
+    public DungeonRun? DungeonRun { get; set; }
+    /// <summary>วันของเกม (เวลาไทย) ที่ DungeonToday นับอยู่ · ผลตามระดับ easy/normal/hard/nightmare</summary>
+    public string? DungeonDay { get; set; }
+    public Dictionary<string, DungeonTally> DungeonToday { get; set; } = [];
+
     // ---------- Auto Season ----------
     /// <summary>Season Pass ที่อ่านล่าสุด (โชว์ในแอปแม้ไม่ได้ฟาร์มอยู่)</summary>
     public SeasonInfo? Season { get; set; }

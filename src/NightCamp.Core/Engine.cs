@@ -337,7 +337,7 @@ public sealed partial class Engine
         }
 
         // ตารางบอส (อ่านอย่างเดียว) แล้วเลือกบอสที่จะล่าตอนนี้
-        if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadMonBookAsync(now, ct); await MaybeReadMatEconomyAsync(now, ct); }
+        if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadDungeonsAsync(obs, now, ct); await MaybeReadMonBookAsync(now, ct); await MaybeReadMatEconomyAsync(now, ct); }
         CheckMatQuota(now);
         _fightBoss = obs.Screen == GameScreen.InGame && !obs.IsDead && obs.FightingBoss is { Length: > 0 } fid ? (fid, obs.FightingBossName ?? fid) : null;
         UpdateBoss(now);
@@ -363,6 +363,9 @@ public sealed partial class Engine
             _log.Write("summary_closed", new { during = sp.Key, ok = dr.Ok, detail = dr.Detail });
             return Report(obs, $"ปิดหน้าสรุปคืน (ระหว่าง{sp.Title})", dsc);
         }
+
+        // 0c) อยู่ในห้องดันเจี้ยน (หรือเพิ่งออกมา): งานอื่นรอหมด
+        if (await DungeonRoomAsync(obs, now, ct) is { } dun) return dun;
 
         // 1) A command is waiting for confirmation.
         if (State.Pending is { } dp && obs.IsDead && dp.Key != "return-camp")
@@ -456,6 +459,7 @@ public sealed partial class Engine
         {
             if (await MaybeRestartBrowserAsync(obs, now, ct) is { } rb) return rb;
             if (await MaybeClaimSeasonAsync(obs, now, ct) is { } sc) return sc;
+            if (await MaybeDungeonAsync(obs, now, ct) is { } md) return md;
             if (await MaybeSeasonLifeAsync(obs, now, ct) is { } sl) return sl;
             if (State.NeedAllMonsters && obs.AutoOn && obs.HpPercent is > 70 && State.Pending == null && OnTarget(obs.MapName, Target))
             {
@@ -1561,6 +1565,7 @@ public sealed partial class Engine
     {
         if (_s.BuyPotions && _s.MinRedPotions > 0 && RedLeft(o) is { } red && red < _s.MinRedPotions)
             return $"ยาแดงเหลือ {red}";
+        if (_dungeonShop) return $"ยาแดงเหลือ {RedLeft(o)} ไม่ถึง {Math.Min(_s.DungeonMinRed, _s.BuyRedTo)} ขวดสำหรับลงดันเจี้ยน";
         // นับยาทุกขนาดรวมกัน (ผู้ใช้ขอ): มียาใหญ่เหลือเยอะก็ไม่กลับไปเติมยากลาง · AUTO ของเกมเลือกขนาดที่พอดีเอง
         // (ขวดใหญ่สุดที่ไม่เสียเกินราว 1/5 ไม่งั้นขวดเล็กสุดที่มี)
         if (_s.BuyPotions && _s.MinBluePotions > 0 && _s.BuyBlueTo > 0 && o.BluePotions is { } blue && blue < _s.MinBluePotions)

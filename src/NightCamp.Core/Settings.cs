@@ -367,6 +367,27 @@ public sealed class AppSettings
     public int SeasonBossTries { get; set; } = 10;
     public int SeasonBossGiveUpHp { get; set; } = 50;
 
+    // ---------- ดันเจี้ยน ----------
+    /// <summary>ลงดันเจี้ยนรายวัน (โพรงเนื้อหนาม) ให้ครบรอบฟรีทุกวัน แล้วกลับไปฟาร์ม</summary>
+    public bool DungeonOn { get; set; }
+    /// <summary>ระดับที่ลง: easy / normal / hard (เลเวลไม่ถึงข้ามให้เอง)</summary>
+    public List<string> DungeonTiers { get; set; } = ["easy", "normal", "hard"];
+    /// <summary>รอบฟรีหมดแล้วใช้ตั๋วรีดันเพิ่มได้กี่ใบต่อระดับต่อวัน (0 = ไม่ใช้ · เกมให้ได้ไม่เกิน 3)</summary>
+    public int DungeonTicketsPerTier { get; set; }
+    /// <summary>ไม่ผ่านกี่ครั้งในวันเดียว แล้วเลิกลงระดับนั้นจนขึ้นวันใหม่ (แดนฝันร้ายใช้ค่าเดียวกัน)</summary>
+    public int DungeonMaxFails { get; set; } = 2;
+    /// <summary>ยาแดงต้องมีอย่างน้อยเท่านี้ก่อนเข้า ไม่ถึง = ไปซื้อก่อน (ไม่เกินจำนวนที่ตั้งให้ซื้อ)</summary>
+    public int DungeonMinRed { get; set; } = 60;
+    /// <summary>ลงแดนฝันร้าย (Lv 90+) · ใช้ตั๋วเท่าเลขขั้นต่อรอบ</summary>
+    public bool NightmareOn { get; set; }
+    public int NightmareTier { get; set; } = 1;
+    /// <summary>carnival / sea / wax / mirror · rotate = สลับฉากทุกรอบ</summary>
+    public string NightmareScene { get; set; } = Dungeons.RotateScene;
+    /// <summary>ลงแดนฝันร้ายวันละไม่เกินกี่รอบ</summary>
+    public int NightmareRuns { get; set; } = 3;
+    /// <summary>เหลือตั๋วแดนฝันร้ายไว้อย่างน้อยกี่ใบ</summary>
+    public int NightmareKeepTickets { get; set; }
+
     // ---------- ฝึกอาชีพเสริม ----------
     /// <summary>ฝึกเลเวลอาชีพเสริมที่ฟาร์มหิ่งห้อยให้ถึงเป้าก่อน แล้วค่อยฟาร์มมอนตามปกติ (Auto Season ติดเลเวลก็ฝึกให้เองแม้ปิดอยู่)</summary>
     public bool LifeTrainOn { get; set; }
