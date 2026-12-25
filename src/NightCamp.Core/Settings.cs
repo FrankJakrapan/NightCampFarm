@@ -145,6 +145,10 @@ public sealed class AppSettings
     public bool BuyPotions { get; set; } = true;
     /// <summary>ต้มยาเองก่อนขายของ (วัสดุมอนถูกสุด 2 ชิ้น + เงินครึ่งราคา ต่อ 10 ขวด) · วัสดุไม่พอค่อยซื้อส่วนที่ขาด</summary>
     public bool BrewPotions { get; set; } = true;
+    /// <summary>ต้มยาว่องไวไปพร้อมรอบต้มยา (วัสดุมอน 30 ชิ้น + 500 เหรียญ ต่อ 5 ขวด) · AUTO ของเกมดื่มให้เองเมื่อบัฟหมด</summary>
+    public bool BrewSwift { get; set; }
+    /// <summary>ยาว่องไวให้มีในตัวครบกี่ขวด (ขวดละ 10 นาที)</summary>
+    public int BrewSwiftTo { get; set; } = 10;
 
     // ---------- ใบคูณ (ร้านเพชร): ใช้ใบใหม่เมื่อใบเดิมหมดเวลา ----------
     public bool UseExpBoost { get; set; }

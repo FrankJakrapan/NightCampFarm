@@ -1597,6 +1597,7 @@ public sealed partial class Engine
             Buy = buy,
             Reserve = reserve > 0 ? new() { ["red_l"] = reserve } : [],
             BrewFirst = _s.BrewPotions,
+            BrewSwiftTo = _s.BrewSwift ? Math.Clamp(_s.BrewSwiftTo, 5, 100) : 0,
             GoldReserve = _s.GoldReserve,
             SellMaterials = _s.SellMonsterMaterials,
             KeepBossItems = _s.KeepBossItems,

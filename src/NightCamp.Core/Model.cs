@@ -334,6 +334,8 @@ public sealed class ShopPlan
     public Dictionary<string, int> Reserve { get; init; } = [];
     /// <summary>ต้มยาขนาดเดียวกันให้ครบก่อน (ก่อนขายวัสดุ) แล้วค่อยซื้อส่วนที่ยังขาด</summary>
     public bool BrewFirst { get; init; }
+    /// <summary>ต้มยาว่องไวให้มีในตัวครบกี่ขวด · ต้มหลังยาแดงยาฟ้า ก่อนขายวัสดุ · 0 = ไม่ต้ม</summary>
+    public int BrewSwiftTo { get; init; }
     public int GoldReserve { get; init; }
     public bool SellMaterials { get; init; }
     public List<string> KeepMaterialIds { get; init; } = [];
