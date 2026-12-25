@@ -154,7 +154,7 @@ public sealed class DungeonTests : IDisposable
     public async Task DyingInside_StopsThatTierForToday_KeepsTheFarmMap_AndTriesAgainTomorrow()
     {
         _s.DungeonTiers = ["easy"];
-        _w.DungeonDeaths = 2;
+        _w.DungeonDeaths = 2; _s.MaxDeaths = 2;
         var (e, log) = NewEngine();
         await Run(e, TimeSpan.FromMinutes(40));
         Assert.Equal(2, Entered.Count);

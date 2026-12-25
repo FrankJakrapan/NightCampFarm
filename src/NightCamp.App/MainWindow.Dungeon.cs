@@ -20,8 +20,6 @@ public partial class MainWindow
         CbDunNormal.IsChecked = s.DungeonTiers.Contains("normal");
         CbDunHard.IsChecked = s.DungeonTiers.Contains("hard");
         TbDunTickets.Text = s.DungeonTicketsPerTier.ToString();
-        TbDunMinRed.Text = s.DungeonMinRed.ToString();
-        TbDunFails.Text = s.DungeonMaxFails.ToString();
         CbNightmareOn.IsChecked = s.NightmareOn;
         TbNmTier.Text = s.NightmareTier.ToString();
         TbNmRuns.Text = s.NightmareRuns.ToString();
@@ -36,8 +34,6 @@ public partial class MainWindow
         s.DungeonOn = CbDungeonOn.IsChecked == true;
         s.DungeonTiers = PickedTiers();
         s.DungeonTicketsPerTier = I(TbDunTickets.Text, 0, 3);
-        s.DungeonMinRed = I(TbDunMinRed.Text, 0, 500);
-        s.DungeonMaxFails = I(TbDunFails.Text, 1, 10);
         s.NightmareOn = CbNightmareOn.IsChecked == true;
         s.NightmareTier = I(TbNmTier.Text, 1, Dungeons.NightmareTiers);
         s.NightmareRuns = I(TbNmRuns.Text, 1, 50);

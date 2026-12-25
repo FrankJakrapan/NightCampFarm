@@ -569,6 +569,7 @@ public partial class MainWindow : Window
         CbDeathRest.IsChecked = s.DeathRestOn;
         TbDeathRestMin.Text = s.DeathRestMinutes.ToString();
         TbMaxDeaths.Text = s.MaxDeaths.ToString();
+        TbDunMinRed.Text = s.DungeonMinRed.ToString();
         TbDeathWindow.Text = s.DeathWindowMinutes.ToString();
         CbAvoidBoss.IsChecked = s.AvoidBoss;
         TbAvoidBossLv.Text = s.AvoidBossLvBelow.ToString();
@@ -926,6 +927,7 @@ public partial class MainWindow : Window
             s.DeathRestOn = CbDeathRest.IsChecked == true;
             s.DeathRestMinutes = I(TbDeathRestMin.Text, 1, 480);
             s.MaxDeaths = I(TbMaxDeaths.Text, 1, 20);
+            s.DungeonMinRed = I(TbDunMinRed.Text, 0, 500);
             s.DeathWindowMinutes = I(TbDeathWindow.Text, 5, 480);
             s.AvoidBoss = CbAvoidBoss.IsChecked == true;
             s.AvoidBossLvBelow = I(TbAvoidBossLv.Text, 0, 99);
@@ -1793,7 +1795,7 @@ public partial class MainWindow : Window
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbBrewSwift, 5, 100); R(TbKeepBestWeaponCount, 1, 20);
         R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);
         R(TbMinTravelHp, 10, 100); R(TbTravelPotionHp, 0, 95);
-        R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbDunTickets, 0, 3); R(TbDunMinRed, 0, 500); R(TbDunFails, 1, 10); R(TbNmTier, 1, Dungeons.NightmareTiers); R(TbNmRuns, 1, 50); R(TbNmKeep, 0, 999); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
+        R(TbBuyBlue, 0, 1000); R(TbGoldReserve, 0, 100_000_000); R(TbRedReserve, 0, 500); R(TbBrowserRestart, 1, 48); R(TbDunTickets, 0, 3); R(TbDunMinRed, 0, 500); R(TbNmTier, 1, Dungeons.NightmareTiers); R(TbNmRuns, 1, 50); R(TbNmKeep, 0, 999); R(TbSeasonLv, 0, 50); R(TbSeasonTries, 1, 100); R(TbSeasonHp, 0, 100);
         R(TbTrainFarm, 0, 99); R(TbTrainMine, 0, 99); R(TbTrainWood, 0, 99); R(TbTrainFish, 0, 99);
         _rules[TbBuyRed] = () => Int(TbBuyRed.Text, 0, 2000) ??
             (CbBuyPotions.IsChecked == true && int.TryParse(TbBuyRed.Text.Trim(), out var buy) && int.TryParse(TbMinRed.Text.Trim(), out var min) && min > 0 && buy <= min

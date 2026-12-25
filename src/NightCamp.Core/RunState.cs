@@ -207,6 +207,8 @@ public sealed class RunState
     public DateTimeOffset? BossStreakLastUtc { get; set; }
     /// <summary>พักล่าบอสถึงเวลานี้ (ยังฟาร์มตามปกติ)</summary>
     public DateTimeOffset? BossRestUntilUtc { get; set; }
+    /// <summary>รอบเกิดที่ตัวนับการตายของบอสแต่ละตัวนับอยู่: พักไปแล้วกลับมาตีรอบเดิม นับต่อจากเดิม</summary>
+    public Dictionary<string, DateTimeOffset?> BossDeathRound { get; set; } = [];
     public string? RestReason { get; set; }
     /// <summary>พักจบแล้วเริ่มใหม่ที่แมปหลัก</summary>
     public bool RestToMain { get; set; }

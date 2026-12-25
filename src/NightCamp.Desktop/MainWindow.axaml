@@ -932,7 +932,7 @@
                                                     </Border>
                                                     <Border Classes="setcard" local:ResponsiveColumns.SpanAll="True">
                                                         <StackPanel>
-                                                            <TextBlock Text="💀  ตายซ้ำ" Classes="cardtitle"/>
+                                                            <TextBlock Text="💀  กันตายซ้ำ (ใช้กับฟาร์ม ล่าบอส และดันเจี้ยน)" Classes="cardtitle"/>
                                                             <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2">
                                                                 <StackPanel Margin="0,0,0,14">
                                                                     <TextBlock Text="ตายกี่ครั้ง" Classes="flabel"/>
@@ -953,6 +953,16 @@
                                                                     </StackPanel>
                                                                 </StackPanel>
                                                             </local:ResponsiveColumns>
+                                                            <TextBlock Text="จำนวนครั้ง: แมปฟาร์มนับภายในเวลาที่ตั้ง · บอสตายครบในรอบเกิดเดียวข้ามตัวนั้น · ดันระดับเดียวไม่ผ่านครบเลิกลงวันนั้น" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                                                            <StackPanel Margin="0,0,0,14">
+                                                                <TextBlock Text="ก่อนออกจากแคมป์ต้องมียาแดงอย่างน้อย" Classes="flabel"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Content="−" Tag="TbDunMinRed|-10" Click="Step_Click" Classes="stepbtn"/>
+                                                                    <TextBox Text="" x:Name="TbDunMinRed" Classes="stepbox"/>
+                                                                    <Button Content="+" Tag="TbDunMinRed|10" Click="Step_Click" Classes="stepbtn"/>
+                                                                    <TextBlock Text="ขวด" Classes="unit" Margin="10,0,0,0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
                                                             <CheckBox x:Name="CbDeathRest" Classes="switch" Margin="0,0,0,14">
                                                                 <StackPanel>
                                                                     <TextBlock Text="ตายครบแล้วพักที่แคมป์ก่อน แล้วค่อยกลับไปฟาร์มแมปเดิม" TextWrapping="Wrap"/>
@@ -2467,9 +2477,9 @@
                                     <CheckBox x:Name="CbBossRest" MinWidth="0" Content="พักตีบอส เมื่อตีต่อเนื่องครบ" VerticalAlignment="Center" Margin="0,0,6,0"
                                               ToolTip.Tip="ระหว่างพักแอปฟาร์มแมปหลัก ไม่ไปหาบอส · ตัวที่กำลังตีอยู่ตีให้จบก่อน · ว่างจากบอสนานเท่าเวลาพัก = เริ่มนับใหม่"/>
                                     <TextBox Text="" x:Name="TbBossRestHours" IsEnabled="{Binding #CbBossRest.IsChecked}" Width="52" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="ตีต่อเนื่องกี่ชั่วโมง (1–24)"/>
-                                    <TextBlock Text="ชม. พัก" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="ชม. พัก" Classes="label" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                     <TextBox Text="" x:Name="TbBossRestMin" IsEnabled="{Binding #CbBossRest.IsChecked}" Width="62" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip.Tip="พักกี่นาที (1–600)"/>
-                                    <TextBlock Text="นาที" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="นาที" Classes="label" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </WrapPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
@@ -2610,29 +2620,9 @@
                                     </Border>
                                     <Border Classes="setcard" local:ResponsiveColumns.SpanAll="True">
                                         <StackPanel>
-                                            <TextBlock Text="🛡  กันตายซ้ำ (ใช้กับทั้งสองดัน)" Classes="cardtitle"/>
-                                            <local:ResponsiveColumns MinColumnWidth="300" MaxColumns="2">
-                                                <StackPanel Margin="0,0,0,8">
-                                                    <TextBlock Text="ก่อนเข้าต้องมียาแดงอย่างน้อย" Classes="flabel"/>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Button Content="−" Tag="TbDunMinRed|-10" Click="Step_Click" Classes="stepbtn"/>
-                                                        <TextBox Text="" x:Name="TbDunMinRed" Classes="stepbox"/>
-                                                        <Button Content="+" Tag="TbDunMinRed|10" Click="Step_Click" Classes="stepbtn"/>
-                                                        <TextBlock Text="ขวด" Classes="unit" Margin="10,0,0,0"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                                <StackPanel Margin="0,0,0,8">
-                                                    <TextBlock Text="เลิกลงระดับนั้นในวันนั้น เมื่อไม่ผ่านครบ" Classes="flabel"/>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Button Content="−" Tag="TbDunFails|-1" Click="Step_Click" Classes="stepbtn"/>
-                                                        <TextBox Text="" x:Name="TbDunFails" Classes="stepbox"/>
-                                                        <Button Content="+" Tag="TbDunFails|1" Click="Step_Click" Classes="stepbtn"/>
-                                                        <TextBlock Text="ครั้ง" Classes="unit" Margin="10,0,0,0"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </local:ResponsiveColumns>
+                                            <TextBlock Text="🛡  ดันเจี้ยน" Classes="cardtitle"/>
                                             <Expander Classes="details" Header="แอปลงดันเจี้ยนตอนไหน">
-                                                <TextBlock Classes="label" Text="ทำธุระที่แคมป์ให้เสร็จก่อน (ซื้อยา ขายของ ซ่อม) แล้วเข้าห้องจากแคมป์ · กำลังล่าบอสหรือทดสอบแมปอยู่ = รอให้จบก่อน&#10;อยู่ในห้องแล้วงานอื่นรอหมด เพราะออกกลางทางเสียรอบ · ยาแดงหมดกลางดันแอปออกไปซื้อให้ไม่ได้&#10;ดันเจี้ยนรายวันตายแล้วกลับค่าย รอบนั้นเสียไป · แดนฝันร้ายฟื้นที่ทางเข้า ล้มครบ 3 ครั้งถึงจะออก&#10;รอบของวันขึ้นใหม่เที่ยงคืนเวลาไทย"/>
+                                                <TextBlock Classes="label" Text="ทำธุระที่แคมป์ให้เสร็จก่อน (ซื้อยา ขายของ ซ่อม) แล้วเข้าห้องจากแคมป์ · กำลังล่าบอสหรือทดสอบแมปอยู่ = รอให้จบก่อน&#10;อยู่ในห้องแล้วงานอื่นรอหมด เพราะออกกลางทางเสียรอบ · ยาแดงหมดกลางดันแอปออกไปซื้อให้ไม่ได้&#10;ดันเจี้ยนรายวันตายแล้วกลับค่าย รอบนั้นเสียไป · แดนฝันร้ายฟื้นที่ทางเข้า ล้มครบ 3 ครั้งถึงจะออก&#10;รอบของวันขึ้นใหม่เที่ยงคืนเวลาไทย&#10;ยาแดงขั้นต่ำและจำนวนครั้งที่ยอมให้ตาย ตั้งที่ ตั้งค่า › แมปสำรอง › การ์ด กันตายซ้ำ"/>
                                             </Expander>
                                         </StackPanel>
                                     </Border>

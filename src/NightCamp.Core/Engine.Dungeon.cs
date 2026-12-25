@@ -59,7 +59,7 @@ public sealed partial class Engine
     static string TallyKey(string kind, string? tier) => kind == Dungeons.Nightmare ? Dungeons.Nightmare : tier ?? "?";
     DungeonTally Tally(string key) => State.DungeonToday.TryGetValue(key, out var t) ? t : State.DungeonToday[key] = new();
     /// <summary>วันนี้ไม่ผ่านครบที่ตั้งไว้แล้ว: ไม่ลงระดับนี้อีกจนขึ้นวันใหม่</summary>
-    bool DungeonGaveUp(string key) => State.DungeonToday.TryGetValue(key, out var t) && t.Failed >= Math.Max(1, _s.DungeonMaxFails);
+    bool DungeonGaveUp(string key) => State.DungeonToday.TryGetValue(key, out var t) && t.Failed >= Math.Max(1, _s.MaxDeaths);
 
     /// <summary>รอบถัดไปที่ควรลงตอนนี้: รอบฟรีจากง่ายไปยาก → ใช้ตั๋วจากยากไปง่าย → แดนฝันร้าย · null = ไม่มีแล้ว</summary>
     EnterDungeonCmd? NextDungeon(Observation o, DateTimeOffset now)

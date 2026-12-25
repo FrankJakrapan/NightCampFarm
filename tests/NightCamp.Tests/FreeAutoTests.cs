@@ -1398,6 +1398,48 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task Guard_FewerRedThanTheMinimum_BuysBeforeLeavingCamp()
+    {
+        _s.AutoPickMap = false; _s.MinRedPotions = 40; _s.DungeonMinRed = 60;
+        _w.RedPotions = 50;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        log.Dispose();
+        Assert.Contains(_w.Commands, c => c.cmd is ShopTripCmd);
+        Assert.Equal(FakeWorld.Main, _w.Map);
+    }
+
+    [Fact]
+    public async Task Guard_CannotBuyEnough_FarmsButDoesNotGoToTheBoss()
+    {
+        _s.MinRedPotions = 40; _s.DungeonMinRed = 60;
+        _w.RedPotions = 50; _w.ShopWorks = false; // เงินไม่พอ: ไปร้านแล้วยาไม่เพิ่ม
+        AddBoss(TimeSpan.FromMinutes(30));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(6));
+        log.Dispose();
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.DoesNotContain(_w.Commands, c => c.cmd is TravelCmd t && t.Map.Name == BossMapName);
+    }
+
+    [Fact]
+    public async Task Guard_BossDeathsReachTheLimit_SkipsThatBoss()
+    {
+        _s.BossQuickDeathLimit = 99; _s.MaxDeaths = 2;
+        AddBoss(TimeSpan.FromMinutes(60));
+        _w.DeadlyMaps.Add(BossMapName);
+        _w.RespawnHp = 900;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(15));
+        log.Dispose();
+        Assert.Equal(2, e.State.BossDeaths["bossmap:king"]);
+        Assert.True(e.State.BossSkip.ContainsKey("bossmap:king"));
+    }
+
+    [Fact]
     public async Task BossHuntEnds_FarmMapGetsGameAutoRightAway()
     {
         // จบล่าบอสแล้ววาร์ปกลับแมปฟาร์ม: ตั้ง AUTO ของแมปนั้น (เลือกมอน) ทันทีที่ถึง ไม่รอ 1 นาทีนับจากตั้งครั้งก่อนที่แมปบอส
