@@ -870,7 +870,13 @@ public partial class MainWindow
         ShowSellBar();
     }
 
-    void BagRow_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => BagPick_Click(sender, e);
+    void BagRow_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        for (var cur = e.OriginalSource as DependencyObject; cur != null && cur != sender; cur = System.Windows.Media.VisualTreeHelper.GetParent(cur))
+            if (cur is System.Windows.Controls.Primitives.ButtonBase || (cur is FrameworkElement fe && fe.Name == "Head"))
+                return;
+        BagPick_Click(sender, e);
+    }
 
     void BagAll_Click(object sender, RoutedEventArgs e)
     {

@@ -477,6 +477,9 @@
                     <ListBoxItem AutomationProperties.Name="Season">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎟" FontSize="16" Width="30"/><TextBlock Text="Season" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ปาร์ตี้">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🤝" FontSize="16" Width="30"/><TextBlock Text="ปาร์ตี้" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
                     <ListBoxItem Tag="หาแมปที่คุ้ม" AutomationProperties.Name="ทดสอบแมป EXP">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="⏱" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมป EXP" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
@@ -2967,18 +2970,18 @@
 
             <!-- ================= PARTY ================= -->
             <TabItem x:Name="TabParty" Header="ปาร์ตี้">
-                <Border Style="{StaticResource Card}" Padding="0" Margin="0,10,0,0">
+                <Border>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid Margin="24,20,24,18" MaxWidth="1480">
+                        <Grid Margin="0,0,14,8" MaxWidth="1480">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,14">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                                        <Button x:Name="BtnPartyRead" Content="🔃 อ่านข้อมูลปาร์ตี้" Click="PartyRead_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Margin="0,0,6,0"/>
+                                        <Button x:Name="BtnPartyRead" Content="🔃 อ่านข้อมูลปาร์ตี้" Click="PartyRead_Click" Style="{StaticResource Btn}" Margin="0,0,6,0"/>
                                         <Button Content="? อธิบาย" Click="Help_Click" Tag="party" Style="{StaticResource HelpBtn}"/>
                                     </StackPanel>
                                     <StackPanel>
-                                        <TextBlock x:Name="TxtPartyTitle" Text="ปาร์ตี้ (หน้า P)" Style="{StaticResource Title}" FontSize="26"/>
-                                        <TextBlock x:Name="TxtPartyState" Text="กด &quot;อ่านข้อมูลปาร์ตี้&quot; เพื่อดูสมาชิก กติกา เพื่อน และควบคุมตี้จากในแอป" Style="{StaticResource Label}" FontSize="14.5" Margin="0,4,0,0"/>
+                                        <TextBlock x:Name="TxtPartyTitle" Text="ปาร์ตี้ (หน้า P)" Style="{StaticResource Title}"/>
+                                        <TextBlock x:Name="TxtPartyState" Text="กด &quot;อ่านข้อมูลปาร์ตี้&quot; เพื่อดูสมาชิก กติกา เพื่อน และควบคุมตี้จากในแอป" Style="{StaticResource Label}" FontSize="14" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
 
@@ -2986,7 +2989,7 @@
                                 <Border x:Name="BdPartyIncoming" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,14" BorderBrush="{DynamicResource Accent}" Visibility="Collapsed">
                                     <DockPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="✅ ตอบรับ" Click="PartyIncomingAccept_Click" Style="{StaticResource Btn}" Background="{DynamicResource Accent}" Margin="0,0,6,0"/>
+                                            <Button Content="✅ ตอบรับ" Click="PartyIncomingAccept_Click" Style="{StaticResource Btn}" Margin="0,0,6,0"/>
                                             <Button Content="❌ ปฏิเสธ" Click="PartyIncomingReject_Click" Style="{StaticResource Btn2}"/>
                                         </StackPanel>
                                         <TextBlock x:Name="TxtPartyIncoming" Style="{StaticResource H}" TextWrapping="Wrap"/>
