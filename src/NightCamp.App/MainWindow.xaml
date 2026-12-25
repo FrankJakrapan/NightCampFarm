@@ -2427,12 +2427,16 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Card}" Margin="0" Padding="12,10">
                             <DockPanel>
-                                <DockPanel x:Name="PnlBossFilter" DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <TextBox x:Name="TbBossFind" DockPanel.Dock="Right" Width="210" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป"/>
-                                    <TextBlock DockPanel.Dock="Right" Text="ค้นหา" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <ComboBox x:Name="CbBossElement" DockPanel.Dock="Right" Width="150" Margin="0,0,14,0" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
-                                    <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Style="{StaticResource H}"/>
-                                </DockPanel>
+                                <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Style="{StaticResource H}" TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,0,0,6"/>
+                                <WrapPanel x:Name="PnlBossFilter" DockPanel.Dock="Top">
+                                    <ComboBox x:Name="CbBossElement" Width="150" Margin="0,0,8,6" SelectionChanged="BossElement_Changed" ToolTip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
+                                    <ComboBox x:Name="CbBossSort" Width="150" Margin="0,0,14,6" SelectedIndex="0" SelectionChanged="BossElement_Changed" ToolTip="เรียงลำดับบอส" AutomationProperties.Name="เรียงลำดับบอส"><ComboBoxItem Content="ตามเวลาเกิด"/><ComboBoxItem Content="ฆ่ามากสุด"/><ComboBoxItem Content="ฆ่าน้อยสุด"/></ComboBox>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="ค้นหา" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                        <TextBox x:Name="TbBossFind" Width="170" TextChanged="BossFind_Changed" ToolTip="ค้นหาชื่อบอสหรือแมป" Margin="0,0,0,6"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtBossKills" DockPanel.Dock="Top" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6" ToolTip="นับโดยเกม รวมทุกครั้งที่มีส่วนร่วมตี (เลขเดียวกับสมุดมอนในเกม)"/>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>
                         </Border>
@@ -3160,6 +3164,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*" MinWidth="158"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
@@ -3184,18 +3189,24 @@
                                     </StackPanel>
                                     <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
                                     <StackPanel Grid.Column="6" Margin="18,0,16,0">
+                                        <TextBlock Text="ฆ่าบอส" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumBossTotal" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumBossKinds" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
                                         <TextBlock Text="ตาย" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="SumDeaths" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
+                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="10" Margin="18,0,16,0">
                                         <TextBlock Text="แอปกินยาแดงให้" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="SumPotions" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="10" Margin="18,0,4,0">
+                                    <Border Grid.Column="11" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="12" Margin="18,0,4,0">
                                         <TextBlock Text="แอปแก้ปัญหาเอง" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="SumRecover" Effect="{StaticResource NumShadow}" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumRecoverFail" Style="{StaticResource Label}"/>
@@ -3243,6 +3254,12 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="BoxSumBossKills" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="บอสที่ฆ่าในรอบนี้" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                        <StackPanel x:Name="SumBossKills"/>
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="BoxSumKillers" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
                                     <StackPanel>
                                         <TextBlock Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>

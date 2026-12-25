@@ -320,6 +320,7 @@ public sealed partial class Engine
             }
         }
         if (moneyLogged) Save();
+        NoteBossKills(obs);
         if (obs.Screen == GameScreen.InGame && obs.Level is { } plv && obs.ExpPercent is { } pexp
             && (State.LastProgressLogUtc is not { } lp || now - lp >= TimeSpan.FromMinutes(_s.ProgressLogMinutes)))
         {

@@ -98,6 +98,8 @@ public sealed record Observation
     public int? BluePotions { get; init; }
     /// <summary>จำนวนมอนที่ฆ่าสะสมของตัวละคร (อ่านจากสมุดมอน/สถานะเกม)</summary>
     public long? Kills { get; init; }
+    /// <summary>บอสที่ตัวละครนี้ล้มแล้ว (ตาม BossId) นับโดยเซิร์ฟเวอร์เกม · null = ยังอ่านไม่ได้</summary>
+    public IReadOnlyDictionary<string, BossKill>? BossKills { get; init; }
     /// <summary>A game window (map, auto panel...) is open over the HUD.</summary>
     public bool WindowOpen { get; init; }
 
@@ -147,6 +149,9 @@ public sealed record BossSpot(string Id, string Name, int Weight);
 /// </summary>
 public sealed record BossWiki(string BossId, long Hp, int AtkMin, int AtkMax, int Def, int Mdef, int Hit, int Flee, int Exp, int Jexp,
     string? AtkElement, string? Status, string? Race, string? SetName, string? SetText);
+
+/// <summary>บอสที่ตัวละครล้มแล้ว: ชื่อ และกี่ครั้ง (ทุกครั้งที่มีส่วนร่วมตี)</summary>
+public sealed record BossKill(string Name, int Count);
 
 /// <summary>ของที่บอสดรอป (จากตารางดรอปของเกม) · Pct = โอกาส % · Count เช่น "×1–2"</summary>
 public sealed record BossDrop(string Name, string Kind, double Pct, string? Count);

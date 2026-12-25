@@ -1344,7 +1344,7 @@
                                                                     <TextBlock Text="🔍  ค้นหาอุปกรณ์" Classes="cardtitle"/>
                                                                 </DockPanel>
                                                                 <TextBlock Text="พิมพ์ชื่อ เช่น ตั๊กแตน แล้วกด + เก็บ · ชิ้นที่เก็บไว้ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร (ฝากคลังตามปกติ)" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                                                <TextBox x:Name="TbKeepSearch" TextChanged="KeepSearch_TextChanged" GotFocus="KeepSearch_GotFocus" AutomationProperties.Name="ค้นหาชื่ออุปกรณ์"/>
+                                                                <TextBox Text="" x:Name="TbKeepSearch" TextChanged="KeepSearch_TextChanged" GotFocus="KeepSearch_GotFocus" AutomationProperties.Name="ค้นหาชื่ออุปกรณ์"/>
                                                                 <DockPanel Margin="0,6,0,8">
                                                                     <Button x:Name="BtnKeepCatalog" DockPanel.Dock="Right" Content="อ่านรายชื่อจากเกมใหม่" Click="KeepCatalog_Click" Classes="btn2" Padding="10,4"/>
                                                                     <TextBlock x:Name="TxtKeepCatalog" Classes="label" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -2170,12 +2170,16 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Border Classes="card" Margin="0" Padding="12,10">
                             <DockPanel>
-                                <DockPanel x:Name="PnlBossFilter" DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <TextBox Text="" x:Name="TbBossFind" DockPanel.Dock="Right" Width="210" TextChanged="BossFind_Changed" ToolTip.Tip="ค้นหาชื่อบอสหรือแมป"/>
-                                    <TextBlock DockPanel.Dock="Right" Text="ค้นหา" Classes="label" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <ComboBox x:Name="CbBossElement" DockPanel.Dock="Right" Width="150" Margin="0,0,14,0" SelectionChanged="BossElement_Changed" ToolTip.Tip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
-                                    <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Classes="h"/>
-                                </DockPanel>
+                                <TextBlock x:Name="TxtBossAllHead" Text="บอสทั้งหมด" Classes="h" TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,0,0,6"/>
+                                <WrapPanel x:Name="PnlBossFilter" DockPanel.Dock="Top">
+                                    <ComboBox x:Name="CbBossElement" Width="150" Margin="0,0,8,6" SelectionChanged="BossElement_Changed" ToolTip.Tip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
+                                    <ComboBox x:Name="CbBossSort" Width="150" Margin="0,0,14,6" SelectedIndex="0" SelectionChanged="BossElement_Changed" ToolTip.Tip="เรียงลำดับบอส" AutomationProperties.Name="เรียงลำดับบอส"><ComboBoxItem Content="ตามเวลาเกิด"/><ComboBoxItem Content="ฆ่ามากสุด"/><ComboBoxItem Content="ฆ่าน้อยสุด"/></ComboBox>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="ค้นหา" Classes="label" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                        <TextBox Text="" x:Name="TbBossFind" Width="170" TextChanged="BossFind_Changed" ToolTip.Tip="ค้นหาชื่อบอสหรือแมป" Margin="0,0,0,6"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtBossKills" DockPanel.Dock="Top" Classes="label" TextWrapping="Wrap" Margin="0,0,0,6" ToolTip.Tip="นับโดยเกม รวมทุกครั้งที่มีส่วนร่วมตี (เลขเดียวกับสมุดมอนในเกม)"/>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>
                         </Border>
@@ -2902,6 +2906,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*" MinWidth="158"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
@@ -2926,18 +2931,24 @@
                                     </StackPanel>
                                     <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
                                     <StackPanel Grid.Column="6" Margin="18,0,16,0">
+                                        <TextBlock Text="ฆ่าบอส" Classes="label"/>
+                                        <TextBlock x:Name="SumBossTotal" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumBossKinds" Classes="label" FontFamily="Bahnschrift"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
                                         <TextBlock Text="ตาย" Classes="label"/>
                                         <TextBlock x:Name="SumDeaths" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Classes="label"/>
                                     </StackPanel>
-                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
+                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="10" Margin="18,0,16,0">
                                         <TextBlock Text="แอปกินยาแดงให้" Classes="label"/>
                                         <TextBlock x:Name="SumPotions" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Classes="label"/>
                                     </StackPanel>
-                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="10" Margin="18,0,4,0">
+                                    <Border Grid.Column="11" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="12" Margin="18,0,4,0">
                                         <TextBlock Text="แอปแก้ปัญหาเอง" Classes="label"/>
                                         <TextBlock x:Name="SumRecover" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumRecoverFail" Classes="label"/>
@@ -2985,6 +2996,12 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="BoxSumBossKills" Classes="card" Margin="0,16,0,0" IsVisible="False">
+                                    <StackPanel>
+                                        <TextBlock Text="บอสที่ฆ่าในรอบนี้" Classes="h" Margin="0,0,0,12"/>
+                                        <StackPanel x:Name="SumBossKills"/>
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="BoxSumKillers" Classes="card" Margin="0,16,0,0" IsVisible="False">
                                     <StackPanel>
                                         <TextBlock Text="ตายเพราะตัวอะไร" Classes="h" Margin="0,0,0,12"/>
