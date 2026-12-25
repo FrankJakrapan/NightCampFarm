@@ -36,6 +36,7 @@ public sealed class NightSummary
     public List<DeathNote> DeathNotes { get; init; } = [];
     /// <summary>บอสที่ล้มในรอบนี้ ทีละครั้งที่เลขขึ้น (N = ขึ้นกี่ครั้ง ปกติ 1)</summary>
     public List<(DateTimeOffset At, string Name, string? Map, int N)> BossKills { get; init; } = [];
+    public int BossKillTotal => BossKills.Sum(k => k.N);
     /// <summary>รวมตามบอส มากสุดก่อน</summary>
     public IReadOnlyList<(string Name, int Count, IReadOnlyList<(DateTimeOffset At, string? Map)> Times)> BossKillsByName => BossKills
         .GroupBy(k => k.Name).Select(g => (g.Key, g.Sum(k => k.N), (IReadOnlyList<(DateTimeOffset, string?)>)g.Select(k => (k.At, k.Map)).ToList()))
@@ -472,7 +473,7 @@ public sealed class NightSummary
             sb.AppendLine($"ฆ่ามอน {km:N0} ตัว" + (KillsPerHour is { } kph ? $" ({kph:N0} ตัว/ชม.)" : ""));
         sb.AppendLine($"ตาย {Deaths} ครั้ง · แอปกินยาแดงให้ {Potions} ครั้ง");
         foreach (var k in DeathsByKiller) sb.AppendLine($"  • {k.Killer}: {k.Notes.Count} ครั้ง ({string.Join(", ", k.Notes.Select(d => TimeZoneInfo.ConvertTime(d.At, tz).ToString("HH:mm")))})");
-        if (BossKills.Count > 0) sb.AppendLine($"ล้มบอส {BossKills.Sum(k => k.N)} ครั้ง: {string.Join(" · ", BossKillsByName.Select(k => $"{k.Name} {k.Count}"))}");
+        if (BossKills.Count > 0) sb.AppendLine($"ล้มบอส {BossKillTotal} ครั้ง: {string.Join(" · ", BossKillsByName.Select(k => $"{k.Name} {k.Count}"))}");
         sb.AppendLine($"ฟาร์มที่ยืนยันได้รวม {D(FarmTotal)}");
         foreach (var kv in FarmByMap.OrderByDescending(k => k.Value))
             sb.AppendLine($"  • {kv.Key}: {D(kv.Value)}");

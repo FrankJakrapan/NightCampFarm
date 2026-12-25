@@ -2904,6 +2904,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*" MinWidth="158"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
@@ -2928,18 +2929,24 @@
                                     </StackPanel>
                                     <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
                                     <StackPanel Grid.Column="6" Margin="18,0,16,0">
+                                        <TextBlock Text="ฆ่าบอส" Classes="label"/>
+                                        <TextBlock x:Name="SumBossTotal" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumBossKinds" Classes="label" FontFamily="Bahnschrift"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
                                         <TextBlock Text="ตาย" Classes="label"/>
                                         <TextBlock x:Name="SumDeaths" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Classes="label"/>
                                     </StackPanel>
-                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="8" Margin="18,0,16,0">
+                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="10" Margin="18,0,16,0">
                                         <TextBlock Text="แอปกินยาแดงให้" Classes="label"/>
                                         <TextBlock x:Name="SumPotions" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock Text="ครั้ง" Classes="label"/>
                                     </StackPanel>
-                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="10" Margin="18,0,4,0">
+                                    <Border Grid.Column="11" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="12" Margin="18,0,4,0">
                                         <TextBlock Text="แอปแก้ปัญหาเอง" Classes="label"/>
                                         <TextBlock x:Name="SumRecover" FontWeight="Bold" FontFamily="Bahnschrift" FontSize="34" Foreground="{DynamicResource Ink}"/>
                                         <TextBlock x:Name="SumRecoverFail" Classes="label"/>

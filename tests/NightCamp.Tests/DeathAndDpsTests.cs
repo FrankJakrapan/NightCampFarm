@@ -92,6 +92,7 @@ public class DeathAndDpsTests : IDisposable
         log.Dispose();
         var sum = NightSummary.FromDirectory(LogDir)!;
         Assert.Equal([("ราชาเห็ด", 2), ("งูยักษ์", 1)], sum.BossKillsByName.Select(k => (k.Name, k.Count)));
+        Assert.Equal(3, sum.BossKillTotal);
         Assert.Contains("ล้มบอส 3 ครั้ง: ราชาเห็ด 2 · งูยักษ์ 1", sum.ToThaiText(TimeZoneInfo.Utc));
         var kept = new StateStore(StatePath).Load()!.BossKills!;
         Assert.Equal((9, 2, 1), (kept["id_ราชาเห็ด"].Count, kept["id_มังกร"].Count, kept["id_งูยักษ์"].Count));

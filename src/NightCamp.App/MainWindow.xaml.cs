@@ -2027,6 +2027,8 @@ public partial class MainWindow : Window
             SumKillsRate.Text = n.KillsPerHour is { } kph ? $"{kph:N0} ตัว/ชม." : "ตัว";
         }
         else { SumKills.Text = "–"; SumKillsRate.Text = "ยังอ่านจำนวนมอนไม่ได้"; }
+        SumBossTotal.Text = n.BossKillTotal.ToString("N0");
+        SumBossKinds.Text = n.BossKillsByName.Count is > 1 and var kinds ? $"ตัว · {kinds} ชนิด" : "ตัว";
         SumDeaths.Text = n.Deaths.ToString();
         SumDeaths.SetResourceReference(TextBlock.ForegroundProperty, n.Deaths > 0 ? "BadText" : "Ink");
         SumPotions.Text = n.Potions.ToString();
