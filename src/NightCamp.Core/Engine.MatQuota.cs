@@ -6,7 +6,7 @@ public sealed partial class Engine
     DateTimeOffset _matEconAt;
     int? _matQuotaWaitDay;
 
-    static MapRef ToRef(MapInfo m) => new() { Region = m.Region, Name = m.Name, Id = m.Dungeon ? m.Id : null };
+    static MapRef ToRef(MapInfo m) => new() { Region = m.Region, Name = m.Name, Id = m.Dungeon || string.IsNullOrEmpty(m.Region) ? m.Id : null };
 
     MapInfo? BookInfo(MapRef m)
     {
@@ -93,7 +93,8 @@ public sealed partial class Engine
             }
         }
 
-        // ไม่แทรกระหว่างทดสอบแมป หลบบอส ล่าบอส หรือแมปสำรองจากสาเหตุตายซ้ำ/เลเวลเกินช่วง
+        // ไม่แทรกระหว่างทดสอบแมป หลบบอส ล่าบอส แมปสำรองจากสาเหตุตายซ้ำ/เลเวลเกินช่วง หรือโหมดลูกตี้ตามหัวตี้
+        if (_s.PartySync == PartySyncMode.Follower) return;
         if (State.TestQueue != null || _boss != null || State.Avoid != null) return;
         if (State.Goal == FarmGoal.Backup && !State.QuotaBackup) return;
         if (!_s.MatQuotaRotateMap)
@@ -102,12 +103,24 @@ public sealed partial class Engine
             return;
         }
 
+        bool mainResting = State.RejectedMaps.TryGetValue(MainTarget.Name, out var mainBan) && now < mainBan;
+        bool mainElemBlocked = ElementBlock(MainTarget) != null;
         bool mainSat = MatQuotaPlanner.IsMapSaturated(BookInfo(MainTarget), _s, econ);
         int? nextBackupIdx = NextOpenBackupIndex(econ, now);
 
         if (State.QuotaMap is { } qm)
         {
-            if (!mainSat)
+            if (string.IsNullOrEmpty(qm.Region) || BookInfo(qm)?.Dungeon == true || ElementBlock(qm) != null)
+            {
+                if (ElementBlock(qm) == null) State.RejectedMaps[qm.Name] = now + TimeSpan.FromHours(6);
+                State.QuotaMap = null;
+                if (State.StuckStep == "travel") { State.CooldownUntilUtc = null; State.StuckStep = State.StuckReason = null; State.Attempts.Clear(); }
+                _log.Write("mat_quota_map", new { action = ElementBlock(qm) != null ? "drop_excluded_elem_auto" : "drop_invalid_auto", map = qm.Name });
+            }
+        }
+        if (State.QuotaMap is { } qm2)
+        {
+            if (!mainSat && !mainResting && !mainElemBlocked)
             {
                 State.QuotaMap = null;
                 State.QuotaBackup = false;
@@ -124,8 +137,8 @@ public sealed partial class Engine
                 SetGoal(FarmGoal.Backup, $"แมปสำรอง {bak.Name} ยังไม่ครบโควต้า → กลับไปฟาร์ม", now);
                 return;
             }
-            if (!MatQuotaPlanner.IsMapSaturated(BookInfo(qm), _s, econ)) return;
-            var excl = new HashSet<string>(StringComparer.Ordinal) { MainTarget.Name, qm.Name };
+            if (!MatQuotaPlanner.IsMapSaturated(BookInfo(qm2), _s, econ)) return;
+            var excl = new HashSet<string>(StringComparer.Ordinal) { MainTarget.Name, qm2.Name };
             foreach (var b in _s.BackupMaps) excl.Add(b.Name);
             var next = _s.MatQuotaAutoFindMap
                 ? MatQuotaPlanner.PickBestMap(book, _s, econ, _obsLevel, State.RejectedMaps, now, excl)
@@ -133,15 +146,15 @@ public sealed partial class Engine
             if (next != null)
             {
                 State.QuotaMap = ToRef(next);
-                EndFarm($"{qm.Name} ครบโควต้า → ย้ายไป {next.Name}");
-                _log.Write("mat_quota_map", new { action = "next_auto", from = qm.Name, to = next.Name, spawns = next.Spawns, lv = $"{next.LvMin}-{next.LvMax}", note = State.QuotaNote });
+                EndFarm($"{qm2.Name} ครบโควต้า → ย้ายไป {next.Name}");
+                _log.Write("mat_quota_map", new { action = "next_auto", from = qm2.Name, to = next.Name, spawns = next.Spawns, lv = $"{next.LvMin}-{next.LvMax}", note = State.QuotaNote });
             }
             return;
         }
 
         if (State.Goal == FarmGoal.Backup && State.QuotaBackup)
         {
-            if (!mainSat)
+            if (!mainSat && !mainElemBlocked)
             {
                 State.QuotaBackup = false;
                 SetGoal(FarmGoal.Main, "โควต้าแมปหลักเปิดใหม่ · กลับแมปหลัก", now);
@@ -151,13 +164,13 @@ public sealed partial class Engine
             if (_s.BackupMaps.Count > 0)
             {
                 var curBak = BackupInRange() ?? _s.BackupMaps[State.BackupIndex % _s.BackupMaps.Count];
-                if (!MatQuotaPlanner.IsMapSaturated(BookInfo(curBak), _s, econ)) return;
+                if (ElementBlock(curBak) == null && !MatQuotaPlanner.IsMapSaturated(BookInfo(curBak), _s, econ)) return;
                 if (nextBackupIdx is { } bi && bi != State.BackupIndex % _s.BackupMaps.Count)
                 {
                     var nb = _s.BackupMaps[bi];
                     State.BackupIndex = bi;
                     State.BackupDeadlineUtc = now + TimeSpan.FromMinutes(_s.BackupMinutes);
-                    EndFarm($"แมปสำรอง {curBak.Name} ครบโควต้า → สลับไป {nb.Name}");
+                    EndFarm($"แมปสำรอง {curBak.Name} {(ElementBlock(curBak) ?? "ครบโควต้า")} → สลับไป {nb.Name}");
                     _log.Write("mat_quota_map", new { action = "next_backup", from = curBak.Name, to = nb.Name, note = State.QuotaNote });
                     return;
                 }
@@ -171,21 +184,22 @@ public sealed partial class Engine
                 {
                     State.QuotaBackup = false;
                     State.QuotaMap = ToRef(best);
-                    SetGoal(FarmGoal.Main, $"แมปหลักและสำรองครบโควต้า → หาแมปฟาร์มต่อ: {best.Name}", now);
+                    SetGoal(FarmGoal.Main, $"แมปหลักและสำรองครบโควต้า/งดธาตุ → หาแมปฟาร์มต่อ: {best.Name}", now);
                     _log.Write("mat_quota_map", new { action = "to_auto", from = MainTarget.Name, to = best.Name, spawns = best.Spawns, lv = $"{best.LvMin}-{best.LvMax}", note = State.QuotaNote });
                 }
             }
             return;
         }
 
-        if (State.Goal == FarmGoal.Main && mainSat)
+        if (State.Goal == FarmGoal.Main && (mainSat || mainElemBlocked))
         {
+            var whyMain = mainElemBlocked ? (ElementBlock(MainTarget) ?? "งดมอนธาตุ") : "ครบโควต้า";
             if (nextBackupIdx is { } bi)
             {
                 var bak = _s.BackupMaps[bi];
                 State.BackupIndex = bi;
                 State.QuotaBackup = true;
-                SetGoal(FarmGoal.Backup, $"{MainTarget.Name} ครบโควต้า → ไปแมปสำรอง {bak.Name}", now);
+                SetGoal(FarmGoal.Backup, $"{MainTarget.Name} {whyMain} → ไปแมปสำรอง {bak.Name}", now);
                 _log.Write("mat_quota_map", new { action = "to_backup", from = MainTarget.Name, to = bak.Name, note = State.QuotaNote });
                 return;
             }
@@ -197,7 +211,7 @@ public sealed partial class Engine
                 if (best != null)
                 {
                     State.QuotaMap = ToRef(best);
-                    EndFarm($"{MainTarget.Name} ครบโควต้า → หาแมปฟาร์มต่อ: {best.Name}");
+                    EndFarm($"{MainTarget.Name} {whyMain} → หาแมปฟาร์มต่อ: {best.Name}");
                     _log.Write("mat_quota_map", new { action = "to_auto", from = MainTarget.Name, to = best.Name, spawns = best.Spawns, lv = $"{best.LvMin}-{best.LvMax}", note = State.QuotaNote });
                 }
             }
@@ -213,10 +227,39 @@ public sealed partial class Engine
         {
             int idx = (State.BackupIndex + i) % n;
             var m = _s.BackupMaps[idx];
-            if (LevelBlock(m) != null) continue;
+            if (MapBlock(m) != null) continue;
             if (State.RejectedMaps.TryGetValue(m.Name, out var until) && now < until) continue;
             if (!MatQuotaPlanner.IsMapSaturated(BookInfo(m), _s, econ)) return idx;
         }
         return null;
+    }
+
+    bool NextBackupAfterDeath(DateTimeOffset now)
+    {
+        if (!_s.BackupEnabled || _s.BackupMaps.Count == 0) return false;
+        if (_s.MatQuotaOn && _s.MatQuotaAutoFindMap && _matEcon is { } econ)
+            return NextOpenBackupIndex(econ, now) != null;
+        return _s.BackupMaps.Any(m => MapBlock(m) == null && !(State.RejectedMaps.TryGetValue(m.Name, out var u) && now < u));
+    }
+
+    /// <summary>ตายซ้ำที่แมปหลัก/แมปสำรองแล้วไม่มีแมปสำรองให้สลับต่อ: ถ้าเปิดหาแมปฟาร์มต่ออัตโนมัติ ให้ย้ายไปแมปฟาร์มถัดไปเลยไม่นั่งพักรอ</summary>
+    bool TrySwitchQuotaOnDeath(string deadMapName, DateTimeOffset now)
+    {
+        if (!_s.MatQuotaOn || !_s.MatQuotaAutoFindMap || _s.PartySync == PartySyncMode.Follower) return false;
+        if (_matEcon is not { } econ || State.MapBook is not { Count: > 0 } book) return false;
+        State.RejectedMaps[deadMapName] = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+        var excl = new HashSet<string>(StringComparer.Ordinal) { MainTarget.Name, deadMapName };
+        foreach (var b in _s.BackupMaps) excl.Add(b.Name);
+        var best = MatQuotaPlanner.PickBestMap(book, _s, econ, _obsLevel, State.RejectedMaps, now, excl);
+        if (best == null) return false;
+        State.QuotaBackup = false;
+        State.QuotaMap = ToRef(best);
+        State.MainUnsafeUntilUtc = now + TimeSpan.FromMinutes(_s.MapRestMinutes);
+        _log.Write("death_guard", new { action = "to_auto_quota", dead = deadMapName, to = best.Name, until = State.RejectedMaps[deadMapName] });
+        if (State.Goal == FarmGoal.Backup)
+            SetGoal(FarmGoal.Main, $"ตายซ้ำที่ {deadMapName} → ย้ายไปหาแมปฟาร์มต่อ: {best.Name}", now);
+        else
+            EndFarm($"ตายซ้ำที่ {deadMapName} → ย้ายไป {best.Name}");
+        return true;
     }
 }

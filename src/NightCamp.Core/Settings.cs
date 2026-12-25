@@ -160,8 +160,19 @@ public sealed class AppSettings
     public Dictionary<string, int> BoostKeep { get; set; } = [];
     public int BoostKeepOf(string kind) => BoostKeep.GetValueOrDefault(kind);
 
+    // ---------- เชื่อม 2 จอ (เล่นตี้ตามกัน) ----------
+    public PartySyncMode PartySync { get; set; } = PartySyncMode.Off;
+    /// <summary>ชื่อตัวละครหัวตี้ที่จะตาม · เว้นว่าง = จับหัวตี้ที่เปิดอยู่อีกจอให้อัตโนมัติ</summary>
+    public string PartyLeaderName { get; set; } = "";
+    /// <summary>ลองใช้ปุ่ม "วาร์ป" ในหน้า เพื่อน (กด P → เพื่อน → วาร์ป) เพื่อตามหัวตี้ก่อนวาร์ปแมปปกติ</summary>
+    public bool PartyWarpViaFriend { get; set; } = true;
+    /// <summary>ลูกตี้ย้าย CH ตามหัวตี้อัตโนมัติเมื่ออยู่นอก CH หัวตี้</summary>
+    public bool PartyFollowChannel { get; set; } = true;
+
     // ---------- ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม ----------
     public bool ChannelHop { get; set; } = true;
+    /// <summary>ย้าย CH แม้กำลังอยู่ในปาร์ตี้ (ไม่นับสมาชิกปาร์ตี้เป็นคนอื่น · นับเฉพาะคนนอกตี้)</summary>
+    public bool HopAllowInParty { get; set; } = false;
     /// <summary>มีคนอื่นในแมปฟาร์มตั้งแต่กี่คน</summary>
     public int HopMinOthers { get; set; } = 1;
     /// <summary>เจอต่อเนื่องนานกี่วินาทีถึงย้าย (คนเดินผ่านไม่นับ)</summary>
@@ -347,6 +358,36 @@ public sealed class AppSettings
     public string AutoLoot { get; set; } = "near";
     /// <summary>ตั้ง "ดื่มยาแดงเมื่อ HP ต่ำกว่า" ใน AUTO ของเกมให้ตรงแผนเอง</summary>
     public bool ManageGameAutoPotion { get; set; } = true;
+
+    // ---------- งดไปแมปมอนธาตุที่กำหนด (ทั้งระบบ) ----------
+    /// <summary>รายชื่อธาตุมอนในเกม (ตรงกับ MapInfo.Elements) เรียงตามความเข้าใจง่าย</summary>
+    public static readonly string[] MobElements =
+    [
+        "ไม่มีธาตุ", "ไฟ", "น้ำ", "ลม", "ดิน", "พิษ", "ศักดิ์สิทธิ์", "มืด", "วิญญาณ", "อมตะ",
+    ];
+    /// <summary>เปิด = ข้ามแมปที่มีมอนธาตุใน ExcludeMobElements ทั้งระบบ (แมปสำรอง, หาแมปโควต้า, หนีบอส, เลือกแมปอัตโนมัติ, ทดสอบ EXP/เงิน)</summary>
+    public bool ExcludeMobElementsOn { get; set; }
+    /// <summary>ธาตุมอนที่ไม่ต้องการไปฟาร์ม (เช่น "มืด", "วิญญาณ")</summary>
+    public List<string> ExcludeMobElements { get; set; } = [];
+
+    static string NormalizeMobElement(string e) => e.Trim() == "ไร้ธาตุ" ? "ไม่มีธาตุ" : e.Trim();
+
+    /// <summary>ธาตุของมอนในแมปที่ตรงกับรายการงดไป (null = ปิดใช้งาน, ยังไม่ได้เลือกธาตุ, ไม่มีข้อมูลธาตุ, หรือไม่ตรง)</summary>
+    public string? ExcludedMobElementOf(MapInfo? map)
+    {
+        if (!ExcludeMobElementsOn || ExcludeMobElements.Count == 0 || map?.Elements is not { Count: > 0 } els) return null;
+        foreach (var el in els)
+        {
+            var ne = NormalizeMobElement(el);
+            if (ExcludeMobElements.Any(x => string.Equals(NormalizeMobElement(x), ne, StringComparison.OrdinalIgnoreCase)))
+                return el;
+        }
+        return null;
+    }
+
+    /// <summary>เหตุผลสั้น ๆ เมื่อแมปมีมอนธาตุที่ตั้งงดไว้</summary>
+    public string? ExcludedMobElementReason(MapInfo? map) =>
+        ExcludedMobElementOf(map) is { } el ? $"มีมอนธาตุ{el} (ตั้งงดไว้)" : null;
 
     // ---------- เลือกแมปเองตาม EXP% ของเกม ----------
     public bool AutoPickMap { get; set; } = false;

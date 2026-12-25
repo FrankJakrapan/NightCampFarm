@@ -132,7 +132,8 @@ public sealed partial class Engine
         }
         // เหตุที่หลบไปแมปนี้ไม่ได้ (null = ไปได้) · easy = ยอมแมปที่มอนง่ายกว่าช่วงเลเวลที่ตั้ง (ได้ EXP น้อยลงครึ่งชั่วโมง ดีกว่าตายเพราะบอส)
         string? Why(MapRef m, TimeSpan lead, bool easy) =>
-            TooHigh(m) ? "มอนเลเวลสูงเกินช่วงที่ตั้ง"
+            ElementBlock(m) is { } eb ? eb
+            : TooHigh(m) ? "มอนเลเวลสูงเกินช่วงที่ตั้ง"
             : !easy && LevelBlock(m) != null ? "มอนเลเวลต่ำกว่าช่วงที่ตั้ง"
             : _avoidBad.TryGetValue(m.Name, out var bad) && now < bad ? "เพิ่งไปไม่ได้หรือตายซ้ำ"
             : ThreatAt(m, now, lead) is { } mt ? $"มีบอส {mt.Boss.Name}" : null;

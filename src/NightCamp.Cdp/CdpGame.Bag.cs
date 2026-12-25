@@ -22,7 +22,86 @@ public sealed partial class CdpGame
     /// <summary>ตัวเดียวกับ GuardJs แต่เป็นนิพจน์ (ไม่มี const guard =) ไว้แทนค่าในสคริปต์อื่น</summary>
     static readonly string GuardFnJs = GuardJs.Trim().Replace("const guard = ", "").TrimEnd(';');
 
-    const string ReadBagJs = "(() => { const g = window.__nc && window.__nc.game, p = g && g.player; if (!p || !window.NC || !NC.GEAR || !NC.GEAR.store || !Array.isArray(p.bag)) return '';" + GuardJs + """
+    /// <summary>อ่านข้อมูลเซ็ตของไอเทมทุกประเภท (ชุดเกราะ 2/3 ชิ้น, เซ็ตบอส, ประดับห้วงกระจกราตรี, ผ้าคลุม Elite, เซ็ตแฟชั่น)</summary>
+    const string SetLinesHelperJs = """
+        const setLinesOf = (id, c, p) => {
+          const out = [], I = NC.ITEMS || {}, M = NC.MATERIALS || {}, it = I[id] || M[id];
+          if (!id || !it) return out;
+          const e = (p && p.equip) || {};
+          const isWorn = iid => !!(iid && I[iid] && (I[iid].slot === 'acc' ? e.acc1 === iid || e.acc2 === iid : e[I[iid].slot] === iid));
+          const passiveOf = setId => { const pv = NC.SET_PASSIVES && NC.SET_PASSIVES[setId]; return Array.isArray(pv) && pv[0] ? String(pv[0]) : ''; };
+          try {
+            const ci = it.of && NC.OUTFITS && NC.OUTFITS.cardInfo ? NC.OUTFITS.cardInfo(p, it) : null;
+            if (ci && ci.S) {
+              out.push('เซ็ต: ' + ci.S.name + (ci.line ? ' (' + ci.line + ')' : ''));
+              if (Array.isArray(ci.pieces) && ci.pieces.length)
+                out.push('ชิ้นในเซ็ต: ' + ci.pieces.map(x => x.name + (x.on ? ' ✓' : '')).join(' · '));
+              const pas = passiveOf(ci.S.id);
+              for (const t of ci.tiers || []) {
+                const extra = t.n >= 3 && pas ? ' · พาสซีฟ: ' + pas : '';
+                out.push('ครบ ' + t.n + ' ชิ้น' + (t.what ? ' (' + t.what + ')' : '') + ': ' + t.text + extra + (t.on ? ' [กำลังทำงาน]' : ''));
+              }
+            }
+          } catch (ex) {}
+          try {
+            for (const bKey in NC.BOSS_SETS || {}) {
+              const B = NC.BOSS_SETS[bKey];
+              if (!B) continue;
+              const weps = B.weapons instanceof Set ? [...B.weapons] : Array.isArray(B.weapons) ? B.weapons : Object.keys(B.weapons || {});
+              if (it.bossSet !== bKey && B.hat !== id && B.acc !== id && !weps.includes(id)) continue;
+              const pcs = [B.hat, B.acc].filter(Boolean);
+              const names = pcs.map(pid => ((I[pid] && I[pid].name) || pid) + (isWorn(pid) ? ' ✓' : ''));
+              const wepOn = weps.some(isWorn);
+              if (weps.length === 1) names.push(((I[weps[0]] && I[weps[0]].name) || weps[0]) + (wepOn ? ' ✓' : ''));
+              else if (weps.length > 1) names.push((weps.includes(id) ? it.name : 'อาวุธบอสในเซ็ต 1 ชิ้น (จาก ' + weps.length + ' อาชีพ)') + (wepOn ? ' ✓' : ''));
+              const need = pcs.length + (weps.length ? 1 : 0);
+              const allOn = pcs.every(isWorn) && (!weps.length || wepOn);
+              out.push('เซ็ตบอส: ' + B.name);
+              if (names.length) out.push('ชิ้นในเซ็ต: ' + names.join(' · '));
+              if (B.text) out.push('ครบ ' + need + ' ชิ้น: ' + B.text + (allOn ? ' [กำลังทำงาน]' : ''));
+            }
+          } catch (ex) {}
+          try {
+            const N = NC.NGJ, np = N && N.rules && N.rules.pieces && N.rules.pieces[id];
+            if (np) {
+              const st = c && c.ng && N.setText ? N.setText(c, p) : '';
+              if (st) out.push('เซ็ตห้วงกระจก: ' + st);
+              else if (N.rules.sets && N.rules.sets[np.set]) {
+                const S = N.rules.sets[np.set];
+                const pairIds = Object.entries(N.rules.pieces).filter(([, v]) => v && v.set === np.set).map(([pid]) => (I[pid] && I[pid].name) || pid);
+                const thk = { atk: 'ATK', matk: 'MATK', hpPct: 'HP', pen: 'เจาะเกราะ', mpen: 'เจาะเวท', cast: 'ร่ายไว', crit: 'คริ', critDmg: 'แรงคริ', rmelee: 'ต้านประชิด', rrange: 'ต้านไกล' };
+                const pairTxt = Object.entries(S.pair || {}).map(([k, v]) => (thk[k] || k) + ' +' + v + (k === 'atk' || k === 'matk' || k === 'hpPct' || k === 'crit' || k === 'critDmg' || k === 'cast' || k === 'rmelee' || k === 'rrange' ? '%' : '')).join(' · ');
+                out.push('เซ็ตห้วงกระจก: ' + S.name + (pairIds.length ? ' (' + pairIds.join(' + ') + ')' : ''));
+                out.push('ครบ 2 ชิ้น: ' + pairTxt + (S.effect ? ' · ★5 ' + S.effect + (S.detail ? ' — ' + S.detail : '') : ''));
+              }
+            }
+          } catch (ex) {}
+          try {
+            if (NC.ELITE_CAPES && NC.ELITE_CAPES[id] && it.desc)
+              out.push('ความสามารถพิเศษผ้าคลุม: ' + it.desc);
+          } catch (ex) {}
+          try {
+            const fid = /^fc_/.test(id) ? id.slice(3) : id;
+            const SB = NC.SetBonus;
+            if (SB) {
+              const s = SB.setOfPiece ? SB.setOfPiece(fid) : null;
+              if (s) {
+                const hn = (I[s.hat] && I[s.hat].name) || s.hat, rn = (I[s.robe] && I[s.robe].name) || s.robe;
+                out.push('เซ็ตแฟชั่น: ' + s.name + ' (' + hn + ' + ' + rn + ') · ใส่คู่พร้อมการ์ดเซ็ตในตู้เสื้อผ้า');
+              }
+              const fx = SB.FIXED && Array.isArray(SB.FIXED.sets) ? SB.FIXED.sets.find(x => x && (x.robe === fid || x.hat === fid)) : null;
+              if (fx) {
+                const hn = (I[fx.hat] && I[fx.hat].name) || fx.hat, rn = (I[fx.robe] && I[fx.robe].name) || fx.robe;
+                const bonus = SB.fixedText ? SB.fixedText() : '';
+                out.push('เซ็ตแฟชั่นคู่: ' + hn + ' + ' + rn + (bonus ? ' → ' + bonus : ''));
+              }
+            }
+          } catch (ex) {}
+          return out;
+        };
+        """;
+
+    const string ReadBagJs = "(() => { const g = window.__nc && window.__nc.game, p = g && g.player; if (!p || !window.NC || !NC.GEAR || !NC.GEAR.store || !Array.isArray(p.bag)) return '';" + GuardJs + SetLinesHelperJs + """
           const W = NC.GEAR, I = NC.ITEMS, R = NC.ItemRoll || {}, tryOr = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
           const mine = new Set(NC.jobWeaponTypes(p.job)), ranks = Object.keys(NC.RARITY || {}), th = (o, k) => o && o[k] && (typeof o[k] === 'string' ? o[k] : o[k].th || o[k].name);
           const sub = r => !r.sub ? null : r.k === 'stat' ? th(NC.STAT_INFO, r.sub) || r.sub : /race/i.test(r.k) ? th(NC.RACES, r.sub) || r.sub
@@ -49,7 +128,8 @@ public sealed partial class CdpGame
               OptMax: it.inst && !it.ngSet ? (W.MAX_ROWS | 0) : 0,
               Price: Math.round(tryOr(() => W.sellPrice(c), 0)), Usable: !wp || mine.has(it.wtype),
               Durability: tryOr(() => { const d = NC.DurUI.pct(c); return Number.isFinite(d) ? Math.round(d) : null; }, null), Compare: why === 'worn' ? null : cmp(c, it),
-              Worn: why === 'worn', InSet: why === 'set', NoSale: why === 'nosale', Kept: why === 'kept' }; };
+              Worn: why === 'worn', InSet: why === 'set', NoSale: why === 'nosale', Kept: why === 'kept',
+              SetInfo: setLinesOf(c.id, c, p) }; };
           // หมวดใช้ตัวแบ่งแท็บกระเป๋าของเกมเอง · เกมเปลี่ยนจนเรียกไม่ได้ = แยกขยะกับของมีค่าจากข้อมูลชิ้น ที่เหลือเป็นวัสดุ
           const M = NC.MATERIALS || {}, S = NC.SQ || {}, group = id => /^fc_/.test(id) ? 'fashion'
             : tryOr(() => S.bagKindOf ? S.bagKindOf(id) : /^mat_/.test(id) && !M[id].keep ? (M[id].vp || M[id].rare ? 'worth' : 'junk') : '', '') || (tryOr(() => S.bagUsable(id), false) ? 'use' : 'mat');
@@ -61,15 +141,22 @@ public sealed partial class CdpGame
                 out.push(r[0] === 'A' ? 'ติดตัว: ' + ws.join(' · ') : 'พาสซีฟ: ' + ws[0] + (ws.length > 1 ? ' → ' + ws.slice(1).join(' · ') : '')); });
               if (a.mon) out.push('ได้จาก ' + a.mon + (a.lv ? ' (Lv ' + a.lv + ')' : ''));
               return out; }, []);
-          const mats = (o, store) => Object.entries(o || {}).filter(x => x[1] > 0).map(([id, n]) => ({ Id: id, Name: String((M[id] || {}).name || id), Detail: /^bl_card_/.test(id) ? cardLines(id.slice(8)) : [],
+          const mats = (o, store) => Object.entries(o || {}).filter(x => x[1] > 0).map(([id, n]) => ({ Id: id, Name: String((M[id] || {}).name || id),
+            Detail: [...(/^bl_card_/.test(id) ? cardLines(id.slice(8)) : []), ...setLinesOf(id, null, p)],
             CanSell: tryOr(() => NC.QUIBag.canSellMat(id), false), Locked: !(M[id] || {}).noNpc && tryOr(() => NC.invLocked(id), false), Quote: Math.round(tryOr(() => NC.QUIBag.quoteMat(id, n, p), 0)),
             Kind: (M[id] || {}).kindTh || null, Group: group(id), Count: n, InStore: store, Price: (M[id] || {}).noNpc ? 0 : Math.round((M[id] || {}).price || 0) }));
+          const PO = NC.PremiumOnline, C = NC.CMarket, RP = NC.RunePouch;
+          const runes = (PO && PO.held ? tryOr(() => PO.held(p, 'rune'), []) : []).filter(t => t && t.id).map(t => {
+            const r = t.rune || {}, roll = RP && RP.rollWords ? String(tryOr(() => RP.rollWords(r.kind, r.tier, r.qb, r.qd), '') || '') : '';
+            const kw = C && C.kindWord ? String(tryOr(() => C.kindWord('rune', t.id), '') || '') : '';
+            const nm = C && C.nameOf ? String(tryOr(() => C.nameOf('rune', t.id), '') || '') : '';
+            return { U: +t.u || 0, Id: String(t.id), Name: nm || String(t.id), Kind: kw || null, Tier: r.tier | 0, RollText: roll }; });
           const bag = W.bag(p), store = W.store(p);
           const equip = Object.entries(eq).filter(([k, id]) => id && I[id] && k !== 'hair' && I[id].rarity !== 'fashion').map(([k, id]) => { const c = tryOr(() => W.wornIn(p, k), null);
             return { Key: k, SlotName: String((NC.SLOT_NAME || {})[I[id].slot] || k) + (k === 'acc1' ? ' 1' : k === 'acc2' ? ' 2' : ''), U: c && c.u || 0, Id: id, Name: String(I[id].name || id) }; });
           return JSON.stringify({ Character: String(p.name || ''), Equip: equip, BagUsed: bag.filter(c => guard(c) !== 'worn').length, BagCap: tryOr(() => W.bagCap(p), 0), StoreUsed: store.length, StoreCap: tryOr(() => W.storeCap(p), 0),
             MarketTax: +tryOr(() => NC.FreeTrade.taxPct(), 0) || 0, Items: [...bag.map(c => one(c, false)), ...store.map(c => one(c, true))].filter(Boolean),
-            Materials: [...mats(p.mats, false), ...mats(p.matStore, true)] }); })()
+            Materials: [...mats(p.mats, false), ...mats(p.matStore, true)], Runes: runes }); })()
         """;
 
     async Task<BagSnapshot?> ReadBagDataAsync(CancellationToken ct)
@@ -172,7 +259,7 @@ public sealed partial class CdpGame
                 // คำตอบจับคู่ด้วยเลขคำสั่งของเราเอง หน้าตลาดของเกมที่เปิดอยู่ไม่รับไปใช้ · ถอดตัวฟังนอกรอบ จะได้ไม่ข้ามตัวฟังถัดไปของเกม
                 var js = $$"""
                     (async () => { const W = NC.OnlineWorld, a = { action: 'cmarket', kind: 'find', find: { k: {{JsonSerializer.Serialize(kind.Key)}}, ids: {{JsonSerializer.Serialize(ids)}}, sort: 'price', page: 0, group: true } };
-                      return await new Promise(done => { let end = false; const h = ev => { if (!end && ev && ev.seq && (ev.type === 'error' || (ev.type === 'cmarket' && ev.kind === 'find')) && W.commandSeq(a) === ev.seq) fin(ev.type === 'error' ? 'error' : JSON.stringify(((ev.listings || {}).cards || []).map(c => [c.key, Math.round(c.cheapest) || 0, c.listings | 0]))); };
+                      return await new Promise(done => { let end = false; const h = ev => { if (!end && ev && ev.seq && (ev.type === 'error' || (ev.type === 'cmarket' && ev.kind === 'find')) && W.commandSeq(a) === ev.seq) fin(ev.type === 'error' ? 'error' : JSON.stringify(((ev.listings || {}).cards || []).map(c => [c.key, Math.round(c.cheapest) || 0, c.listings | 0, c.n | 0]))); };
                         const fin = v => { if (end) return; end = true; setTimeout(() => { const i = W.eventHooks.indexOf(h); if (i >= 0) W.eventHooks.splice(i, 1); }, 0); done(v); };
                         W.eventHooks.push(h); W.send(a); setTimeout(() => fin(''), 6000); }); })()
                     """;
@@ -183,9 +270,9 @@ public sealed partial class CdpGame
                     got = await EvalAsync<string>(js, ct, awaitPromise: true);
                 }
                 if (got is null or "error" or "") continue;
-                foreach (var k in part) found[k] = new(0, 0);
+                foreach (var k in part) found[k] = new(0, 0, 0);
                 foreach (var c in JsonDocument.Parse(got).RootElement.EnumerateArray())
-                    if (found.ContainsKey(c[0].GetString()!)) found[c[0].GetString()!] = new(c[1].GetInt64(), c[2].GetInt32());
+                    if (found.ContainsKey(c[0].GetString()!)) found[c[0].GetString()!] = new(c[1].GetInt64(), c[2].GetInt32(), c[3].GetInt32());
                 await Wait(900, ct);
             }
         return found;
@@ -502,22 +589,74 @@ public sealed partial class CdpGame
                     taken.AddRange(got);
                     inStore.RemoveAll(got.Contains);
                     inBag = got;
-                    await Wait(1500, ct);
+                    await Wait(400, ct);
                 }
                 if (!await OpenSellTab(ct)) { stop = NoShop; break; }
-                foreach (var u in inBag)
+                // ขายทีละชุด (สูงสุด 12 ชิ้น) ผ่าน NC.QUIBag.sellGoods เร็วกว่าคลิกทีละแถว ~10–15 เท่าและไม่เสี่ยงกดผิดแถว
+                foreach (var chunk in inBag.Chunk(12))
                 {
-                    if (!Wanted(u)) continue;
-                    SellProgress?.Invoke(new(Now: byU[u]));
-                    await SellPause(ct);
-                    if (!Wanted(u)) continue; // เพิ่งติ๊กออกระหว่างที่เว้นจังหวะอยู่
+                    var todo = chunk.Where(Wanted).ToList();
+                    if (todo.Count == 0) continue;
+                    foreach (var u in todo) SellProgress?.Invoke(new(Now: byU[u]));
                     if (await BagUids(ct) is not { } before) { stop = "อ่านกระเป๋าไม่ได้"; break; }
-                    if (!await ClickScroll($"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]", ct)) { Fail(u, "ไม่มีในรายการขายของร้าน"); continue; }
+                    const string BatchJs = """
+                        ((us) => {
+                          const Q = window.NC && NC.QUIBag, p = window.__nc && window.__nc.game && window.__nc.game.player;
+                          if (!Q || !Q.sellGoods || !NC.invEntryAt || !p || !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return '';
+                          const guard = GUARD;
+                          const ens = [], sent = [], blocked = [];
+                          for (const u of us) {
+                            const c = NC.GEAR && NC.GEAR.bag(p).find(x => x.u === u);
+                            if (!c || guard(c)) { blocked.push(u); continue; }
+                            const en = NC.invEntryAt('g:' + u) || NC.invEntryAt(String(u));
+                            if (!en || en.locked || (NC.GearKeep && NC.GearKeep.is && NC.GearKeep.is(en))) { blocked.push(u); continue; }
+                            en.sell = 1; ens.push(en); sent.push(u);
+                          }
+                          if (ens.length) Q.sellGoods(ens);
+                          return JSON.stringify({ sent, blocked });
+                        })
+                        """;
+                    var sentJson = await EvalAsync<string>($"{BatchJs.Replace("GUARD", GuardFnJs)}({JsonSerializer.Serialize(todo)})", ct);
+                    if (string.IsNullOrEmpty(sentJson))
+                    {
+                        // หน้าเกมรุ่นเก่า/จำลองไม่มี sellGoods: ตกกลับมาใช้วิธีคลิกทีละชิ้นเดิม
+                        foreach (var u in todo)
+                        {
+                            if (!Wanted(u)) continue;
+                            SellProgress?.Invoke(new(Now: byU[u]));
+                            await SellPause(ct);
+                            if (!Wanted(u)) continue;
+                            if (await BagUids(ct) is not { } bf) { stop = "อ่านกระเป๋าไม่ได้"; break; }
+                            if (!await ClickScroll($"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]", ct)) { Fail(u, "ไม่มีในรายการขายของร้าน"); continue; }
+                            var af = bf;
+                            for (int i = 0; i < 8 && af.Contains(u); i++) { await Wait(300, ct); af = await BagUids(ct) ?? af; }
+                            if (bf.Except(af).Any(x => x != u)) { stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน"; if (af.Contains(u)) break; }
+                            if (af.Contains(u)) Fail(u, "กดขายแล้วไม่ออก"); else Sold(u);
+                            if (stop != null) break;
+                        }
+                        if (stop != null) break;
+                        continue;
+                    }
+                    using var doc = JsonDocument.Parse(sentJson);
+                    var sent = doc.RootElement.GetProperty("sent").EnumerateArray().Select(e => e.GetInt64()).ToList();
+                    var blocked = doc.RootElement.GetProperty("blocked").EnumerateArray().Select(e => e.GetInt64()).ToList();
+                    foreach (var u in blocked) Fail(u, "เกมไม่ให้ขาย หรือล็อกอยู่");
+                    if (sent.Count == 0) continue;
                     var after = before;
-                    for (int i = 0; i < 8 && after.Contains(u); i++) { await Wait(300, ct); after = await BagUids(ct) ?? after; }
-                    if (before.Except(after).Any(x => x != u)) { stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน"; if (after.Contains(u)) break; }
-                    if (after.Contains(u)) Fail(u, "กดขายแล้วไม่ออก"); else Sold(u);
-                    if (stop != null) break;
+                    var sentSet = sent.ToHashSet();
+                    for (int i = 0; i < 12; i++)
+                    {
+                        await Wait(250, ct);
+                        after = await BagUids(ct) ?? after;
+                        if (sent.All(u => !after.Contains(u))) break;
+                    }
+                    if (before.Except(after).Any(x => !sentSet.Contains(x)))
+                    {
+                        stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน";
+                        foreach (var u in sent) if (!after.Contains(u)) Sold(u);
+                        break;
+                    }
+                    foreach (var u in sent) if (after.Contains(u)) Fail(u, "กดขายแล้วไม่ออก"); else Sold(u);
                 }
                 inBag = [];
                 await CloseWindows(ct);

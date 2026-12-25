@@ -138,7 +138,7 @@ public partial class MainWindow : Window
             var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue };
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.BeginInvoke(() => StoreChecked(r));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
@@ -510,6 +510,12 @@ public partial class MainWindow : Window
         CbAvoidBoss.IsChecked = s.AvoidBoss;
         TbAvoidBossLv.Text = s.AvoidBossLvBelow.ToString();
         CbChannelHop.IsChecked = s.ChannelHop;
+        CbHopAllowInParty.IsChecked = s.HopAllowInParty;
+        PickChip(ChipPartySync, s.PartySync switch { PartySyncMode.Leader => "leader", PartySyncMode.Follower => "follower", _ => "off" });
+        TbPartyLeader.Text = s.PartyLeaderName;
+        CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
+        CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
+        TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
         TbHopWait.Text = s.HopWaitAtCampSeconds.ToString();
         TbHopCooldown.Text = Math.Max(5, s.HopCooldownMinutes).ToString();
@@ -519,6 +525,10 @@ public partial class MainWindow : Window
         TbLvBelow.Text = s.LevelBelow.ToString();
         TbLvAbove.Text = s.LevelAbove.ToString();
         RefreshBackupWarns();
+        if (_exclMobElements.Count == 0) BuildExclMobElements();
+        CbExclMobElements.IsChecked = s.ExcludeMobElementsOn;
+        foreach (var (el, cb) in _exclMobElements) cb.IsChecked = s.ExcludeMobElements.Any(x => string.Equals(x, el, StringComparison.OrdinalIgnoreCase));
+        UpdateExclMobSummary();
         CbWarp.IsChecked = s.AllowWarp;
         TbTick.Text = s.TickSeconds.ToString();
         TbClickMin.Text = Sec(s.ClickDelayMinSec); TbClickMax.Text = Sec(s.ClickDelayMaxSec);
@@ -599,6 +609,7 @@ public partial class MainWindow : Window
         if (_sellKinds.Count == 0) BuildSellKindsGrid();
         var keepKinds = s.GearKeepKinds().ToHashSet();
         foreach (var (k, cb) in _sellKinds) cb.IsChecked = !keepKinds.Contains(k);
+        UpdateSellKindsSummary();
         if (_keepWtypes.Count == 0) BuildKeepWtypes();
         foreach (var (k, cb) in _keepWtypes) cb.IsChecked = s.KeepWeaponTypes.Contains(k);
         LoadKeepItems(s);
@@ -683,6 +694,53 @@ public partial class MainWindow : Window
     // ---------- ตารางชนิด × ระดับ ของอุปกรณ์ที่ขายได้ ----------
     readonly Dictionary<string, CheckBox> _sellKinds = [];
     readonly Dictionary<string, CheckBox> _keepWtypes = [];
+    readonly Dictionary<string, CheckBox> _exclMobElements = [];
+
+    /// <summary>ช่องติ๊กธาตุมอนที่ไม่ต้องการไปฟาร์ม (ตั้งค่า › แมป › แมปหลัก)</summary>
+    void BuildExclMobElements()
+    {
+        foreach (var el in AppSettings.MobElements)
+        {
+            var cb = new CheckBox { Content = el, Margin = new Thickness(0, 2, 16, 6), ToolTip = $"ติ๊ก = ไม่ไปแมปที่มีมอนธาตุ{el}" };
+            System.Windows.Automation.AutomationProperties.SetName(cb, $"งดไปแมปมอนธาตุ{el}");
+            _exclMobElements[el] = cb;
+            WrapExclMobElements.Children.Add(cb);
+        }
+    }
+
+    string? ExcludedMobWarnUi(MapInfo? m)
+    {
+        if (CbExclMobElements.IsChecked != true || m?.Elements is not { Count: > 0 } els) return null;
+        foreach (var el in els)
+        {
+            var ne = el.Trim() == "ไร้ธาตุ" ? "ไม่มีธาตุ" : el.Trim();
+            if (_exclMobElements.Any(kv => kv.Value.IsChecked == true && string.Equals(kv.Key, ne, StringComparison.OrdinalIgnoreCase)))
+                return $"มีมอนธาตุ{el} (ตั้งงดไว้)";
+        }
+        return null;
+    }
+
+    void UpdateExclMobSummary()
+    {
+        if (TxtExclMobSummary == null) return;
+        var picked = AppSettings.MobElements.Where(el => _exclMobElements.TryGetValue(el, out var cb) && cb.IsChecked == true).ToList();
+        TxtExclMobSummary.SetResourceReference(TextBlock.ForegroundProperty, picked.Count == 0 ? "DirtyText" : "Muted");
+        TxtExclMobSummary.Text = picked.Count == 0
+            ? "เปิดใช้งานอยู่ แต่ยังไม่ได้เลือกธาตุ (จะยังไม่ข้ามแมปไหน)"
+            : $"กำลังงด {picked.Count} ธาตุ: {string.Join(", ", picked)}";
+    }
+
+    void UpdateSellKindsSummary()
+    {
+        if (TxtSellKindsSummary == null || _sellKinds.Count == 0) return;
+        var legendSell = AppSettings.GearSlots
+            .Where(s => _sellKinds.TryGetValue(s.Id + "|legend", out var cb) && cb.IsChecked == true)
+            .Select(s => s.Name).ToList();
+        TxtSellKindsSummary.SetResourceReference(TextBlock.ForegroundProperty, legendSell.Count > 0 ? "DirtyText" : "Muted");
+        TxtSellKindsSummary.Text = legendSell.Count > 0
+            ? $"⚠ ตอนนี้ระดับตำนานที่เปิดให้ขายได้ (เมื่อออปต่ำกว่าแถวที่ตั้ง): {string.Join(", ", legendSell)} · ถ้าไม่อยากขายชิ้นไหนให้เอาติ๊กถูกออก"
+            : "✔ ระดับตำนานทุกชนิดตั้งเป็นไม่ขายไว้ทั้งหมดแล้ว";
+    }
 
     /// <summary>ช่องติ๊กชนิดอาวุธที่ไม่ขายเลย (การ์ดอาวุธ ในแท็บ ขายอะไรบ้าง)</summary>
     void BuildKeepWtypes()
@@ -737,6 +795,7 @@ public partial class MainWindow : Window
             var list = boxes.ToList();
             bool on = list.Any(c => c.IsChecked != true);
             foreach (var c in list) c.IsChecked = on;
+            UpdateSellKindsSummary();
         }
 
         for (int c = 0; c < AppSettings.GearGrades.Length; c++)
@@ -805,6 +864,7 @@ public partial class MainWindow : Window
     {
         bool on = (sender as Button)?.Tag as string == "1";
         foreach (var cb in _sellKinds.Values) cb.IsChecked = on;
+        UpdateSellKindsSummary();
     }
 
     void SaveSettings_Click(object sender, RoutedEventArgs e)
@@ -842,8 +902,8 @@ public partial class MainWindow : Window
             s.LifeFarmSkill = ChipTag(ChipLifeFarmSkill);
             s.LifeFarmTargetLv = I(TbLifeFarmTargetLv.Text, 0, 99);
             if (CbMainMap.SelectedItem is not MapItem main) throw new FormatException("ยังไม่ได้เลือกแมปที่จะฟาร์ม");
-            // ชั้นดันเจี้ยน/หอคอยไม่มีหมุดบนแผนที่: จำรหัสแมปไว้ เดินทางด้วยระบบเส้นทางของเกม
-            s.MainMap = new MapRef { Region = main.Info.Region, Name = main.Info.Name, Id = main.Info.Dungeon ? main.Info.Id : null };
+            // ชั้นดันเจี้ยน/หอคอย และแมปพิเศษที่ไม่มีหมุดบนแผนที่ (Region ว่าง): จำรหัสแมปไว้ เดินทางด้วยระบบเส้นทางของเกม
+            s.MainMap = new MapRef { Region = main.Info.Region, Name = main.Info.Name, Id = main.Info.Dungeon || string.IsNullOrEmpty(main.Info.Region) ? main.Info.Id : null };
             // เบราว์เซอร์ที่เลือก: ใช้ที่อยู่เดิมถ้าเป็นเบราว์เซอร์เดียวกันและมีไฟล์ ไม่งั้นหาที่ติดตั้งในเครื่อง
             var kind = ChipTag(ChipBrowser);
             var browser = TbEdge.Text.Trim();
@@ -853,13 +913,19 @@ public partial class MainWindow : Window
             s.CdpPort = I(TbPort.Text, 1024, 65535);
             s.InstanceName = TbInstanceName.Text.Trim();
             s.BackupEnabled = CbBackup.IsChecked == true;
-            s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon ? m.Info.Id : null }).ToList();
+            s.BackupMaps = LstBackups.Items.OfType<MapItem>().Select(m => new MapRef { Region = m.Info.Region, Name = m.Info.Name, Id = m.Info.Dungeon || string.IsNullOrEmpty(m.Info.Region) ? m.Info.Id : null }).ToList();
             s.BackupMinutes = I(TbBackupMin.Text, 5, 240);
             s.DeathRestOn = CbDeathRest.IsChecked == true;
             s.DeathRestMinutes = I(TbDeathRestMin.Text, 1, 480);
             s.AvoidBoss = CbAvoidBoss.IsChecked == true;
             s.AvoidBossLvBelow = I(TbAvoidBossLv.Text, 0, 99);
             s.ChannelHop = CbChannelHop.IsChecked == true;
+            s.HopAllowInParty = CbHopAllowInParty.IsChecked == true;
+            s.PartySync = ChipTag(ChipPartySync) switch { "leader" => PartySyncMode.Leader, "follower" => PartySyncMode.Follower, _ => PartySyncMode.Off };
+            s.PartyLeaderName = TbPartyLeader.Text.Trim();
+            s.PartyWarpViaFriend = CbPartyWarpFriend.IsChecked == true;
+            s.PartyFollowChannel = CbPartyFollowCh.IsChecked == true;
+            s.HopMinOthers = I(TbHopMinOthers.Text, 1, 20);
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
             s.HopCooldownMinutes = I(TbHopCooldown.Text, 5, 60);
@@ -868,6 +934,9 @@ public partial class MainWindow : Window
             s.LevelRangeOn = CbLvRange.IsChecked == true;
             s.LevelBelow = I(TbLvBelow.Text, 0, 50);
             s.LevelAbove = I(TbLvAbove.Text, 0, 50);
+            s.ExcludeMobElementsOn = CbExclMobElements.IsChecked == true;
+            s.ExcludeMobElements = AppSettings.MobElements.Where(el => _exclMobElements.TryGetValue(el, out var cb) && cb.IsChecked == true).ToList();
+            _expListSig = null; _moneyListSig = null;
             s.AllowWarp = CbWarp.IsChecked == true;
             s.TickSeconds = I(TbTick.Text, 2, 60);
             s.ClickDelayMinSec = SecOf(TbClickMin.Text); s.ClickDelayMaxSec = SecOf(TbClickMax.Text);
@@ -1006,6 +1075,7 @@ public partial class MainWindow : Window
     /// </summary>
     string? BackupWarn(MapInfo m)
     {
+        if (ExcludedMobWarnUi(m) is { } ew) return ew;
         if (CbLvRange.IsChecked != true || m.Blocked != null || m.Id != null && m.Dungeon || m.LvMax <= 0 || CharLevel is not { } lv) return null;
         if (!int.TryParse(TbLvBelow.Text.Trim(), out var below) || !int.TryParse(TbLvAbove.Text.Trim(), out var above)) return null;
         int min = lv - below, max = lv + above;
@@ -1030,16 +1100,21 @@ public partial class MainWindow : Window
         LstBackups.Items.Clear();
         foreach (var m in items) LstBackups.Items.Add(m);
         LstBackups.SelectedIndex = Math.Min(sel, LstBackups.Items.Count - 1);
+        MainMap_Changed(this, null!);
         BackupMap_Changed(this, null!);
         ShowRecommended();
+        RunMapSearch();
     }
 
-    /// <summary>รายละเอียดแมปแบบการ์ดแมปในเกม: EXP ที่นี่ · ธาตุมอน · แพ้ธาตุ · ต้านธาตุ · ทางเข้า (ดันเจี้ยน) และคำเตือนถ้าเข้าไม่ได้</summary>
+    /// <summary>รายละเอียดแมปแบบการ์ดแมปในเกม: EXP ที่นี่ · ธาตุมอน · แพ้ธาตุ · ต้านธาตุ · ทางเข้า (ดันเจี้ยน) และคำเตือนถ้าเข้าไม่ได้/งดธาตุ</summary>
     void ShowMapInfo(MapInfo? m, TextBlock info, TextBlock warn)
     {
         info.Inlines.Clear();
-        warn.Text = m?.Blocked is { } bl ? $"⛔ ตอนนี้เข้าแมปนี้ไม่ได้: {bl}" : "";
-        warn.Visibility = m?.Blocked != null ? Visibility.Visible : Visibility.Collapsed;
+        var msgs = new List<string>();
+        if (m?.Blocked is { } bl) msgs.Add($"⛔ ตอนนี้เข้าแมปนี้ไม่ได้: {bl}");
+        if (ExcludedMobWarnUi(m) is { } ew) msgs.Add($"🚫 {ew} · แอปจะข้ามแมปนี้เมื่อมีแมปอื่นให้ไป");
+        warn.Text = string.Join("\n", msgs);
+        warn.Visibility = msgs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (m == null || m.Id == null) { info.Visibility = Visibility.Collapsed; return; }
         void Add(string text, string? brush = null, bool bold = false)
         {
@@ -1275,7 +1350,11 @@ public partial class MainWindow : Window
         badges.Children.Add(sub);
         text.Children.Add(badges);
         if (m.Blocked is { } why) text.Children.Add(Text("⛔ ตอนนี้เข้าไม่ได้: " + why, "BadText"));
-        else if (LevelNote(m) is { } far) text.Children.Add(Text("⚠ " + far, "DirtyText"));
+        else
+        {
+            if (ExcludedMobWarnUi(m) is { } ew) text.Children.Add(Text("🚫 " + ew, "BadText"));
+            if (LevelNote(m) is { } far) text.Children.Add(Text("⚠ " + far, "DirtyText"));
+        }
 
         var mainBtn = Act(isMain ? "✔ แมปหลัก" : "ตั้งเป็นแมปหลัก", isMain ? "ใช้เป็นแมปหลักอยู่" : "ฟาร์มแมปนี้เป็นหลัก", () => UseAsMainMap(m));
         if (isMain) mainBtn.IsEnabled = false;
@@ -1407,6 +1486,12 @@ public partial class MainWindow : Window
         if (m.Blocked is { } bl)
         {
             var w = new TextBlock { Text = "⛔ ตอนนี้เข้าไม่ได้: " + bl, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            w.SetResourceReference(TextBlock.ForegroundProperty, "BadText");
+            text.Children.Add(w);
+        }
+        else if (ExcludedMobWarnUi(m) is { } ew)
+        {
+            var w = new TextBlock { Text = "🚫 " + ew, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
             w.SetResourceReference(TextBlock.ForegroundProperty, "BadText");
             text.Children.Add(w);
         }
@@ -1575,7 +1660,18 @@ public partial class MainWindow : Window
         BtnToggleBagEvery.Content = (show ? "▴" : "▾") + " ทำกับทุกชิ้น";
     }
 
-    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.OriginalSource == sender) { ShowSaveBar(); if (IsLoaded) { RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); } } }
+    void Tabs_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource != sender) return;
+        ShowSaveBar();
+        if (IsLoaded)
+        {
+            RefreshSummaryIfShown();
+            if (Tabs.SelectedItem == TabDps) RenderDps();
+        }
+        if (TabParty?.IsSelected == true && _partySnap == null && !_partyBusy)
+            _ = ReadPartyTabAsync();
+    }
 
     /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
     void ShowSaveBar()
@@ -1628,6 +1724,8 @@ public partial class MainWindow : Window
             // ติ๊กแมปในรายการทดสอบ EXP มีผลทันที (เข้าคิวรอบที่กำลังทดสอบได้เลย) ไม่ต้องบันทึก
             if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts && c.Parent != ExpMapList && c.Parent != MoneyMapList) MarkDirty();
             if (e.OriginalSource is RadioButton { GroupName: var g } && g.StartsWith("Chip")) { MarkDirty(); UpdateNavSummaries(); }
+            if (e.OriginalSource is CheckBox cb && (cb == CbExclMobElements || cb.Parent == WrapExclMobElements)) { UpdateExclMobSummary(); RefreshBackupWarns(); UpdateNavSummaries(); }
+            if (e.OriginalSource is CheckBox sk && sk.Parent == GridSellKinds) UpdateSellKindsSummary();
             UpdateAutoEnabled();
         };
         SlRadius.ValueChanged += (_, _) => { RunRadius.Text = ((int)SlRadius.Value).ToString(); MarkDirty(); };
@@ -1647,9 +1745,13 @@ public partial class MainWindow : Window
     {
         static string Name(ComboBox cb) => (cb.SelectedItem as ComboBoxItem)?.Content as string ?? "";
         var backups = LstBackups.Items.Count;
+        var excl = CbExclMobElements.IsChecked == true
+            ? AppSettings.MobElements.Where(el => _exclMobElements.TryGetValue(el, out var cb) && cb.IsChecked == true).ToList()
+            : [];
         NavMap.Text = (CbMainMap.SelectedItem is MapItem m ? m.Info.Name : "ยังไม่ได้เลือกแมป")
                       + (CbBackup.IsChecked == true ? $" · สำรอง {backups} แมป" + (CbAvoidBoss.IsChecked == true ? " · หนีบอส" : "") : " · ไม่ใช้สำรอง")
-                      + (CbChannelHop.IsChecked == true ? " · ย้าย CH หนีคน" : "");
+                      + (CbChannelHop.IsChecked == true ? " · ย้าย CH หนีคน" : "")
+                      + (excl.Count > 0 ? $" · งดธาตุ {string.Join(",", excl)}" : "");
         TxtStartMap.Text = NavMap.Text.Split(" · ")[0];
         bool noMap = CbMainMap.SelectedItem is not MapItem;
         BtnDashMap.Content = noMap ? "⚠ ยังไม่ได้เลือกแมปหลัก · เลือกก่อนเริ่มฟาร์ม →" : $"📍 แมปหลัก: {TxtStartMap.Text} · เปลี่ยน →";
@@ -1711,7 +1813,7 @@ public partial class MainWindow : Window
             : v < min || v > max ? $"ต้องอยู่ระหว่าง {min:#,0}–{max:#,0}" : null;
         void R(TextBox tb, int min, int max) => _rules[tb] = () => Int(tb.Text, min, max);
         R(TbDeathRestMin, 1, 480);
-        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300); R(TbHopCooldown, 5, 60);
+        R(TbBackupMin, 5, 240); R(TbAvoidBossLv, 0, 99); R(TbLvBelow, 0, 50); R(TbLvAbove, 0, 50); R(TbHopMinOthers, 1, 20); R(TbHopAfter, 10, 600); R(TbHopWait, 5, 300); R(TbHopCooldown, 5, 60);
         R(TbMaxDeaths, 1, 20); R(TbDeathWindow, 5, 480);
         R(TbMinRed, 0, 1000); R(TbMinBlue, 0, 500); R(TbRepair, 0, 99); R(TbKeepLeaves, 0, 9999); R(TbKeepFeathers, 0, 999); R(TbBrewSwift, 5, 100); R(TbKeepBestWeaponCount, 1, 20);
         R(TbMatQuotaMinPct, 40, 100); R(TbMatQuotaStoreCap, 0, 100_000); R(TbMatQuotaMinLv, 1, 999);

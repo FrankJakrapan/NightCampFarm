@@ -99,6 +99,12 @@ public sealed class SellListTests : IDisposable
 
         var m = System.Text.Json.JsonSerializer.Deserialize<BagSnapshot>("""{"Materials":[{"Id":"a","Name":"ขน","Count":2,"Price":5},{"Id":"b","Name":"ถุงพิษ","Count":1,"Price":52,"Group":"worth"}]}""")!.Materials;
         Assert.Equal(["วัสดุ", "ของมีค่า"], m.Select(x => BagMaterial.Groups.Single(g => g.Key == x.Group).Name)); // ไฟล์ที่อ่านไว้ก่อนมีหมวด = วัสดุ
+
+        var runes = System.Text.Json.JsonSerializer.Deserialize<BagSnapshot>("""{"Runes":[{"U":11,"Id":"r_split_2","Name":"รูนแยก II","Kind":"รูน · ลูกยิง","Tier":2,"RollText":"ลูกยิง +2 · ดาเมจ -30%"}]}""")!.Runes;
+        var rn = Assert.Single(runes);
+        Assert.Equal("rune:r_split_2", rn.MarketKey);
+        Assert.True(new BagFilter { Text = "แยก ขั้น 2" }.Match(rn));
+        Assert.False(new BagFilter { Where = BagFilter.Place.Store }.Match(rn));
     }
 
     // ---------- วัตถุดิบในลิสต์ขาย ----------

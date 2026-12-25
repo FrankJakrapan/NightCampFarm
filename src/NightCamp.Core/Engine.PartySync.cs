@@ -1,0 +1,117 @@
+namespace NightCamp.Core;
+
+public sealed partial class Engine
+{
+    PartyLeaderState? _followLeader;
+    string? _followPrevMap;
+    DateTimeOffset _friendWarpCooldownUntil;
+
+    /// <summary>ไฟล์สื่อสารกลางระหว่าง 2 จอ (null = ไม่ได้เปิดใช้)</summary>
+    public PartySyncStore? PartySync { get; set; }
+
+    public void StopPartySync() =>
+        PartySync?.MarkStopped(State.Character ?? _s.CharacterName, _clock.UtcNow);
+
+    void SyncPartyState(Observation obs, DateTimeOffset now)
+    {
+        if (PartySync == null || _s.PartySync == PartySyncMode.Off)
+        {
+            _followLeader = null;
+            return;
+        }
+        var self = obs.CharName is { Length: > 0 } cn ? cn : State.Character ?? _s.CharacterName;
+        if (_s.PartySync == PartySyncMode.Leader)
+        {
+            _followLeader = null;
+            if (obs.Screen == GameScreen.InGame && !string.IsNullOrWhiteSpace(self))
+            {
+                var target = _boss is { } tb ? BossMap(tb) : FarmTarget;
+                PartySync.PublishLeader(new PartyLeaderState(
+                    Character: self,
+                    Channel: obs.Channel,
+                    TargetMap: target,
+                    CurrentMap: obs.MapName,
+                    CurrentMapId: _obsMapId,
+                    Farming: obs.AutoOn && !IsCamp(obs.MapName),
+                    AtCamp: IsCamp(obs.MapName),
+                    BossHunting: _boss != null,
+                    Running: true,
+                    UpdatedUtc: now));
+            }
+            return;
+        }
+        _followLeader = PartySync.GetLeader(_s.PartyLeaderName, self, now);
+        var nextMap = _followLeader?.TargetMap?.Name;
+        if (_followPrevMap != null && nextMap != null && _followPrevMap != nextMap)
+        {
+            if (State.FarmingMap != null) EndFarm($"หัวตี้ย้ายแมปไป {nextMap}");
+            State.LeftFarmMap ??= _followPrevMap;
+            if (State.StuckStep is "travel" or "friend-warp")
+            {
+                State.CooldownUntilUtc = null;
+                State.StuckStep = State.StuckReason = null;
+                State.Attempts.Clear();
+            }
+        }
+        if (nextMap != null) _followPrevMap = nextMap;
+    }
+
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? FollowWaitStep(Observation o, DateTimeOffset now)
+    {
+        if (_s.PartySync != PartySyncMode.Follower || _followLeader != null) return null;
+        var label = string.IsNullOrWhiteSpace(_s.PartyLeaderName) ? "หัวตี้อีกจอ" : _s.PartyLeaderName.Trim();
+        if (!IsCamp(o.MapName))
+            return ToCamp($"ลูกตี้ · รอสัญญาณจาก {label} · วาร์ปกลับแคมป์รอ", now);
+        return ($"ลูกตี้ · รอสัญญาณจาก {label} (เปิดเริ่มฟาร์มที่จอหัวตี้)", null, null);
+    }
+
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? FollowChannelStep(Observation o, DateTimeOffset now, MapRef target)
+    {
+        if (_s.PartySync != PartySyncMode.Follower || !_s.PartyFollowChannel || _followLeader is not { Channel: { Length: > 0 } lch } ldr)
+            return null;
+        if (o.Channel is not { Length: > 0 } myCh || string.Equals(myCh, lch, StringComparison.Ordinal))
+            return null;
+
+        if (_s.PartyWarpViaFriend && !ldr.AtCamp && !string.IsNullOrWhiteSpace(ldr.Character) && now >= _friendWarpCooldownUntil)
+        {
+            return ($"ลูกตี้ · อยู่ CH {myCh} (หัวตี้อยู่ CH {lch}) · กดวาร์ปหน้าเพื่อนตาม {ldr.Character}",
+                new WarpToFriendCmd(ldr.Character, lch, target),
+                ("friend-warp", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(15)));
+        }
+
+        if (State.LastHopUtc is { } lh && lh + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes)) is var next && now < next)
+        {
+            _hopWaitNote = $"ลูกตี้ · รอย้ายตาม CH {lch} หลัง {ToLocal(next):HH:mm}";
+            return null;
+        }
+        if (LowRed(o)) return null;
+        return ($"ลูกตี้ · อยู่ CH {myCh} (หัวตี้อยู่ CH {lch}) · กลับฐานแล้วย้าย CH ตามหัวตี้",
+            new ChangeChannelCmd(target, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300), TargetChannel: lch),
+            ("channel", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(30)));
+    }
+
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?) FollowTravelStep(Observation o, DateTimeOffset now, MapRef target, string text, bool fromField = false)
+    {
+        if (_s.PartySync == PartySyncMode.Follower && _followLeader is { } ldr)
+        {
+            bool wrongCh = _s.PartyFollowChannel && ldr.Channel is { Length: > 0 } lch && o.Channel is { Length: > 0 } myCh && !string.Equals(myCh, lch, StringComparison.Ordinal);
+            if (_s.PartyWarpViaFriend && !ldr.AtCamp && !string.IsNullOrWhiteSpace(ldr.Character) && now >= _friendWarpCooldownUntil)
+            {
+                return ($"{text} · กดวาร์ปหน้าเพื่อนตาม {ldr.Character}",
+                    new WarpToFriendCmd(ldr.Character, _s.PartyFollowChannel ? ldr.Channel : null, target),
+                    ("friend-warp", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(15)));
+            }
+            if (wrongCh && IsCamp(o.MapName) && !LowRed(o))
+            {
+                if (State.LastHopUtc is { } lh && lh + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes)) is var next && now < next)
+                    return ($"{text} · รอคูลดาวน์ย้ายตาม CH {ldr.Channel} ({ToLocal(next):HH:mm})", null, null);
+                return ($"{text} · ย้าย CH ตามหัวตี้ ({o.Channel} → {ldr.Channel})",
+                    new ChangeChannelCmd(target, _s.CampMap, Math.Clamp(_s.HopWaitAtCampSeconds, 5, 300), TargetChannel: ldr.Channel),
+                    ("channel", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(30)));
+            }
+        }
+        var cmd = Travel(o, target);
+        if (fromField) cmd = cmd with { FromField = true };
+        return (text, cmd, ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+    }
+}

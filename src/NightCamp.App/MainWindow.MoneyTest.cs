@@ -189,7 +189,7 @@ public partial class MainWindow
         var find = TbMoneyFind.Text.Trim();
         var running = _engine is { MoneyTestRunning: true } ? _engine.MoneyTestQueue : null;
         int at = _engine?.State.TestIndex ?? -1;
-        var sig = $"{(running == null ? "" : at + ":" + string.Join(",", running.Select(m => m.Name)) + _engine!.ExpTestReplanPending)}|{string.Join(",", s.MoneyTestList)}|{lv}|{_catalog.Count}|{s.MoneyTestMaps}|{s.MoneyTestLvOn}|{s.MoneyTestLvMin}|{s.MoneyTestLvMax}|{find}|{_moneyBand}|{_moneyRegion}";
+        var sig = $"{(running == null ? "" : at + ":" + string.Join(",", running.Select(m => m.Name)) + _engine!.ExpTestReplanPending)}|{string.Join(",", s.MoneyTestList)}|{lv}|{_catalog.Count}|{s.MoneyTestMaps}|{s.MoneyTestLvOn}|{s.MoneyTestLvMin}|{s.MoneyTestLvMax}|{s.ExcludeMobElementsOn}:{string.Join(",", s.ExcludeMobElements)}|{find}|{_moneyBand}|{_moneyRegion}";
         if (sig == _moneyListSig) return;
         _moneyListSig = sig;
         MoneyMapList.Children.Clear();
@@ -245,13 +245,14 @@ public partial class MainWindow
         foreach (var m in maps)
         {
             int idx = s.MoneyTestList.IndexOf(m.Name);
+            var exclWhy = s.ExcludedMobElementReason(m);
             var title = new TextBlock { Text = (idx >= 0 ? $"#{idx + 1}  " : "") + m.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             title.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-            var sub = new TextBlock { Text = MapLine(m) + (m.Blocked is { } why ? $" · เข้าไม่ได้: {why}" : ""), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-            sub.SetResourceReference(TextBlock.ForegroundProperty, m.Blocked != null ? "BadText" : "Muted");
+            var sub = new TextBlock { Text = MapLine(m) + (m.Blocked is { } why ? $" · เข้าไม่ได้: {why}" : exclWhy is { } ew ? $" · 🚫 {ew}" : ""), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+            sub.SetResourceReference(TextBlock.ForegroundProperty, m.Blocked != null || exclWhy != null ? "BadText" : "Muted");
             var cb = new CheckBox
             {
-                IsChecked = idx >= 0, IsEnabled = m.Blocked == null || idx >= 0, Margin = new Thickness(0, 5, 0, 5), Tag = m.Name,
+                IsChecked = idx >= 0, IsEnabled = (m.Blocked == null && exclWhy == null) || idx >= 0, Margin = new Thickness(0, 5, 0, 5), Tag = m.Name,
                 Content = new StackPanel { Children = { title, sub } }, VerticalContentAlignment = VerticalAlignment.Top,
             };
             cb.Click += MoneyMapTick_Click;

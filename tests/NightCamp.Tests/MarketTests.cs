@@ -58,8 +58,8 @@ public sealed class MarketTests
         var card = new MarketCard { Key = "mat:mat_opt_stone", Cheapest = 22890, Count = 1379, Listings = 49, Sellers = 39 };
         var price = new MarketPrice(23897, 117, 46995, 22895, 1207, 13117);
         var a1 = MarketText.ShelfActivity(card, price, histReady: true);
-        Assert.Equal("1,379 ชิ้น · ตั้งขาย 49 รายการ", a1.Listings);
-        Assert.Equal("ขายออก 1,207 ครั้ง (13,117 ชิ้น) · 7 วัน", a1.Sales);
+        Assert.Equal("ตอนนี้มีขาย 1,379 ชิ้น (49 รายการ)", a1.Listings);
+        Assert.Equal("ขายออกแล้ว 13,117 ชิ้น (1,207 ครั้ง) · 7 วัน", a1.Sales);
         Assert.True(a1.HasSales);
 
         var a0 = MarketText.ShelfActivity(card, null, histReady: true);
@@ -70,17 +70,22 @@ public sealed class MarketTests
         Assert.Equal("กำลังอ่านราคา...", hLoad.AskTop);
         Assert.False(hLoad.HasAsk);
 
-        var hSome = MarketText.HeldSummary(new MarketAsk(22890, 49), price, statsReady: true);
+        var hSome = MarketText.HeldSummary(new MarketAsk(22890, 49, 1379), price, statsReady: true);
         Assert.Equal("ถูกสุด 22,890", hSome.AskTop);
         Assert.True(hSome.HasAsk);
-        Assert.Contains("ตั้งขาย 49 รายการ", hSome.Summary);
-        Assert.Contains("ขายออก 1,207 ครั้ง / 13,117 ชิ้น", hSome.Summary);
+        Assert.Contains("ตอนนี้มีขาย 1,379 ชิ้น (49 รายการ)", hSome.Summary);
+        Assert.Contains("ขายออกแล้ว 13,117 ชิ้น (1,207 ครั้ง", hSome.Summary);
 
-        var hNone = MarketText.HeldSummary(new MarketAsk(0, 0), null, statsReady: true);
+        var hNone = MarketText.HeldSummary(new MarketAsk(0, 0, 0), null, statsReady: true);
         Assert.Equal("ไม่มีคนวางขาย", hNone.AskTop);
         Assert.False(hNone.HasAsk);
-        Assert.Contains("ตั้งขาย 0 รายการ", hNone.Summary);
+        Assert.Contains("ตอนนี้มีขาย 0 ชิ้น (0 รายการ)", hNone.Summary);
         Assert.Contains("7 วัน ยังขายไม่ออก", hNone.Summary);
+
+        var ml = new MarketListings("mat:test", [new() { Price = 100, Count = 40, CountStart = 100 }, new() { Price = 120, Count = 50, CountStart = 50 }], 2);
+        Assert.Equal(90, ml.Pieces);
+        Assert.Equal(150, ml.StartPieces);
+        Assert.Equal(60, ml.SoldInActive);
     }
 }
 

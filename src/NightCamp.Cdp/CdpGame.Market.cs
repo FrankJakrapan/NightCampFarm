@@ -43,15 +43,17 @@ public sealed partial class CdpGame
               Cheapest: Math.round(c.cheapest) || 0, Count: c.n | 0, Listings: c.listings | 0, Sellers: c.sellers | 0, ScoreMax: c.scMax == null ? null : Math.round(c.scMax), LastAt: iso(c.at) }; }) })); })
         """;
 
-    const string MarketListingsJs = "(async (key, page) => { if (!window.NC || !NC.CMarket || !NC.GEAR) return '';" + """
+    static readonly string MarketListingsJs = "(async (key, page) => { if (!window.NC || !NC.CMarket || !NC.GEAR) return '';" + SetLinesHelperJs + """
           const W = NC.GEAR, I = NC.ITEMS, R = NC.ItemRoll || {}, tryOr = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
           const th = (o, k) => o && o[k] && (typeof o[k] === 'string' ? o[k] : o[k].th || o[k].name);
           const sub = r => !r.sub ? null : r.k === 'stat' ? th(NC.STAT_INFO, r.sub) || r.sub : /race/i.test(r.k) ? th(NC.RACES, r.sub) || r.sub
             : /^(el|resEl|elDmg)$/.test(r.k) ? th(NC.ELEMENT_INFO, r.sub) || r.sub : th((NC.HS || {}).ST, r.sub) || th(NC.STATUS, r.sub) || th(NC.ELEMENT_INFO, r.sub) || th(NC.STAT_INFO, r.sub) || r.sub;
           const i = key.indexOf(':'), k = key.slice(0, i), id = key.slice(i + 1), iso = ms => new Date(ms || 0).toISOString();
+          const gp = window.__nc && window.__nc.game && window.__nc.game.player;
           return await (
         """ + MarketFindJs + """
-          )({ k, ids: [id], sort: 'price', page, group: false }, L => ({ Total: L.total | 0, List: (L.list || []).map(l => { const c = l.copy || null, it = c && I[c.id];
+          )({ k, ids: [id], sort: 'price', page, group: false }, L => { const list = L.list || []; const c0 = list[0] && list[0].copy || null;
+            return { Total: L.total | 0, SetInfo: setLinesOf(id, c0, gp), List: list.map(l => { const c = l.copy || null, it = c && I[c.id];
             const sc = l.sc != null ? l.sc : c && c.sc != null ? c.sc : null, b = sc != null ? tryOr(() => NC.ItemScore.band(sc), null) : null;
             return { Id: String(l.id), Seller: String(l.seller || ''), Currency: l.currency || 'coin', Price: Math.round(l.price) || 0, Count: l.n | 0, CountStart: (l.n0 || l.n) | 0,
               At: iso(l.at), Expires: iso(l.expires), Score: sc != null ? Math.round(sc) : null, Band: b && b.th || null, Stars: b ? b.stars | 0 : 0, Refine: c ? c.ref | 0 : 0,
@@ -59,7 +61,7 @@ public sealed partial class CdpGame
                 return { Name: String(O.th || r.k), Sub: sub(r), Value: +tryOr(() => NC.optRowValue(r), r.v) || 0, Tier: r.tier | 0, TierName: T.th || null, Color: T.color || null,
                   Full: NC.rowText ? String(tryOr(() => NC.rowText(r), '') || '').replace(/^\s*◆\s*/, '') || null : null }; }),
               Stats: it ? tryOr(() => R.lines(it, c), []).map(x => ({ Label: String(x.label), Value: String(x.value).replace(/^\+/, ''), Range: x.range ? String(x.range) : null })) : [],
-              Mine: !!l.mine, TaxPct: l.taxPct | 0 }; }) })); })
+              Mine: !!l.mine, TaxPct: l.taxPct | 0 }; }) }; }); })
         """;
 
     /// <summary>ข้อความที่เกมปฏิเสธคำถามตลาดล่าสุด (เช่น "ในดันเจี้ยนรายวันทำรายการนี้ไม่ได้ ออกจากดันก่อน") · null = ไม่มี/เกมไม่ตอบ</summary>
@@ -103,18 +105,21 @@ public sealed partial class CdpGame
     public async Task<MarketListings?> ReadMarketListingsAsync(string key, int maxPages, CancellationToken ct)
     {
         var all = new List<MarketListing>();
+        List<string>? setInfo = null;
         int total = 0;
         for (int page = 0; page < maxPages; page++)
         {
             if (page > 0) await Wait(900, ct); // ถามติดกันเร็วไป เกมปฏิเสธ
             if (await MarketAskAsync($"{MarketListingsJs}({JsonSerializer.Serialize(key)}, {page})", ct) is not { } e)
-                return page == 0 ? null : new MarketListings(key, all, total);
+                return page == 0 ? null : new MarketListings(key, all, total, setInfo);
             total = e.GetProperty("Total").GetInt32();
+            if (setInfo == null && e.TryGetProperty("SetInfo", out var si))
+                setInfo = si.Deserialize<List<string>>(MarketJson);
             var got = e.GetProperty("List").Deserialize<List<MarketListing>>(MarketJson) ?? [];
             all.AddRange(got);
             if (got.Count == 0 || all.Count >= total) break;
         }
-        return new MarketListings(key, [.. all.DistinctBy(l => l.Id).OrderBy(l => l.Price)], total);
+        return new MarketListings(key, [.. all.DistinctBy(l => l.Id).OrderBy(l => l.Price)], total, setInfo);
     }
 
     // ---------- วางขาย (คิววางขาย: ต้องยืนที่ร้านลุงโกโก้ เกมและเซิร์ฟเวอร์ตรวจเอง) ----------

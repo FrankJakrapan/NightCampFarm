@@ -106,11 +106,13 @@ public static class MatQuotaPlanner
         foreach (var m in book)
         {
             if (m.Blocked != null || m.LvMax <= 0 || m.Spawns <= 0 || m.MatDrops is not { Count: > 0 }) continue;
+            if (string.IsNullOrEmpty(m.Region) || m.Dungeon) continue;
             if (s.CampNames.Contains(m.Name)) continue;
             if (excludeNames != null && excludeNames.Contains(m.Name)) continue;
             if (rejectedMaps.TryGetValue(m.Name, out var until) && now < until) continue;
             if (m.LvMax < minMonsterLv) continue;
             if (s.LevelRangeOn && charLv is { } clv && m.LvMax > clv + s.LevelAbove) continue;
+            if (s.ExcludedMobElementOf(m) != null) continue;
             if (IsMapSaturated(m, s, econ)) continue;
             double score = ScoreMap(m, s, econ);
             if (score > bestScore)

@@ -55,12 +55,14 @@ public sealed record MarketListing
 }
 
 /// <summary>ทุกรายการของชื่อเดียว เรียงจากถูกไปแพง · Total = จำนวนรายการทั้งหมดในตลาด (อ่านมาไม่ครบถ้าเกินที่ขอ)</summary>
-public sealed record MarketListings(string Key, List<MarketListing> List, int Total)
+public sealed record MarketListings(string Key, List<MarketListing> List, int Total, List<string>? SetInfo = null)
 {
     public bool Complete => List.Count >= Total;
     public long? Cheapest => List.Count == 0 ? null : List.Min(l => l.Price);
     public long? Dearest => List.Count == 0 ? null : List.Max(l => l.Price);
     public int Pieces => List.Sum(l => l.Count);
+    public int StartPieces => List.Sum(l => Math.Max(l.CountStart, l.Count));
+    public int SoldInActive => Math.Max(0, StartPieces - Pieces);
     public int Sellers => List.Select(l => l.Seller).Distinct().Count();
 
     /// <summary>ราคากลางของที่วางขายอยู่ (นับทีละชิ้น ไม่ใช่ทีละรายการ)</summary>
@@ -98,11 +100,11 @@ public static class MarketText
     /// <summary>มัดจำตอนวางขาย (% ของยอดรวม คืนตามส่วนที่ขายได้) ตามกติกาของเกม</summary>
     public const double DepositPct = 2;
 
-    /// <summary>ข้อความแถวตลาดกลาง (แถบซ้ายมือ): จำนวนรายการที่ตั้งขายอยู่ตอนนี้ + ยอดขายออกใน 7 วันล่าสุด</summary>
+    /// <summary>ข้อความแถวตลาดกลาง (แถบซ้ายมือ): จำนวนชิ้นและรายการที่ตั้งขายอยู่ตอนนี้ + ยอดขายออกใน 7 วันล่าสุด</summary>
     public static (string Listings, string Sales, bool HasSales) ShelfActivity(MarketCard c, MarketPrice? hist, bool histReady) =>
-        ($"{c.Count:N0} ชิ้น · ตั้งขาย {c.Listings:N0} รายการ",
+        ($"ตอนนี้มีขาย {c.Count:N0} ชิ้น ({c.Listings:N0} รายการ)",
             !histReady ? "" : hist is { Sales: > 0 }
-                ? $"ขายออก {hist.Sales:N0} ครั้ง" + (hist.Pieces > hist.Sales ? $" ({hist.Pieces:N0} ชิ้น)" : "") + " · 7 วัน"
+                ? $"ขายออกแล้ว {(hist.Pieces > 0 ? hist.Pieces : hist.Sales):N0} ชิ้น ({hist.Sales:N0} ครั้ง) · 7 วัน"
                 : "7 วัน ยังขายไม่ออก",
             hist is { Sales: > 0 });
 
@@ -112,13 +114,11 @@ public static class MarketText
         if (!statsReady && ask == null && hist == null)
             return ("กำลังอ่านราคา...", false, "กำลังอ่านราคาต่ำสุดและสถิติ 7 วัน...");
         var top = ask is { Cheapest: > 0 } ? "ถูกสุด " + Price(ask.Cheapest, currency) : "ไม่มีคนวางขาย";
-        var listed = ask is { Listings: > 0 } ? $"ตั้งขาย {ask.Listings:N0} รายการ" : "ตั้งขาย 0 รายการ";
+        var listed = ask is { Listings: > 0 } ? $"ตอนนี้มีขาย {ask.Count:N0} ชิ้น ({ask.Listings:N0} รายการ)" : "ตอนนี้มีขาย 0 ชิ้น (0 รายการ)";
         var bought = hist is { Sales: > 0 }
-            ? $"ขายออก {hist.Sales:N0} ครั้ง"
-                + (hist.Pieces > hist.Sales ? $" / {hist.Pieces:N0} ชิ้น" : "")
-                + " (7 วัน" + (hist.Median > 0 ? $" · กลาง {Price(hist.Median, currency)}" : "") + ")"
+            ? $"ขายออกแล้ว {(hist.Pieces > 0 ? hist.Pieces : hist.Sales):N0} ชิ้น ({hist.Sales:N0} ครั้ง · 7 วัน" + (hist.Median > 0 ? $" · กลาง {Price(hist.Median, currency)}" : "") + ")"
             : "7 วัน ยังขายไม่ออก";
-        return (top, ask is { Cheapest: > 0 }, $"ตลาด: {listed} · {bought}");
+        return (top, ask is { Cheapest: > 0 }, $"{listed} · {bought}");
     }
 }
 

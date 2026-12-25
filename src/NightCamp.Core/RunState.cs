@@ -57,6 +57,8 @@ public sealed class RunState
     public int? CharacterSlot { get; set; }
 
     public FarmGoal Goal { get; set; } = FarmGoal.Main;
+    /// <summary>ชื่อแมปหลักรอบก่อน (ถ้าผู้ใช้เปลี่ยนแมปหลักระหว่างฟาร์มสำรอง → กลับไปฟาร์มแมปหลักใหม่ทันที)</summary>
+    public string? LastMainMap { get; set; }
     /// <summary>แมปที่วาร์ปไปแล้วเกมพาไปลงโซนข้างเคียง: ชื่อแมป → โซนที่ลง (ฟาร์มที่โซนนั้นเลย ไม่เดินต่อ)</summary>
     public Dictionary<string, string> WarpLanding { get; set; } = [];
     /// <summary>ใบคูณที่เพิ่งกดใช้: กันกดซ้ำตอนเกมยังไม่ขึ้นเวลา (แบบ AUTO Premium)</summary>

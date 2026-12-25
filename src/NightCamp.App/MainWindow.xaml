@@ -477,6 +477,9 @@
                     <ListBoxItem AutomationProperties.Name="Season">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎟" FontSize="16" Width="30"/><TextBlock Text="Season" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="ปาร์ตี้">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🤝" FontSize="16" Width="30"/><TextBlock Text="ปาร์ตี้" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
                     <ListBoxItem Tag="หาแมปที่คุ้ม" AutomationProperties.Name="ทดสอบแมป EXP">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="⏱" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมป EXP" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
@@ -943,6 +946,22 @@
                                                         </Border>
                                                         <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
                                                             <StackPanel>
+                                                                <TextBlock Text="🚫  งดไปแมปมอนธาตุที่กำหนด (ทั้งระบบ)" Style="{StaticResource CardTitle}"/>
+                                                                <CheckBox x:Name="CbExclMobElements" Style="{StaticResource Switch}" AutomationProperties.Name="เปิดใช้งดไปแมปมอนธาตุที่กำหนด" Margin="0,0,0,10">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ไม่ไปแมปที่มีมอนธาตุที่เลือก" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="เปิด = ข้ามทั้งระบบ (แมปสำรอง, หาแมปโควต้า, หนีบอส, เลือกแมปอัตโนมัติ, ทดสอบ EXP/เงิน) · กดบันทึกแล้วมีผลทันที" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                                <StackPanel Visibility="{Binding IsChecked, ElementName=CbExclMobElements, Converter={StaticResource BoolVis}}">
+                                                                    <TextBlock Text="เลือกธาตุมอนที่ไม่ต้องการไป (เลือกได้หลายธาตุ)" Style="{StaticResource FLabel}"/>
+                                                                    <WrapPanel x:Name="WrapExclMobElements" Margin="0,2,0,6"/>
+                                                                    <TextBlock x:Name="TxtExclMobSummary" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="0">
+                                                            <StackPanel>
                                                                 <TextBlock Text="🔎  หาแมปจากชื่อมอนหรือไอเทม" Style="{StaticResource CardTitle}"/>
                                                                 <Grid>
                                                                     <TextBox x:Name="TbMapSearch" TextChanged="MapSearch_Changed" AutomationProperties.Name="ค้นหามอน ไอเทม หรือชื่อแมป"/>
@@ -962,6 +981,30 @@
                                                                 <TextBlock x:Name="TxtRecNote" Style="{StaticResource Label}"/>
                                                                 <StackPanel x:Name="PnlRecMaps" Margin="0,8,0,0"/>
                                                                 <Button x:Name="BtnRecMore" Content="ดูเพิ่ม" Click="RecMore_Click" Style="{StaticResource LinkBtn}" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1">
+                                                            <StackPanel>
+                                                                <TextBlock Text="🤝  เชื่อม 2 จอ (เล่นตี้ตามกัน)" Style="{StaticResource CardTitle}"/>
+                                                                <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10">
+                                                                    <WrapPanel x:Name="ChipPartySync">
+                                                                        <RadioButton x:Name="RbPartyOff" GroupName="ChipPartySync" Tag="off" Content="ปิด (เล่นแยก)" Style="{StaticResource ChipBtn}" IsChecked="True"/>
+                                                                        <RadioButton x:Name="RbPartyLeader" GroupName="ChipPartySync" Tag="leader" Content="👑 จอหัวตี้" Style="{StaticResource ChipBtn}"/>
+                                                                        <RadioButton x:Name="RbPartyFollower" GroupName="ChipPartySync" Tag="follower" Content="🐾 จอลูกตี้" Style="{StaticResource ChipBtn}"/>
+                                                                    </WrapPanel>
+                                                                </Border>
+                                                                <TextBlock Text="ปิด = เล่นแยกปกติ · หัวตี้ = ส่งแมป (รวมแมปย้ายโควต้า) และ CH ให้จอลูกตี้ (ไม่นับคนในตี้เวลาตรวจย้าย CH)" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                <StackPanel Visibility="{Binding IsChecked, ElementName=RbPartyFollower, Converter={StaticResource BoolVis}}">
+                                                                    <TextBlock Text="ชื่อตัวละครหัวตี้ (เว้นว่าง = หาจากจอหัวตี้อีกจอให้อัตโนมัติ)" Style="{StaticResource FLabel}"/>
+                                                                    <TextBox x:Name="TbPartyLeader" Margin="0,0,0,12" AutomationProperties.Name="ชื่อตัวละครหัวตี้"/>
+                                                                    <CheckBox x:Name="CbPartyWarpFriend" Style="{StaticResource Switch}" AutomationProperties.Name="วาร์ปตามผ่านหน้าเพื่อนก่อน" Margin="0,0,0,10">
+                                                                        <StackPanel>
+                                                                            <TextBlock Text="กด &quot;วาร์ป&quot; หน้าเพื่อน (P → เพื่อน → วาร์ป) ตามหัวตี้ก่อน" TextWrapping="Wrap"/>
+                                                                            <TextBlock Text="ถ้ากดวาร์ปหน้าเพื่อนไม่ได้ จะสลับไปวาร์ปแมปปกติให้เอง" Style="{StaticResource Label}" FontSize="13"/>
+                                                                        </StackPanel>
+                                                                    </CheckBox>
+                                                                    <CheckBox x:Name="CbPartyFollowCh" Style="{StaticResource Switch}" Content="ย้าย CH ตามหัวตี้อัตโนมัติ" Margin="0"/>
+                                                                </StackPanel>
                                                             </StackPanel>
                                                         </Border>
                                                     </local:ResponsiveColumns>
@@ -1129,10 +1172,25 @@
                                                             <CheckBox x:Name="CbChannelHop" Style="{StaticResource Switch}" AutomationProperties.Name="ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม" Margin="0">
                                                                 <StackPanel>
                                                                     <TextBlock Text="ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม" TextWrapping="Wrap"/>
-                                                                    <TextBlock Text="กลับฐาน → รอให้พ้นการต่อสู้ → ย้ายไป CH ที่แมปนี้ไม่มีใคร แล้วกลับไปฟาร์มต่อ" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    <TextBlock Text="กลับฐาน → รอให้พ้นการต่อสู้ → ย้ายไป CH ที่แมปนี้ไม่มีใคร (หรือไม่มีที่ว่างเลย → ไป CH ที่คนในแมปนี้น้อยสุด) แล้วกลับไปฟาร์มต่อ" Style="{StaticResource Label}" FontSize="13"/>
+                                                                </StackPanel>
+                                                            </CheckBox>
+                                                            <CheckBox x:Name="CbHopAllowInParty" Style="{StaticResource Switch}" AutomationProperties.Name="ย้าย CH แม้กำลังอยู่ในปาร์ตี้ (ไม่นับคนในตี้เป็นคนอื่น)" Margin="0,12,0,0" Visibility="{Binding IsChecked, ElementName=CbChannelHop, Converter={StaticResource BoolVis}}">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="ไม่นับคนในตี้ · มีคนนอกตี้เข้ามาก็ยังย้าย CH ได้" TextWrapping="Wrap"/>
+                                                                    <TextBlock Text="เปิด = นับเฉพาะคนนอกปาร์ตี้เป็นคนอื่น (ระวัง: อีกจอที่อยู่ในตี้จะยังอยู่ CH เดิมจนกว่าจะกดย้ายตาม)" Style="{StaticResource Label}" FontSize="13"/>
                                                                 </StackPanel>
                                                             </CheckBox>
                                                             <local:ResponsiveColumns MinColumnWidth="230" MaxColumns="2" Margin="0,16,0,-14" Visibility="{Binding IsChecked, ElementName=CbChannelHop, Converter={StaticResource BoolVis}}">
+                                                                <StackPanel Margin="0,0,0,14">
+                                                                    <TextBlock Text="มีคนอื่นในแมปตั้งแต่" Style="{StaticResource FLabel}"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Content="−" Tag="TbHopMinOthers|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด มีคนอื่นในแมปตั้งแต่"/>
+                                                                        <TextBox x:Name="TbHopMinOthers" Style="{StaticResource StepBox}" AutomationProperties.Name="มีคนอื่นในแมปตั้งแต่"/>
+                                                                        <Button Content="+" Tag="TbHopMinOthers|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม มีคนอื่นในแมปตั้งแต่"/>
+                                                                        <TextBlock Text="คน" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                                                    </StackPanel>
+                                                                </StackPanel>
                                                                 <StackPanel Margin="0,0,0,14">
                                                                     <TextBlock Text="เจอคนอื่นนานเกิน (ไม่นับคนเดินผ่าน)" Style="{StaticResource FLabel}"/>
                                                                     <StackPanel Orientation="Horizontal">
@@ -1659,11 +1717,12 @@
                                                                 <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="sell" Style="{StaticResource HelpBtn}"/>
                                                                 <TextBlock Text="📋  ชนิดและระดับอุปกรณ์ที่ขายได้" Style="{StaticResource CardTitle}"/>
                                                             </DockPanel>
-                                                            <TextBlock Text="ติ๊ก = ขายได้ (ต้องผ่านกฎในแท็บ ขายอะไรบ้าง ด้วย) · ไม่ติ๊ก = เก็บไว้ ไม่ขายเลย · กดชื่อแถวหรือหัวคอลัมน์ = ติ๊ก/เอาออกทั้งแถวหรือทั้งคอลัมน์ · – = เกมไม่มีของแบบนี้" Style="{StaticResource Label}" Margin="0,0,0,14"/>
+                                                            <TextBlock Text="⚠ ติ๊กถูก (✔) = ยอมให้ขาย (ถ้าน้อยกว่าแถวออปที่ตั้งไว้) · ช่องว่าง (☐) = เก็บไว้ ไม่ขายเลย ไม่ว่ากฎอื่นจะว่าอย่างไร · กดชื่อแถวหรือหัวคอลัมน์ = ติ๊ก/เอาออกทั้งแถวหรือทั้งคอลัมน์ · – = เกมไม่มีของแบบนี้" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,14"/>
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="900"/></Grid.ColumnDefinitions>
                                                                 <Grid x:Name="GridSellKinds"/>
                                                             </Grid>
+                                                            <TextBlock x:Name="TxtSellKindsSummary" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,12,0,0"/>
                                                             <WrapPanel Margin="0,12,0,0">
                                                                 <Button Content="ติ๊กทั้งหมด" Tag="1" Click="SellKindsAll_Click" Style="{StaticResource Btn2}" Padding="12,5" Margin="0,0,8,0"/>
                                                                 <Button Content="เอาติ๊กออกทั้งหมด" Tag="0" Click="SellKindsAll_Click" Style="{StaticResource Btn2}" Padding="12,5"/>
@@ -2261,7 +2320,13 @@
                                                     <ControlTemplate TargetType="ListBoxItem">
                                                         <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="4,6,12,6">
                                                             <DockPanel>
-                                                                <TextBlock x:Name="Head" DockPanel.Dock="Top" Text="{Binding GroupHead}" Foreground="{DynamicResource InfoText}" FontSize="13.5" FontWeight="SemiBold" Margin="2,2,0,6"/>
+                                                                <DockPanel x:Name="Head" DockPanel.Dock="Top" Margin="0,2,0,6">
+                                                                    <CheckBox DockPanel.Dock="Left" Width="34" IsChecked="{Binding GroupPicked, Mode=OneWay}" IsEnabled="{Binding GroupCanPick}" Click="BagGroupPick_Click" MinWidth="0" Margin="0" VerticalAlignment="Center" ToolTip="เลือก/ยกเลิกทุกชิ้นที่ขายได้ของชื่อนี้" AutomationProperties.Name="{Binding GroupHead}"/>
+                                                                    <WrapPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding GroupHead}" Foreground="{DynamicResource InfoText}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                        <TextBlock Text="{Binding GroupPickNote}" Style="{StaticResource Label}" FontSize="12.5" VerticalAlignment="Center"/>
+                                                                    </WrapPanel>
+                                                                </DockPanel>
                                                                 <Grid>
                                                                     <Border x:Name="Side" Width="3" CornerRadius="1.5" Background="{DynamicResource InfoText}" HorizontalAlignment="Left" Margin="-4,0,0,0" Visibility="Collapsed"/>
                                                                     <ContentPresenter/>
@@ -2294,6 +2359,7 @@
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontWeight="SemiBold" FontSize="14.5" TextWrapping="Wrap"/>
                                                         <TextBlock Text="{Binding Kind}" Style="{StaticResource Label}" FontSize="12.5"/>
+                                                        <TextBlock Text="{Binding SetSummary}" Foreground="{DynamicResource InfoText}" FontSize="12" TextWrapping="Wrap" Margin="0,1,0,0" Visibility="{Binding HasSet, Converter={StaticResource BoolVis}}"/>
                                                         <WrapPanel Margin="0,1,0,0">
                                                             <Button Content="รายละเอียด ›" Click="BagDetail_Click" Style="{StaticResource LinkBtn}" FontSize="12" Margin="0,0,14,0" ToolTip="ดูค่าทุกอย่างของชิ้นนี้: ค่าสถานะ ออปทุกแถว ช่องออปที่ยังว่าง ราคาร้าน ราคาตลาด และคำแนะนำ"/>
                                                             <Button Content="{Binding LockText}" Click="BagLock_Click" Style="{StaticResource LinkBtn}" FontSize="12" Margin="0,0,14,0" ToolTip="{Binding LockTip}"
@@ -2896,6 +2962,135 @@
                                         </StackPanel>
                                     </TabItem>
                                 </TabControl>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
+            </TabItem>
+
+            <!-- ================= PARTY ================= -->
+            <TabItem x:Name="TabParty" Header="ปาร์ตี้">
+                <Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Margin="0,0,14,8" MaxWidth="1480">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,14">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                        <Button x:Name="BtnPartyRead" Content="🔃 อ่านข้อมูลปาร์ตี้" Click="PartyRead_Click" Style="{StaticResource Btn}" Margin="0,0,6,0"/>
+                                        <Button Content="? อธิบาย" Click="Help_Click" Tag="party" Style="{StaticResource HelpBtn}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock x:Name="TxtPartyTitle" Text="ปาร์ตี้ (หน้า P)" Style="{StaticResource Title}"/>
+                                        <TextBlock x:Name="TxtPartyState" Text="กด &quot;อ่านข้อมูลปาร์ตี้&quot; เพื่อดูสมาชิก กติกา เพื่อน และควบคุมตี้จากในแอป" Style="{StaticResource Label}" FontSize="14" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- คำเชิญ / คำขอเข้าตี้ที่ค้างอยู่ -->
+                                <Border x:Name="BdPartyIncoming" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,14" BorderBrush="{DynamicResource Accent}" Visibility="Collapsed">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="✅ ตอบรับ" Click="PartyIncomingAccept_Click" Style="{StaticResource Btn}" Margin="0,0,6,0"/>
+                                            <Button Content="❌ ปฏิเสธ" Click="PartyIncomingReject_Click" Style="{StaticResource Btn2}"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtPartyIncoming" Style="{StaticResource H}" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </Border>
+
+                                <local:ResponsiveColumns MinColumnWidth="440" MaxColumns="2">
+                                    <!-- คอลัมน์ซ้าย: กติกา + สมาชิก -->
+                                    <StackPanel local:ResponsiveColumns.Column="0">
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,10">
+                                                    <TextBlock x:Name="TxtPartyRuleBadge" DockPanel.Dock="Right" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="👑  กติกาปาร์ตี้ (เหมือนหน้า P)" Style="{StaticResource CardTitle}" Margin="0"/>
+                                                </DockPanel>
+
+                                                <TextBlock Text="ของดรอป" Style="{StaticResource FLabel}"/>
+                                                <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10">
+                                                    <WrapPanel x:Name="ChipPartyLoot">
+                                                        <RadioButton GroupName="PartyLoot" Tag="f" Content="ใครเจอคนนั้นได้" Click="PartyLoot_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyLoot" Tag="t" Content="ผลัดกันรับ" Click="PartyLoot_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyLoot" Tag="r" Content="สุ่มให้สมาชิก" Click="PartyLoot_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyLoot" Tag="l" Content="หัวตี้เก็บ" Click="PartyLoot_Click" Style="{StaticResource ChipBtn}"/>
+                                                    </WrapPanel>
+                                                </Border>
+
+                                                <TextBlock Text="EXP" Style="{StaticResource FLabel}"/>
+                                                <Border Style="{StaticResource ChipBox}" Margin="0,0,0,6">
+                                                    <WrapPanel x:Name="ChipPartyExp">
+                                                        <RadioButton GroupName="PartyExp" Tag="o" Content="ต่างคนต่างได้" Click="PartyExp_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyExp" Tag="e" Content="แบ่งเท่ากัน" Click="PartyExp_Click" Style="{StaticResource ChipBtn}"/>
+                                                    </WrapPanel>
+                                                </Border>
+                                                <TextBlock x:Name="TxtPartyEvenWarn" Foreground="{DynamicResource BadText}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed"/>
+
+                                                <TextBlock Text="ออโต้ในตี้" Style="{StaticResource FLabel}"/>
+                                                <Border Style="{StaticResource ChipBox}" Margin="0,0,0,10">
+                                                    <WrapPanel x:Name="ChipPartyGrp">
+                                                        <RadioButton GroupName="PartyGrp" Tag="s" Content="แยกตี" Click="PartyGrp_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyGrp" Tag="g" Content="เกาะกลุ่ม" Click="PartyGrp_Click" Style="{StaticResource ChipBtn}"/>
+                                                    </WrapPanel>
+                                                </Border>
+
+                                                <TextBlock Text="รอหัวตี้ที่หลุด" Style="{StaticResource FLabel}"/>
+                                                <Border Style="{StaticResource ChipBox}" Margin="0,0,0,8">
+                                                    <WrapPanel x:Name="ChipPartyWait">
+                                                        <RadioButton GroupName="PartyWait" Tag="6" Content="ทันที" Click="PartyWait_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyWait" Tag="60" Content="1 นาที" Click="PartyWait_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyWait" Tag="120" Content="2 นาที" Click="PartyWait_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyWait" Tag="180" Content="3 นาที" Click="PartyWait_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyWait" Tag="240" Content="4 นาที" Click="PartyWait_Click" Style="{StaticResource ChipBtn}"/>
+                                                        <RadioButton GroupName="PartyWait" Tag="300" Content="5 นาที" Click="PartyWait_Click" Style="{StaticResource ChipBtn}"/>
+                                                    </WrapPanel>
+                                                </Border>
+
+                                                <TextBlock x:Name="TxtPartyRuleHint" Text="หัวตี้ปรับกติกาได้ทันทีจากในแอป · ลูกตี้ดูค่าปัจจุบันของตี้ได้อย่างเดียว" Style="{StaticResource Label}" Margin="0"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,10">
+                                                    <Button x:Name="BtnPartyLeave" DockPanel.Dock="Right" Content="🏃 ออกจากปาร์ตี้" Click="PartyLeave_Click" Style="{StaticResource Btn2}" Padding="10,4" Visibility="Collapsed"/>
+                                                    <TextBlock x:Name="TxtPartyMembersHead" Text="👥  สมาชิกในปาร์ตี้" Style="{StaticResource CardTitle}" Margin="0"/>
+                                                </DockPanel>
+                                                <StackPanel x:Name="PnlPartyMembers"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- คอลัมน์ขวา: เพื่อน / คนชวนเข้าตี้ + บันทึกปาร์ตี้ -->
+                                    <StackPanel local:ResponsiveColumns.Column="1">
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <TextBlock x:Name="TxtPartyCandCount" DockPanel.Dock="Right" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="💌  เพื่อน &amp; คนที่ชวนเข้าตี้ได้" Style="{StaticResource CardTitle}" Margin="0"/>
+                                                </DockPanel>
+                                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                    <Border Style="{StaticResource ChipBox}" Margin="0,0,8,4">
+                                                        <WrapPanel x:Name="ChipPartyCand">
+                                                            <RadioButton GroupName="PartyCand" Tag="all" Content="ทั้งหมด" IsChecked="True" Checked="PartyCandFilter_Changed" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="PartyCand" Tag="friend" Content="เพื่อน" Checked="PartyCandFilter_Changed" Style="{StaticResource ChipBtn}"/>
+                                                            <RadioButton GroupName="PartyCand" Tag="map" Content="ในแมปนี้" Checked="PartyCandFilter_Changed" Style="{StaticResource ChipBtn}"/>
+                                                        </WrapPanel>
+                                                    </Border>
+                                                    <CheckBox x:Name="CbPartyOnlineOnly" Content="เฉพาะออนไลน์" IsChecked="True" Checked="PartyCandFilter_Changed" Unchecked="PartyCandFilter_Changed" VerticalAlignment="Center" Margin="4,0,8,4"/>
+                                                </WrapPanel>
+                                                <TextBox x:Name="TbPartyFind" TextChanged="PartyCandFind_Changed" Margin="0,0,0,10" AutomationProperties.Name="ค้นหาชื่อเพื่อนหรือผู้เล่น"/>
+                                                <StackPanel x:Name="PnlPartyCandidates"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="📜  เหตุการณ์ปาร์ตี้ล่าสุดในเกม" Style="{StaticResource CardTitle}"/>
+                                                <StackPanel x:Name="PnlPartyLog"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </local:ResponsiveColumns>
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>

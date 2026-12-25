@@ -134,10 +134,25 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
           if (name) o.killer = { name: String(name), lv: e && e.lv > 0 ? String(e.lv) : null, kind: (e ? k && k.kind : f.kind) || null }; } } catch (e) { }
       o.otherWin = wins.some(w => w.dataset.sq !== 'fallen');
       o.loading = !o.zone && !o.charSel && !o.server && !o.login && /\d+%/.test(document.body.innerText.slice(0, 400));
-      // ผู้เล่นคนอื่นในแมปเดียวกัน (แชนแนลเดียวกัน) · อยู่ปาร์ตี้ไหม · แชนแนลที่อยู่ (ระบบย้าย CH)
+      // ผู้เล่นคนอื่นในแมปเดียวกัน (แชนแนลเดียวกัน · แยกคนในปาร์ตี้ออก) · อยู่ปาร์ตี้ไหม · แชนแนลที่อยู่ (ระบบย้าย CH)
       try { const R = window.NC && NC.Net && NC.Net.remotes, g = window.__nc?.game, W = window.NC && NC.OnlineWorld, s = W && W.snap && W.snap.self;
-        if (R && g) { let n = 0; for (const r of R.values()) if (r && r.map === g.mapId && !r.gwHide && !r.dd && !(r.dead > 0)) n++; o.others = String(n); }
-        o.inParty = !!(s && s.party && s.party.id); o.ch = window.NC && NC.OnlineChannels ? NC.OnlineChannels.current() : null; } catch (e) {}
+        const pid = s && s.party && s.party.id, pMems = new Set(), pNames = new Set();
+        const addMem = m => { if (!m) return;
+          if (typeof m === 'string') pMems.add(m);
+          else { for (const k of ['id', 'uid', 'heroId', 'cid', 'playerId']) if (m[k] != null) pMems.add(String(m[k])); if (m.name) pNames.add(String(m.name)); } };
+        const pObj = (s && s.party) || (NC.Party && NC.Party.state) || null;
+        for (const m of (pObj && (pObj.members || pObj.list || pObj.roster)) || []) addMem(m);
+        const isAlly = r => !!(pid && (
+          (r.partyId != null && r.partyId === pid)
+          || (r.party && r.party.id === pid)
+          || (r.id != null && pMems.has(String(r.id)))
+          || (r.uid != null && pMems.has(String(r.uid)))
+          || (r.heroId != null && pMems.has(String(r.heroId)))
+          || (r.name && pNames.has(String(r.name)))));
+        if (R && g) { let n = 0, np = 0;
+          for (const r of R.values()) if (r && r.map === g.mapId && !r.gwHide && !r.dd && !(r.dead > 0)) { if (isAlly(r)) np++; else n++; }
+          o.others = String(n); o.partyHere = String(np); }
+        o.inParty = !!pid; o.ch = window.NC && NC.OnlineChannels ? NC.OnlineChannels.current() : null; } catch (e) {}
       // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่ง (event bossRace "down" / "gone"): จำไว้ แอปจะได้ไม่ไปหาหรือยืนรอบอสที่ไม่อยู่แล้ว
       try { const O = window.NC && NC.Online; if (O && O.on && !window.__ncBossDownHook) { window.__ncBossDownHook = 1; window.__ncBossDown = window.__ncBossDown || {};
         O.on('event', ev => { try { if (ev && ev.type === 'bossRace' && (ev.phase === 'down' || ev.phase === 'gone') && ev.key)
@@ -453,6 +468,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             LootFlipFixes = Int(Str("lootFlip")),
             WindowOpen = screen == GameScreen.InGame && B("otherWin"),
             OthersOnMap = Int(Str("others")),
+            PartyOnMap = Int(Str("partyHere")) ?? 0,
             PageUpSeconds = o.TryGetProperty("up", out var upv) && upv.ValueKind == JsonValueKind.Number ? upv.GetInt64() : null,
             BossesNear = o.TryGetProperty("bossNear", out var bn) && bn.ValueKind == JsonValueKind.Array ? [.. bn.EnumerateArray().Select(x => x.GetString() ?? "")] : null,
             FightingBoss = Str("fightBoss"),
@@ -583,11 +599,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 ApplyGameAutoCmd c => await ApplyGameAuto(c.Config, ct),
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
                 ChangeChannelCmd c => await ChangeChannel(c, ct),
+                WarpToFriendCmd c => await WarpToFriend(c, ct),
                 UseBoostCmd c => await UseBoost(c, ct),
                 WalkToCampCmd c => await WalkToCamp(c, ct),
                 WarpToCampCmd c => await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true),
-                // แมปที่รู้รหัส (แมปบอส/ชั้นดันเจี้ยน): ใช้ระบบเส้นทางของเกมตรง ๆ วาร์ปตรงได้ก็วาร์ป ไม่ได้ก็วาร์ปจุดใกล้สุดแล้วเดิน
-                TravelCmd { Map.Id: { Length: > 0 } } c => await TravelById(c, ct),
+                // แมปที่รู้รหัส (แมปบอส/ชั้นดันเจี้ยน) หรือแมปพิเศษไม่มีโซนในแผนที่ (Region ว่าง): ใช้ระบบเส้นทางของเกมตรง ๆ
+                TravelCmd c when c.Map.Id is { Length: > 0 } || string.IsNullOrEmpty(c.Map.Region) => await TravelById(c, ct),
                 TravelCmd c => await Travel(c, ct),
                 HuntBossCmd c => await HuntBoss(c, ct),
                 EnterDungeonCmd c => await EnterDungeon(c, ct),
@@ -721,7 +738,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
     /// <summary>การ์ดแจ้งเตือนมุมจอ (คำขอเป็นเพื่อน ฯลฯ): กด Esc ไม่ปิด ต้องกด "ไว้ทีหลัง ×" · ไม่กดรับ/ไม่รับแทนผู้เล่น</summary>
     const string NotifyLater = "#sq [data-sq=notify] [data-nn=later]";
     /// <summary>ปุ่ม × ที่แถบหัวหน้าต่าง</summary>
-    const string WindowCloseBtn = "#sq .win [data-sqb=close]";
+    const string WindowCloseBtn = "#sq .win [data-sqb=close], .kw-panel:not([hidden]) .kw-x";
 
     async Task<CommandResult> CloseWindows(CancellationToken ct)
     {
@@ -742,8 +759,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     /// <summary>ชื่อหน้าต่างที่เปิดอยู่ (จดลงบันทึก ไว้ดูว่าอะไรค้าง)</summary>
     async Task<string> OpenWindowNames(CancellationToken ct) => await EvalAsync<string>("""
-        (() => [...document.querySelectorAll('#sq .win')].filter(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0)
-          .map(w => (w.querySelector('.tb') || w).textContent.replace(/\s+/g, ' ').trim().slice(0, 60) || w.dataset.sq || '?').join(' | '))()
+        (() => [...document.querySelectorAll('#sq .win, .kw-panel')].filter(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0)
+          .map(w => (w.querySelector('.tb, .kw-title') || w).textContent.replace(/\s+/g, ' ').trim().slice(0, 60) || w.dataset.sq || w.id || '?').join(' | '))()
         """, ct) ?? "";
 
     async Task<CommandResult> SelectAllMonsters(CancellationToken ct)
@@ -960,6 +977,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
               const coins = g.player.coins ?? g.player.gold ?? 0;
               let best = null;
               if (allowWarp && K && K.warpOf) for (const id of Object.keys(NC.MAPS)) {
+                const W = NC.MapWin, pins = (W && W.pins && W.pins()) || {};
+                const rt = W && W.rootOf && W.rootOf(id), rg = W && W.regOf && W.regOf(id);
+                if (!rt || !rg || !pins[rt]) continue;
                 let w = null; try { w = K.warpOf(id); } catch (e) {}
                 if (!w || w.cost == null || coins < w.cost) continue;
                 const p = R.pathTo(id, to); if (!p) continue;
@@ -1204,11 +1224,16 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     let ex = null; try { ex = web ? NC.JobFit.mapExp(web, id, p.lv) : null; } catch (e) {}
                     let path = null; try { path = id === g.mapId ? [id] : NC.MapRoute.pathTo(g.mapId, id); } catch (e) {}
                     const way = [...(path || []), id];
+                    let regName = RN[reg] || reg || '';
+                    let root = null; try { root = W && W.rootOf ? W.rootOf(id) : null; } catch (e) {}
+                    let hasPin = false; try { hasPin = !!(root && W && W.pins && (W.pins() || {})[root]); } catch (e) {}
+                    let specialDun = !reg || !regName || !hasPin || /^ng_|^elite/i.test(id) || !!(M.elite || M.nightGlass || M.special);
                     const needMine = Math.max(0, ...way.map(k => (NC.MAPS[k] || {}).mineLv || 0));
                     let blocked = null;
                     if (needMine > mine) blocked = `ต้องขุดแร่ Lv ${needMine} (ตอนนี้ Lv ${mine})`;
                     else if (QN && QN.shut && way.some(k => { try { return QN.shut(k); } catch (e) { return false; } })) blocked = 'เหมืองปิดอยู่ (เข้าได้ทางระบบเหมืองเท่านั้น)';
                     else if (!path) blocked = 'ยังไม่มีเส้นทางไปแมปนี้';
+                    else if (specialDun) blocked = 'ดันพิเศษ / ต้องเข้าผ่านประตูหรือเงื่อนไขเฉพาะของเกม';
                     let spawns = 0;
                     for (const s of (M.spawns || [])) spawns += (s && s[1]) || 0;
                     const matDrops = [];
@@ -1239,7 +1264,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                         arr.forEach((x, idx) => matDrops.push({ id: x.id, name: x.name, base: x.base, rate: Math.round(x.rate * 10000) / 10000, core: x.rate >= 0.04 || (!anyCore && idx === 0) }));
                       }
                     }
-                    out.push({ id, name: M.name, region: RN[reg] || reg || '', lo: lv[0] || 0, hi: lv[1] || 0, dun: !!(M.dungeon || M.dungeonFloor || M.parent),
+                    out.push({ id, name: M.name, region: regName, lo: lv[0] || 0, hi: lv[1] || 0, dun: !!(M.dungeon || M.dungeonFloor || M.parent || specialDun),
                       parent: M.parent && NC.MAPS[M.parent] ? NC.MAPS[M.parent].name : null, exp: ex == null || isNaN(ex) ? null : Math.round(ex * 100),
                       els: (info.els || []).map(TH), weak: (info.good || []).map(TH), resist: (info.bad || []).map(TH), mineLv: needMine || null, blocked, rank: rank[id] || null, fit: fitOf(id),
                       spawns: Math.round(spawns * 10) / 10, matDrops });
@@ -1588,11 +1613,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     // ---------- ย้าย CH ----------
 
-    sealed record ChannelPick(string? Here, int? HereHeroes, string? Pick, int Free, int Count, string? Err);
+    sealed record ChannelPick(string? Here, int? HereHeroes, string? Pick, int? PickHeroes, int Free, int Count, string? Err);
 
-    /// <summary>จำนวนคนในแมปฟาร์มของทุก CH (ระบบแชนแนลของเกม) แล้วเลือก CH ที่แมปนั้นไม่มีใคร:
-    /// เครื่องเดียวกับที่อยู่ก่อน แล้ว CH ที่ทั้ง CH คนน้อยสุด (คนน้อย = โอกาสมีคนเข้าแมปน้อย)</summary>
-    async Task<ChannelPick> ReadChannels(string mapId, CancellationToken ct, bool allowOccupied = false)
+    /// <summary>จำนวนคนในแมปฟาร์มของทุก CH (ระบบแชนแนลของเกม) แล้วเลือก CH ที่แมปนั้นไม่มีใครก่อน:
+    /// ถ้าไม่มี CH ไหนว่างเลย เลือก CH ที่แมปนี้มีคนน้อยที่สุด (เฉพาะ CH ที่คนนอกตี้น้อยกว่าที่นี่)</summary>
+    async Task<ChannelPick> ReadChannels(string mapId, CancellationToken ct, bool allowOccupied = false, int keepHereHeroes = 1, int? maxFallbackHeroes = null)
     {
         await EvalAsync<bool>($$"""
             (() => { const C = window.NC && NC.OnlineChannels; window.__ncHop = null;
@@ -1600,11 +1625,27 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
               C.loads({{JsonSerializer.Serialize(mapId)}}).then(L => {
                 const rows = L.channels || [], here = rows.find(r => r.here), grp = (here && here.group) || '';
                 const allowOcc = {{(allowOccupied ? "true" : "false")}};
-                const free = rows.filter(r => !r.here && !r.full && (allowOcc || (!r.estimated && r.heroes === 0)))
-                  .sort((a, b) => ((a.heroes === 0 ? 0 : 1) - (b.heroes === 0 ? 0 : 1))
-                    || (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1))
+                const maxFb = {{(maxFallbackHeroes is { } mf ? mf.ToString() : $"(here && here.heroes != null ? Math.max(0, here.heroes - {keepHereHeroes} - 1) : 0)")}};
+                const empty = rows.filter(r => !r.here && !r.full && !r.estimated && r.heroes === 0)
+                  .sort((a, b) => (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1))
                     || ((a.world ?? 1e9) - (b.world ?? 1e9)) || (a.ch - b.ch));
-                window.__ncHop = JSON.stringify({ here: here ? here.ch : C.current(), hereHeroes: here ? here.heroes : null, pick: free.length ? free[0].ch : null, free: free.length, count: rows.length });
+                let chosen = empty[0] || null;
+                if (!chosen && (allowOcc || maxFb >= 1)) {
+                  const occ = rows.filter(r => !r.here && !r.full && (allowOcc || (!r.estimated && r.heroes <= maxFb)))
+                    .sort((a, b) => ((a.estimated ? 1 : 0) - (b.estimated ? 1 : 0))
+                      || ((a.heroes ?? 1e9) - (b.heroes ?? 1e9))
+                      || (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1))
+                      || ((a.world ?? 1e9) - (b.world ?? 1e9)) || (a.ch - b.ch));
+                  chosen = occ[0] || null;
+                }
+                window.__ncHop = JSON.stringify({
+                  here: here ? here.ch : C.current(),
+                  hereHeroes: here ? here.heroes : null,
+                  pick: chosen ? chosen.ch : null,
+                  pickHeroes: chosen && chosen.heroes != null ? chosen.heroes : null,
+                  free: empty.length,
+                  count: rows.length
+                });
               }).catch(e => { window.__ncHop = JSON.stringify({ err: String((e && e.message) || e) }); });
               return true; })()
             """, ct);
@@ -1617,9 +1658,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             var r = d.RootElement;
             string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             int? I(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
-            return new ChannelPick(S("here"), I("hereHeroes"), S("pick"), I("free") ?? 0, I("count") ?? 0, S("err"));
+            return new ChannelPick(S("here"), I("hereHeroes"), S("pick"), I("pickHeroes"), I("free") ?? 0, I("count") ?? 0, S("err"));
         }
-        return new ChannelPick(null, null, null, 0, 0, "เกมไม่ตอบจำนวนคนในแต่ละ CH ใน 20 วิ");
+        return new ChannelPick(null, null, null, null, 0, 0, "เกมไม่ตอบจำนวนคนในแต่ละ CH ใน 20 วิ");
     }
 
     Task<string?> ChannelWhy(string ch, CancellationToken ct) =>
@@ -1627,6 +1668,110 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     /// <summary>มีคนอื่นในแมปฟาร์ม: ดูก่อนว่ามี CH ว่างไหม (ไม่มีก็ฟาร์มต่อ ไม่วาร์ป) → วาร์ปกลับฐาน → ปิด AUTO (ฐานไม่มีมอน)
     /// → รอให้พ้นการต่อสู้ → อ่านใหม่แล้วย้ายไป CH ที่แมปฟาร์มไม่มีใคร · แอปพากลับไปฟาร์มต่อเองในรอบถัดไป</summary>
+    async Task<CommandResult> WarpToFriend(WarpToFriendCmd c, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(c.FriendName)) return CommandResult.Fail("ยังไม่ได้ระบุชื่อหัวตี้");
+        var startMap = await Zone(ct) ?? "";
+        await CloseWindows(ct);
+        bool win = false;
+        // กดปุ่ม "เพื่อน" บนเมนูบนตรง ๆ ก่อน ถ้าไม่เจอค่อยกด P เปิดหน้าต่างปาร์ตี้แล้วตรวจ/สลับไปหน้า "เพื่อน"
+        if (await ClickRegex(@"^\s*เพื่อน\s*$", ct, "#sq button, #sq [role=button], #sq .btn, #sq a"))
+        {
+            for (int i = 0; i < 6 && !win; i++) { await Wait(150, ct); win = await AnyWindowOpen(ct); }
+        }
+        if (!win)
+        {
+            await Key("p", ct);
+            for (int i = 0; i < 10 && !win; i++) { await Wait(150, ct); win = await AnyWindowOpen(ct); }
+            if (!win) return CommandResult.Fail("กด P เปิดหน้าต่างปาร์ตี้/เพื่อนไม่ขึ้น");
+            // เกมจำหน้าล่าสุดในหน้าต่าง P ไว้: ถ้าเปิดมาอยู่หน้า "เพื่อน" แล้ว (pg-friends แสดงอยู่) ไม่ต้องหาปุ่มสลับหน้า
+            bool alreadyFriends = await EvalAsync<bool>("""
+                (() => {
+                  const pg = document.querySelector('#sq .win[data-sq=party] [data-f=pg-friends]');
+                  if (pg && !pg.closest('[hidden]') && getComputedStyle(pg).display !== 'none' && pg.getBoundingClientRect().width > 0) return true;
+                  const kw = document.querySelector('.kw-panel:not([hidden]) [data-pwtab=friends].on, .kw-panel:not([hidden]) [data-chtab=fr].on');
+                  return !!kw;
+                })()
+                """, ct);
+            if (!alreadyFriends)
+            {
+                bool clickedFriendTab =
+                    await ClickRegex(@"^\s*เพื่อน", ct, "#sq .win button, #sq .win [role=button], #sq .win .btn, #sq .win a")
+                    || await ClickSelector(".kw-panel:not([hidden]) [data-pwtab=friends], .kw-panel:not([hidden]) [data-chtab=fr]", ct);
+                if (!clickedFriendTab)
+                {
+                    await CloseWindows(ct);
+                    return CommandResult.Fail("ไม่เจอปุ่ม \"เพื่อน\" ในหน้าต่างปาร์ตี้");
+                }
+            }
+        }
+
+        string pos = "";
+        for (int attempt = 0; attempt < 10 && string.IsNullOrEmpty(pos); attempt++)
+        {
+            await Wait(150, ct);
+            pos = await EvalAsync<string>($$"""
+                (() => { const want = {{JsonSerializer.Serialize(c.FriendName.Trim())}}.toLowerCase();
+                  for (const w of document.querySelectorAll('#sq .win, .kw-panel')) {
+                    if (w.closest('[hidden]') || w.getBoundingClientRect().width < 1) continue;
+                    const btns = [...w.querySelectorAll('button, [role=button], .btn')].filter(b => !b.closest('[hidden]') && b.textContent.trim() === 'วาร์ป' && b.getBoundingClientRect().width > 0);
+                    for (const b of btns) {
+                      let row = b.parentElement;
+                      for (let i = 0; i < 5 && row && row !== w; i++) {
+                        const txt = (row.textContent || '').trim().toLowerCase();
+                        if (txt.includes(want) && row.querySelectorAll('button, [role=button], .btn').length <= 6) {
+                          const dis = !!b.disabled || b.classList.contains('disabled') || getComputedStyle(b).pointerEvents === 'none';
+                          const r = b.getBoundingClientRect();
+                          return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, dis });
+                        }
+                        row = row.parentElement;
+                      }
+                    }
+                  }
+                  return ''; })()
+                """, ct) ?? "";
+        }
+        if (string.IsNullOrEmpty(pos))
+        {
+            await CloseWindows(ct);
+            return CommandResult.Fail($"ไม่พบปุ่ม \"วาร์ป\" ของ {c.FriendName} ในหน้าเพื่อน");
+        }
+        using var pd = JsonDocument.Parse(pos);
+        if (pd.RootElement.GetProperty("dis").GetBoolean())
+        {
+            await CloseWindows(ct);
+            return CommandResult.Fail($"ปุ่ม \"วาร์ป\" ของ {c.FriendName} กดไม่ได้ตอนนี้");
+        }
+
+        if (!await ClickAt(pos, ct))
+        {
+            await CloseWindows(ct);
+            return CommandResult.Fail($"กดปุ่ม \"วาร์ป\" ของ {c.FriendName} ไม่สำเร็จ");
+        }
+        string? curMap = null, curCh = null;
+        for (int i = 0; i < 40; i++)
+        {
+            await Wait(250, ct);
+            curMap = await Zone(ct);
+            curCh = await EvalAsync<string>("(window.NC && NC.OnlineChannels && NC.OnlineChannels.current()) || ''", ct);
+            bool leftStart = !string.IsNullOrEmpty(curMap) && !string.Equals(curMap, startMap, StringComparison.Ordinal);
+            bool mapOk = c.TargetMap == null ? (curMap != null && !_s.CampNames.Contains(curMap)) : string.Equals(curMap, c.TargetMap.Name, StringComparison.Ordinal);
+            bool chOk = string.IsNullOrEmpty(c.TargetChannel) || string.Equals(curCh, c.TargetChannel, StringComparison.Ordinal);
+            if ((mapOk || leftStart && c.TargetMap != null && !_s.CampNames.Contains(curMap!)) && chOk) break;
+        }
+        await CloseWindows(ct);
+        if (!string.IsNullOrEmpty(c.TargetChannel) && !string.Equals(curCh, c.TargetChannel, StringComparison.Ordinal))
+            return CommandResult.Fail($"วาร์ปหน้าเพื่อนแล้วแต่ยังอยู่ CH {curCh} (หัวตี้อยู่ CH {c.TargetChannel})");
+        // ต้องย้ายออกจากแมปเดิมจริงเท่านั้น (เดิมอยู่แมปมอนอื่นที่ไม่ใช่ camp และกดไม่ติด ดันถือว่าสำเร็จแล้ววนค้าง)
+        bool movedMap = !string.IsNullOrEmpty(curMap) && !string.Equals(curMap, startMap, StringComparison.Ordinal);
+        if (c.TargetMap != null && !string.Equals(curMap, c.TargetMap.Name, StringComparison.Ordinal) && movedMap && !_s.CampNames.Contains(curMap ?? ""))
+            return CommandResult.Success($"วาร์ปหน้าเพื่อนมาอยู่ที่ {curMap}");
+        return c.TargetMap == null && (movedMap || !string.IsNullOrEmpty(curMap) && !_s.CampNames.Contains(curMap))
+            || c.TargetMap != null && string.Equals(curMap, c.TargetMap.Name, StringComparison.Ordinal)
+            ? CommandResult.Success($"วาร์ปหน้าเพื่อนตาม {c.FriendName} แล้ว")
+            : CommandResult.Fail($"กดวาร์ปหน้าเพื่อนแล้วแต่ยังอยู่ที่ {curMap}");
+    }
+
     async Task<CommandResult> ChangeChannel(ChangeChannelCmd c, CancellationToken ct)
     {
         await StopQuestAuto(ct);
@@ -1634,15 +1779,40 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (mapId == "") return CommandResult.Fail("ไม่รู้ว่าอยู่แมปไหน");
         int moveWait = await EvalAsync<int>("(() => { const s = window.NC && NC.Online && NC.Online.snap && NC.Online.snap.self; return Math.max(0, Math.ceil(((+(s && s.channelMoveAt) || 0) + 300000 - Date.now()) / 1000)); })()", ct);
         if (moveWait > 0) return CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {moveWait} วิ)") with { ChannelWaitSeconds = moveWait };
-        var first = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted);
-        if (first.Err != null) return CommandResult.Fail(first.Err);
-        if (!c.ForDepleted && first.HereHeroes is <= 1) return CommandResult.Fail("คนอื่นออกจากแมปไปแล้ว");
-        if (first.Pick == null) return CommandResult.Fail($"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่าง (ดู {first.Count} CH)");
-        var why0 = await ChannelWhy(first.Pick, ct) ?? "";
-        if (why0 != "" && !Regex.IsMatch(why0, "ต่อสู้|ร่ายเวท")) return CommandResult.Fail(why0);
+
+        string? wantCh = c.TargetChannel is { Length: > 0 } tc ? tc : null;
+        string? from = null;
+        int freeCount = 0;
+        int? pickHeroes = null;
+        int keepHeroes = 1 + Math.Max(0, c.PartyHere);
+        int maxFallback = 0;
+        if (wantCh == null)
+        {
+            var first = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted, keepHereHeroes: keepHeroes);
+            if (first.Err != null) return CommandResult.Fail(first.Err);
+            int strangers = first.HereHeroes is { } hh ? Math.Max(0, hh - keepHeroes) : 0;
+            if (!c.ForDepleted && strangers < Math.Max(1, c.MinOthers))
+                return CommandResult.Fail(strangers == 0 ? "คนอื่นออกจากแมปไปแล้ว" : $"คนอื่นเหลือน้อยกว่า {Math.Max(1, c.MinOthers)} คนแล้ว");
+            maxFallback = Math.Max(0, strangers - 1);
+            if (first.Pick == null)
+                return CommandResult.Fail(strangers > 1
+                    ? $"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่างหรือคนน้อยกว่า {strangers} คน (ดู {first.Count} CH)"
+                    : $"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่าง (ดู {first.Count} CH)");
+            var why0 = await ChannelWhy(first.Pick, ct) ?? "";
+            if (why0 != "" && !Regex.IsMatch(why0, "ต่อสู้|ร่ายเวท")) return CommandResult.Fail(why0);
+            from = first.Here;
+        }
+        else
+        {
+            from = await EvalAsync<string>("(window.NC && NC.OnlineChannels && NC.OnlineChannels.current()) || ''", ct);
+            if (string.Equals(from, wantCh, StringComparison.Ordinal)) return CommandResult.Success($"อยู่ CH {wantCh} แล้ว");
+            var why0 = await ChannelWhy(wantCh, ct) ?? "";
+            if (why0 != "" && !Regex.IsMatch(why0, "ต่อสู้|ร่ายเวท")) return CommandResult.Fail(why0);
+        }
 
         await CloseWindows(ct);
-        if (!_s.CampNames.Contains(await Zone(ct) ?? ""))
+        bool alreadyAtCamp = _s.CampNames.Contains(await Zone(ct) ?? "");
+        if (!alreadyAtCamp)
         {
             var t = await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true);
             if (!t.Ok) return CommandResult.Fail("กลับฐานไม่ได้: " + t.Detail);
@@ -1655,26 +1825,35 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             if (!arrived) return CommandResult.Fail("วาร์ปแล้วแต่ไม่ถึงฐานใน 60 วิ");
         }
         if (await AutoIsOn(ct)) await PressAutoAsync(false, ct); // ฐานไม่มีมอน ปิดได้ ไม่ใช่กลางการสู้
-        // ยืนรอที่ฐานให้ครบเวลาที่ตั้ง (ค่าตั้งต้น 60 วิ): หน้าเกมบอกว่าพ้นการต่อสู้แล้วหลัง 5 วิ
-        // แต่เซิร์ฟเวอร์ยังถือว่าสู้อยู่และไม่ให้ย้าย (12 ธ.ค. "ตัวละครยังอยู่ในการต่อสู้")
-        await Task.Delay(TimeSpan.FromSeconds(c.WaitSeconds), ct);
+        // เพิ่งกลับจากแมปมอน → ยืนรอที่ฐานให้ครบเวลาที่ตั้ง (ค่าตั้งต้น 60 วิ) ให้เซิร์ฟเวอร์พ้นสถานะต่อสู้
+        // อยู่ฐานตั้งแต่แรกแล้ว → ไม่ต้องรอ 60 วิเปล่า (ลูป ChannelWhy ด้านล่างเช็ก "ต่อสู้/รออีก" ให้ต่อ)
+        if (!alreadyAtCamp)
+            await Task.Delay(TimeSpan.FromSeconds(c.WaitSeconds), ct);
 
-        var pick = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted);
-        if (pick.Err != null) return CommandResult.Fail(pick.Err);
-        if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่างเต็มหมด (ดู {pick.Count} CH)");
-        var why = await ChannelWhy(pick.Pick, ct) ?? "";
+        string targetCh;
+        if (wantCh != null) targetCh = wantCh;
+        else
+        {
+            var pick = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted, maxFallbackHeroes: c.ForDepleted ? int.MaxValue : maxFallback);
+            if (pick.Err != null) return CommandResult.Fail(pick.Err);
+            if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่าง/คนน้อยกว่าเดิมเต็มหมด (ดู {pick.Count} CH)");
+            from = pick.Here ?? from;
+            freeCount = pick.Free;
+            pickHeroes = pick.PickHeroes;
+            targetCh = pick.Pick;
+        }
+        var why = await ChannelWhy(targetCh, ct) ?? "";
         for (int i = 0; i < 15 && Regex.IsMatch(why, "ต่อสู้|ร่ายเวท|รออีก"); i++)
         {
             await Wait(2000, ct);
-            why = await ChannelWhy(pick.Pick, ct) ?? "";
+            why = await ChannelWhy(targetCh, ct) ?? "";
         }
         if (why != "") return CommandResult.Fail(why);
 
-        var from = pick.Here ?? first.Here;
         await EvalAsync<bool>($$"""
             (() => { const C = NC.OnlineChannels, O = NC.Online; window.__ncHopRes = null; window.__ncHopMsg = '';
               if (!window.__ncHopL && O && O.on) { window.__ncHopL = 1; O.on('channel', e => { if (e && e.state !== 'moving') window.__ncHopMsg = e.message || e.state; }); }
-              Promise.resolve(C.to({{JsonSerializer.Serialize(pick.Pick)}})).then(ok => { window.__ncHopRes = ok ? 'ok' : 'no'; })
+              Promise.resolve(C.to({{JsonSerializer.Serialize(targetCh)}})).then(ok => { window.__ncHopRes = ok ? 'ok' : 'no'; })
                 .catch(e => { window.__ncHopRes = 'no'; window.__ncHopMsg = String((e && e.message) || e); });
               return true; })()
             """, ct);
@@ -1685,8 +1864,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             res = await EvalAsync<string>("window.__ncHopRes || ''", ct);
         }
         var now = await EvalAsync<string>("(window.NC && NC.OnlineChannels && NC.OnlineChannels.current()) || ''", ct);
-        if (res == "ok" && now == pick.Pick)
-            return CommandResult.Success($"ย้าย CH {from} → {now} ({c.FarmMap.Name} ที่ CH นี้ไม่มีคน · ว่าง {pick.Free} CH)");
+        if (res == "ok" && now == targetCh)
+            return CommandResult.Success(wantCh != null
+                ? $"ย้ายตามหัวตี้ CH {from} → {now}"
+                : freeCount > 0
+                    ? $"ย้าย CH {from} → {now} ({c.FarmMap.Name} ที่ CH นี้ไม่มีคน · ว่าง {freeCount} CH)"
+                    : $"ย้าย CH {from} → {now} ({c.FarmMap.Name} ไม่มี CH ว่าง · ไป CH ที่คนน้อยสุด{(pickHeroes is { } ph ? $" {ph} คน" : "")})");
         var msg = await EvalAsync<string>("window.__ncHopMsg || ''", ct);
         return CommandResult.Fail(string.IsNullOrEmpty(res) ? "ย้าย CH ไม่เสร็จใน 90 วิ" : "เกมไม่ให้ย้าย CH" + (string.IsNullOrEmpty(msg) ? "" : ": " + msg));
     }
@@ -1708,7 +1891,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         await EvalAsync<bool>("(() => { const e = document.querySelector('#sq [data-a=autoT] [data-f=afon]'); return !!e && !e.hidden; })()", ct);
 
     async Task<bool> AnyWindowOpen(CancellationToken ct) =>
-        await EvalAsync<bool>("[...document.querySelectorAll('#sq .win')].some(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0)", ct);
+        await EvalAsync<bool>("[...document.querySelectorAll('#sq .win, .kw-panel')].some(w => !w.closest('[hidden]') && w.getBoundingClientRect().width > 0)", ct);
 
     async Task<bool> IsVisibleText(string selector, string text, CancellationToken ct) =>
         await EvalAsync<bool>($"[...document.querySelectorAll({JsonSerializer.Serialize(selector)})].some(e => e.getBoundingClientRect().width > 0 && e.textContent.trim() === {JsonSerializer.Serialize(text)})", ct);
@@ -1875,6 +2058,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             "y" => ("KeyY", 89, "y"),
             "t" => ("KeyT", 84, "t"),
             "i" => ("KeyI", 73, "i"),
+            "p" => ("KeyP", 80, "p"),
             _ => (key, 0, null),
         };
         ct.ThrowIfCancellationRequested();
