@@ -258,6 +258,10 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         let t = g && g.target;
         if (!(alive(t) && isBoss(t) && g.time - (g.targetT || 0) < 8)) t = es.filter(e => alive(e) && isBoss(e) && far(e) < 900).sort((a, b) => far(a) - far(b))[0];
         if (t) { o.fightBoss = String(t.stype || t.type || 'boss'); o.fightBossName = String(t.name || (N && N.MONSTERS[t.type] || {}).name || o.fightBoss); } } catch (e) {}
+      // ซานต้าต้องสาป (กิจกรรมล่าซานต้า): ยังไม่ตายอยู่ในแมปนี้ไหม · AUTO เล็งอยู่หรืออยู่ใกล้ตัวไหม · กล่องของวันนี้ครบแล้ว = ไม่นับ (เกมเลิกให้ไปตีก่อน)
+      try { const g = window.__nc?.game, p = g && g.player, H = window.NC && NC.SantaHunt;
+        if (g && p && H && H.on() && !H.full()) { const all = (g.enemies || []).filter(e => e && e.type === 'santa_hunt' && !e.dead && e.hp > 0), t = NC.Auto && NC.Auto.target;
+          o.santaSeen = all.length > 0; o.santaFight = all.some(e => e === t || Math.hypot(e.x - p.x, e.y - p.y) < 900); } } catch (e) {}
       // ชนิดมอนในแมปนี้ที่ AUTO ของเกมตั้งไว้ไม่ตี (หน้าต่าง AUTO "เฉพาะชนิดที่เลือก") → แอปสั่งตีทุกชนิดอีกรอบ
       try { const A = window.NC && NC.Auto, g = window.__nc?.game, off = A && A.set && A.set.off;
         if (Array.isArray(off) && g && g.enemies) { const t = new Set(); for (const e of g.enemies) if (e && e.type && !e.dummy && off.includes(e.type)) t.add(e.type); o.skipMons = String(t.size); } } catch (e) {}
@@ -473,6 +477,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             BossesNear = o.TryGetProperty("bossNear", out var bn) && bn.ValueKind == JsonValueKind.Array ? [.. bn.EnumerateArray().Select(x => x.GetString() ?? "")] : null,
             FightingBoss = Str("fightBoss"),
             FightingBossName = Str("fightBossName"),
+            SantaSeen = B("santaSeen"),
+            SantaFight = B("santaFight"),
             Room = ParseRoom(o),
             BossNews = o.TryGetProperty("bossNews", out var bw) && bw.ValueKind == JsonValueKind.Array
                 ? [.. bw.EnumerateArray().Select(x => new BossSpotNews(x[0].GetString() ?? "", x[1].GetString() ?? "", x[2].GetString() ?? ""))] : null,

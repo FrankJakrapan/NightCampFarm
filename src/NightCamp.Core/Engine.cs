@@ -1208,7 +1208,8 @@ public sealed partial class Engine
     /// </summary>
     (string plan, GameCommand? cmd, (string key, ExpectKind kind, string? arg, TimeSpan timeout)? expect)? FightBossHold(Observation o, DateTimeOffset now)
     {
-        if (_fightBoss is not { } fb || !o.AutoOn || IsCamp(o.MapName)
+        (string Id, string Name)? fight = _fightBoss ?? (SantaHeld(o) ? SantaId : null);
+        if (fight is not { } fb || !o.AutoOn || IsCamp(o.MapName)
             || (_boss is { } hb && hb.BossId == fb.Id && OnTarget(o.MapName, Target))
             || (_boss == null && State.Avoid is { } fa && o.MapName == fa.From))
         {
@@ -1764,18 +1765,20 @@ public sealed partial class Engine
     /// จบล่าบอสแล้ว รายการมอนในเกมกลับเป็นแบบเดิมก่อนล่า
     /// · ทดสอบ EXP = ไม่ไปล่าบอสที่อื่น แต่บอสที่เกิดในแมปที่ทดสอบตีตามปกติ (เหมือนฟาร์มแมปนั้นจริง)
     /// </summary>
-    GameAutoConfig GameAutoWanted()
+    GameAutoConfig GameAutoWanted(Observation o, DateTimeOffset now)
     {
         var c = GameAutoFromSettings();
+        if (SantaChaseWanted(o, now)) return c with { SantaChase = true, Range = "map", Stand = false, Group = false };
+        if (State.BossKey != null && SantaHeld(o) && !SantaGivenUp) return c;
         if (State.TestQueue != null && State.BossKey == null) return c with { Boss = true };
-        return State.BossKey != null ? c with { BossOnly = true, Boss = true, Retaliate = true } : c;
+        return State.BossKey != null ? c with { BossOnly = true, Boss = true, Retaliate = true, Santa = false } : c;
     }
 
     GameAutoConfig GameAutoFromSettings() => new(
         _s.AutoAllMonsters, _s.AutoSkillMode is "all" or "only" or "basic" ? _s.AutoSkillMode : "all", _s.AutoSkillOff,
         _s.AutoRange == "near" ? "near" : "map", Math.Clamp(_s.AutoRadius / 100 * 100, 200, 2000),
         _s.AutoNoSteal, _s.AutoGroup, _s.AutoFlee, _s.AutoRetaliate, _s.AutoQuest, _s.AutoRise, _s.AutoWarpOut,
-        _s.AutoStand, _s.AutoRest, _s.AutoLoot is "fight" or "near" or "off" ? _s.AutoLoot : "near", _s.AutoBoss, KeepBuffs: _s.AutoKeepBuffs);
+        _s.AutoStand, _s.AutoRest, _s.AutoLoot is "fight" or "near" or "off" ? _s.AutoLoot : "near", _s.AutoBoss, KeepBuffs: _s.AutoKeepBuffs, Santa: _s.AutoSanta);
 
     /// <summary>
     /// ตั้งหน้าต่าง AUTO ของเกมตามหน้า "AUTO ในเกม" ของแอป: เมื่อค่าในแอปเปลี่ยน และทุกครั้งที่ถึงแมปฟาร์มใหม่
@@ -1844,7 +1847,7 @@ public sealed partial class Engine
     async Task<TickReport?> MaybeApplyGameAutoAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
         if (!_s.ManageGameAuto || State.Pending != null || o.MapName is not { Length: > 0 } map) return null;
-        var want = GameAutoWanted();
+        var want = GameAutoWanted(o, now);
         var sig = System.Text.Json.JsonSerializer.Serialize(want);
         // ถึงแมปใหม่ (ไม่ใช่ค่าย) = ตั้งอีกรอบ: หน้าต่าง AUTO เลือกมอนได้เฉพาะชนิดในแมปที่ยืนอยู่
         // (มอนทั้งหมด · ล่าบอสปิดมอนปกติของแมปนี้ · จบล่าบอสคืนมอนที่ปิดไว้ของแมปนั้น)
@@ -1862,8 +1865,10 @@ public sealed partial class Engine
         // เคยรอ 1 นาทีนับจากตั้งครั้งก่อน: จบล่าบอสแล้ววาร์ปมาแมปฟาร์ม มอนยังถูกปิดอยู่ ตัวละครยืนโดนรุมเกือบตาย
         // ค่าในแอปเปลี่ยนเฉย ๆ = เว้น 1 นาที และนอกค่ายรอเลือดเกิน 60% ก่อน
         bool modeFlip = State.AppliedGameAuto is { } prev && prev.Contains("\"BossOnly\":true") != want.BossOnly;
-        bool urgent = modeFlip || newMap || skipping;
-        var gap = modeFlip ? TimeSpan.Zero : newMap ? TimeSpan.FromSeconds(10) : skipping ? TimeSpan.FromSeconds(30)
+        // เห็นซานต้า/ซานต้าตายแล้ว: ขยายหรือคืนระยะล่าทันที ไม่งั้นซานต้าหายไปก่อน
+        bool santaFlip = State.AppliedGameAuto is { } had && had.Contains("\"SantaChase\":true") != want.SantaChase;
+        bool urgent = modeFlip || newMap || skipping || santaFlip;
+        var gap = modeFlip ? TimeSpan.Zero : newMap || santaFlip ? TimeSpan.FromSeconds(10) : skipping ? TimeSpan.FromSeconds(30)
             : State.AppliedGameAuto == sig ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(1);
         if (State.LastGameAutoTryUtc is { } t && now - t < gap) return null;
         if (!urgent && !IsCamp(map) && o.HpPercent is not > 60) return null;

@@ -84,7 +84,7 @@ public sealed partial class Engine
         PotionPlan = SpPlan = null;
         _storePut = null; // ของที่เลือกฝากเป็นของตัวเดิม
         _lastPlan = _lastMap = null; _lastScreen = null; _lastAuto = null;
-        _boss = null; _bossMap = null; _bossLook = null; _fightBoss = null;
+        _boss = null; _bossMap = null; _bossLook = null; _fightBoss = null; _santaSeenAt = null;
         _fightHoldSince = null; _fightHoldId = null; _fightHoldWarned = false;
         _mainLevelHoldUntil = null; _hopWaitNote = null; _fieldWarpNoGoldUntil = null;
         _sellRetryAt = default; _sellFails = 0;

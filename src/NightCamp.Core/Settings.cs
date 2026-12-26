@@ -375,6 +375,8 @@ public sealed class AppSettings
     public bool AutoGroup { get; set; }
     public bool AutoFlee { get; set; }
     public bool AutoRetaliate { get; set; } = true;
+    /// <summary>ฆ่าซานต้าต้องสาปที่เห็นในแมป (ช่วงกิจกรรม) ก่อนมอนอื่น</summary>
+    public bool AutoSanta { get; set; } = true;
     public bool AutoQuest { get; set; }
     public bool AutoRise { get; set; }
     public bool AutoWarpOut { get; set; }

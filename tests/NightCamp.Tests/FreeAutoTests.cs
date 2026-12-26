@@ -1279,6 +1279,69 @@ public sealed class FreeAutoTests : IDisposable
         Assert.False(back!.Boss);
     }
 
+    [Fact]
+    public async Task Santa_NearRange_WidensUntilHeDies_ThenRestores()
+    {
+        _s.ManageGameAuto = true;
+        _s.AutoRange = "near";
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(4));
+        Assert.Equal("near", AppliedAuto()[^1].Range);
+        _w.SantaSeen = true;
+        await Run(e, TimeSpan.FromSeconds(40));
+        Assert.True(AppliedAuto()[^1] is { Range: "map", Santa: true, SantaChase: true });
+        _w.SantaSeen = false;
+        await Run(e, TimeSpan.FromMinutes(1));
+        log.Dispose();
+        Assert.True(AppliedAuto()[^1] is { Range: "near", SantaChase: false });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Santa_FightHoldsShopTrip_OnlyWhenTicked(bool ticked)
+    {
+        _s.ManageGameAuto = true;
+        _s.AutoSanta = ticked;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(4));
+        Assert.All(AppliedAuto(), a => Assert.Equal(ticked, a.Santa));
+        _w.SantaSeen = _w.SantaFight = true;
+        _w.Weight = _w.WeightMax - 10;
+        int before = _w.Commands.Count;
+        await Run(e, TimeSpan.FromMinutes(2));
+        bool left = _w.Commands.Skip(before).Any(c => c.cmd is ShopTripCmd);
+        Assert.Equal(!ticked, left);
+        _w.SantaSeen = _w.SantaFight = false;
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Contains(_w.Commands.Skip(before), c => c.cmd is ShopTripCmd);
+    }
+
+    [Fact]
+    public async Task Santa_BossSpawns_KillsSantaFirst_ThenIgnoresSantaOnBossMap()
+    {
+        _s.ManageGameAuto = true;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(4));
+        _w.SantaSeen = _w.SantaFight = true;
+        AddBoss(TimeSpan.FromMinutes(40));
+        _w.BossHp = 40;
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(FakeWorld.Main, _w.Map);
+        Assert.DoesNotContain(AppliedAuto(), a => a.BossOnly);
+        _w.SantaSeen = _w.SantaFight = false;
+        await Run(e, TimeSpan.FromMinutes(3));
+        Assert.Equal(BossMapName, _w.Map);
+        _w.SantaSeen = _w.SantaFight = true;
+        await Run(e, TimeSpan.FromMinutes(1));
+        log.Dispose();
+        Assert.True(AppliedAuto()[^1] is { BossOnly: true, Santa: false });
+    }
+
     List<GameAutoConfig> AppliedAuto() => _w.Commands.Select(c => c.cmd).OfType<ApplyGameAutoCmd>().Select(a => a.Config).ToList();
 
     [Fact]
