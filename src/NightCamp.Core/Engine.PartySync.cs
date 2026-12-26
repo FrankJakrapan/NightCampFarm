@@ -6,8 +6,6 @@ public sealed partial class Engine
     string? _followPrevMap;
     DateTimeOffset _friendWarpCooldownUntil;
     DateTimeOffset _partyMaintainAt;
-    DateTimeOffset _goldTradeRetryAt;
-    DateTimeOffset _vaultDepositRetryAt;
 
     /// <summary>ไฟล์สื่อสารกลางระหว่าง 2 จอ (null = ไม่ได้เปิดใช้)</summary>
     public PartySyncStore? PartySync { get; set; }
@@ -180,55 +178,5 @@ public sealed partial class Engine
                 _log.Write("party_auto_accept", new { from = inc.FromName, ok = ar.Ok, detail = ar.Detail });
             }
         }
-    }
-
-    /// <summary>ขั้นตอนเทรดเงินส่วนเกินข้ามจอ (ผู้ส่ง→ผู้รับ) และฝากเงินส่วนเกินเข้าคลังร่วมไอดี (vault)</summary>
-    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? GoldTradeAndVaultStep(Observation o, DateTimeOffset now)
-    {
-        if (o.Screen != GameScreen.InGame || o.IsDead || o.Gold is not { } gold) return null;
-        var self = o.CharName is { Length: > 0 } cn ? cn : State.Character ?? _s.CharacterName;
-        var camp = _s.CampMap;
-
-        // 1) ฝั่งรับเทรดเงิน: มีคำขอที่ยังไม่หมดอายุส่งมาถึงเรา
-        if (PartySync != null && now >= _goldTradeRetryAt && PartySync.GetTradeRequest(self, now) is { } req
-            && !string.Equals(req.FromName, self, StringComparison.OrdinalIgnoreCase))
-        {
-            return ($"รับเทรดเงินส่วนเกิน {req.Amount:N0} จาก {req.FromName} ที่ {camp.Name}",
-                new TradeGoldCmd(req.FromName, 0, IsSender: false, camp),
-                ("gold-trade", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(90)));
-        }
-
-        // 2) ฝั่งส่งเทรดเงิน: เงินในตัวถึงเป้าที่ตั้งไว้ และตั้งชื่อคู่เทรดแล้ว
-        if (_s.GoldTradeOn && !string.IsNullOrWhiteSpace(_s.GoldTradeTargetName)
-            && now >= _goldTradeRetryAt
-            && _s.GoldTradeTriggerAt > 0
-            && gold >= _s.GoldTradeTriggerAt)
-        {
-            var sendAmt = gold - Math.Max(0, _s.GoldTradeKeep);
-            if (sendAmt > 0 && !string.IsNullOrWhiteSpace(self))
-            {
-                var targetName = _s.GoldTradeTargetName.Trim();
-                PartySync?.PublishTradeRequest(new GoldTradeRequest(self, targetName, sendAmt, o.Channel, IsCamp(o.MapName), now));
-                return ($"เงินถึง {gold:N0} · เทรดส่วนเกิน {sendAmt:N0} ให้ {targetName} ที่ {camp.Name}",
-                    new TradeGoldCmd(targetName, sendAmt, IsSender: true, camp),
-                    ("gold-trade", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(90)));
-            }
-        }
-
-        // 3) ฝากเงินส่วนเกินเข้าคลังร่วมไอดี (เฉพาะไอดีที่ปลดล็อกคลังแล้ว)
-        if (_s.VaultDepositOn && now >= _vaultDepositRetryAt
-            && _s.VaultDepositTriggerAt > 0
-            && gold >= _s.VaultDepositTriggerAt)
-        {
-            var depAmt = gold - Math.Max(0, _s.VaultDepositKeep);
-            if (depAmt > 0)
-            {
-                return ($"เงินถึง {gold:N0} · ฝากส่วนเกิน {depAmt:N0} เข้าคลังร่วมไอดี",
-                    new VaultDepositCmd(depAmt, camp),
-                    ("vault-deposit", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(45)));
-            }
-        }
-
-        return null;
     }
 }
