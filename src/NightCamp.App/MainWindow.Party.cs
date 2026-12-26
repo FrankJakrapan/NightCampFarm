@@ -69,7 +69,7 @@ public partial class MainWindow
         else BdPartyIncoming.Visibility = Visibility.Collapsed;
 
         bool canEditRules = p.InParty && p.IsLeader;
-        bool useSavedPreset = _settings.PartyAutoRejoin || _settings.PartySync == PartySyncMode.Leader || canEditRules;
+        bool useSavedPreset = _settings.PartySync == PartySyncMode.Leader || canEditRules;
         _partyUi = true;
         try
         {

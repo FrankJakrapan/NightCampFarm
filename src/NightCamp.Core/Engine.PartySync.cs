@@ -73,7 +73,7 @@ public sealed partial class Engine
         if (o.Channel is not { Length: > 0 } myCh || string.Equals(myCh, lch, StringComparison.Ordinal))
             return null;
 
-        if (_s.PartyWarpViaFriend && !ldr.AtCamp && !string.IsNullOrWhiteSpace(ldr.Character) && now >= _friendWarpCooldownUntil)
+        if (_s.PartyWarpViaFriend && !ldr.AtCamp && string.Equals(ldr.CurrentMap, target.Name, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(ldr.Character) && now >= _friendWarpCooldownUntil)
         {
             return ($"ลูกตี้ · อยู่ CH {myCh} (หัวตี้อยู่ CH {lch}) · กดวาร์ปหน้าเพื่อนตาม {ldr.Character}",
                 new WarpToFriendCmd(ldr.Character, lch, target),
@@ -96,7 +96,7 @@ public sealed partial class Engine
         if (_s.PartySync == PartySyncMode.Follower && _followLeader is { } ldr)
         {
             bool wrongCh = _s.PartyFollowChannel && ldr.Channel is { Length: > 0 } lch && o.Channel is { Length: > 0 } myCh && !string.Equals(myCh, lch, StringComparison.Ordinal);
-            if (_s.PartyWarpViaFriend && !ldr.AtCamp && !string.IsNullOrWhiteSpace(ldr.Character) && now >= _friendWarpCooldownUntil)
+            if (_s.PartyWarpViaFriend && !ldr.AtCamp && string.Equals(ldr.CurrentMap, target.Name, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(ldr.Character) && now >= _friendWarpCooldownUntil)
             {
                 return ($"{text} · กดวาร์ปหน้าเพื่อนตาม {ldr.Character}",
                     new WarpToFriendCmd(ldr.Character, _s.PartyFollowChannel ? ldr.Channel : null, target),

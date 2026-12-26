@@ -69,6 +69,39 @@ public sealed class MatQuotaTests
             new Dictionary<string, int> { ["mat_gold_string"] = 1400, ["mat_sun_plate"] = 700 });
 
         Assert.False(MatQuotaPlanner.IsMapSaturated(balanced, s, partial));
+
+        // ย่านวิหาร: 0.13/0.13 เต็มแล้ว ไม่ควรโดน 0.10/0.09 มารั้งไว้
+        var cathedral = new MapInfo("เมืองหอระฆัง", "ย่านวิหาร", 92, 99)
+        {
+            Spawns = 39,
+            MatDrops =
+            [
+                new("mat_gold_string", "เชือกทองของคาร์ดินัล", 29, 0.13, true),
+                new("mat_sun_plate", "แผ่นเกราะตราตะวัน", 29, 0.13, true),
+                new("mat_rat_tail", "หางหนูคลอง", 22, 0.10, true),
+                new("mat_red_thread", "ด้ายแดง", 27, 0.09, true),
+            ]
+        };
+        var cathedralEcon = new MatEconomySnapshot(
+            1, 1,
+            new Dictionary<string, int> { ["mat_gold_string"] = 1400, ["mat_sun_plate"] = 1400, ["mat_rat_tail"] = 12, ["mat_red_thread"] = 1200 },
+            new Dictionary<string, int>(),
+            new Dictionary<string, int>(),
+            new Dictionary<string, int>(),
+            new Dictionary<string, int> { ["mat_gold_string"] = 1450, ["mat_sun_plate"] = 1450, ["mat_rat_tail"] = 59, ["mat_red_thread"] = 367 });
+        Assert.True(MatQuotaPlanner.IsMapSaturated(cathedral, s, cathedralEcon));
+        Assert.Equal(2, MatQuotaPlanner.TrackedDrops(cathedral, s).Count);
+
+        // ถ้าของหลักตัวหนึ่งยังไม่เต็ม แต่ตัวหลักอีกตัวเก็บเกิน 110% ของเพดาน (1,400 × 1.1 = 1,540) → ย้ายทันทีกันของล้น
+        var overflowEcon = new MatEconomySnapshot(
+            1, 1,
+            new Dictionary<string, int> { ["mat_gold_string"] = 1400, ["mat_sun_plate"] = 1400 },
+            new Dictionary<string, int>(),
+            new Dictionary<string, int>(),
+            new Dictionary<string, int>(),
+            new Dictionary<string, int> { ["mat_gold_string"] = 1540, ["mat_sun_plate"] = 700 });
+        Assert.True(MatQuotaPlanner.IsMapSaturated(balanced, s, overflowEcon));
+        Assert.Contains("รอ แผ่นตราตะวัน", MatQuotaPlanner.ProgressSummary(balanced, s, partial));
     }
 
     [Fact]

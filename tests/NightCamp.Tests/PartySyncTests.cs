@@ -94,9 +94,14 @@ public sealed class PartySyncTests
             };
             w1.Channel = 88;
             clock.Advance(TimeSpan.FromSeconds(35));
-            await e1.TickAsync(CancellationToken.None);
-            await e1.TickAsync(CancellationToken.None);
+            for (int i = 0; i < 6; i++)
+            {
+                clock.Advance(TimeSpan.FromSeconds(5));
+                await e1.TickAsync(CancellationToken.None);
+                if (w1.Map == FakeWorld.Backup1) break;
+            }
             Assert.Equal(FakeWorld.Backup1, e1.CurrentTarget.Name);
+            Assert.Equal(FakeWorld.Backup1, w1.Map);
 
             for (int i = 0; i < 4; i++) { clock.Advance(TimeSpan.FromSeconds(5)); await e2.TickAsync(CancellationToken.None); }
             Assert.Equal(FakeWorld.Backup1, w2.Map);

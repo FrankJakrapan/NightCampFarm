@@ -29,7 +29,7 @@ public static class MatQuotaPlanner
         var pool = core.Count > 0 ? core : list;
         if (pool.Count <= 1) return pool;
         double topRate = pool.Max(d => d.RatePerKill);
-        return topRate > 0 ? pool.Where(d => d.RatePerKill >= topRate * 0.5).ToList() : pool;
+        return topRate > 0 ? pool.Where(d => d.RatePerKill >= topRate * 0.85).ToList() : pool;
     }
 
     /// <summary>วัตถุดิบชนิดนี้ครบโควต้าวัน (ขายถึง % แล้ว และมีในคลัง+ตัวครบเพดานแล้ว) หรือยัง</summary>
@@ -42,15 +42,29 @@ public static class MatQuotaPlanner
         return sold >= daily && have >= cap;
     }
 
-    /// <summary>แมปนี้อิ่มตัวแล้ว (วัตถุดิบหลักทุกชนิดของแมปครบทั้งยอดขายวันนี้และเพดานเก็บเข้าคลัง)</summary>
+    /// <summary>วัตถุดิบชนิดนี้เก็บเกินเพดานแล้ว (ขายครบโควต้า + เก็บถึง 110% ของเพดาน เพื่อกันของล้นคลัง)</summary>
+    public static bool IsDropOverflowing(MapMatDrop drop, AppSettings s, MatEconomySnapshot econ)
+    {
+        int daily = DailyQuota(s.MatQuotaMinPercent);
+        int cap = StoreCap(s);
+        if (cap <= 0) return false;
+        int overflow = (int)((cap * 11L + 9) / 10);
+        int sold = econ.SoldCount(drop.Id);
+        int have = econ.BagCounts.GetValueOrDefault(drop.Id) + econ.StoreCounts.GetValueOrDefault(drop.Id);
+        return sold >= daily && have >= overflow;
+    }
+
+    /// <summary>แมปนี้อิ่มตัวแล้ว (วัตถุดิบหลัก ≥ 85% ของตัวสูงสุดครบทุกตัว หรือมีตัวใดตัวหนึ่งเกินเพดาน 110% แล้ว)</summary>
     public static bool IsMapSaturated(MapInfo? info, AppSettings s, MatEconomySnapshot econ)
     {
         if (info == null) return false;
         var tracked = TrackedDrops(info, s);
-        return tracked.Count > 0 && tracked.All(d => IsDropSaturated(d, s, econ));
+        if (tracked.Count == 0) return false;
+        return tracked.All(d => IsDropSaturated(d, s, econ))
+            || tracked.Any(d => IsDropOverflowing(d, s, econ));
     }
 
-    /// <summary>ข้อความสรุปความคืบหน้าของวัตถุดิบเด่นสุดในแมป (สำหรับแสดงบนแดชบอร์ด)</summary>
+    /// <summary>ข้อความสรุปความคืบหน้าของวัตถุดิบหลักในแมป (เน้นโชว์ตัวที่ยังไม่เต็มก่อน เพื่อไม่ให้ดูเหมือนเต็มแล้วแต่ไม่ย้าย)</summary>
     public static string? ProgressSummary(MapInfo? info, AppSettings s, MatEconomySnapshot econ)
     {
         if (info == null) return null;
@@ -58,10 +72,17 @@ public static class MatQuotaPlanner
         if (tracked.Count == 0) return null;
         int daily = DailyQuota(s.MatQuotaMinPercent);
         int cap = StoreCap(s);
-        var focus = tracked.OrderByDescending(d => d.RatePerKill * d.BasePrice).First();
+        int done = tracked.Count(d => IsDropSaturated(d, s, econ));
+        var pending = tracked
+            .Where(d => !IsDropSaturated(d, s, econ))
+            .OrderByDescending(d => d.RatePerKill * d.BasePrice)
+            .FirstOrDefault();
+        var focus = pending ?? tracked.OrderByDescending(d => d.RatePerKill * d.BasePrice).First();
         int sold = econ.SoldCount(focus.Id);
         int have = econ.BagCounts.GetValueOrDefault(focus.Id) + econ.StoreCounts.GetValueOrDefault(focus.Id);
-        return $"{focus.Name}: ขาย {sold:N0}/{daily:N0} · เก็บ {have:N0}/{cap:N0}";
+        var tag = tracked.Count > 1 ? $" ({done}/{tracked.Count} ชิ้น)" : "";
+        var prefix = pending != null && done > 0 ? "รอ " : "";
+        return $"{prefix}{focus.Name}: ขาย {sold:N0}/{daily:N0} · เก็บ {have:N0}/{cap:N0}{tag}";
     }
 
     /// <summary>
