@@ -202,6 +202,7 @@ public partial class MainWindow
         BtnBagRead.IsEnabled = BtnStoreRead.IsEnabled = BtnLockAll.IsEnabled = BtnUnlockAll.IsEnabled = !busy;
         ShowLockPicked();
         ShowPutBar();
+        ShowClearRun();
     }
 
     async Task ReadBagFromAsync(CdpGame game, CancellationToken ct)
@@ -340,13 +341,13 @@ public partial class MainWindow
 
     /// <summary>
     /// ขายทันทีโดยไม่เกี่ยวกับการฟาร์ม: วาร์ปกลับแคมป์ เดินไปหาลุงโกโก้ เปิดร้าน แล้วขายของที่สั่งไว้
-    /// ระหว่างขายผู้ใช้สั่งชิ้นที่เลือกเพิ่มได้ · จบรอบแล้วยังมีที่สั่งค้างอยู่ = ขายต่อเลย
+    /// ระหว่างขายผู้ใช้สั่งชิ้นที่เลือกเพิ่มได้ · จบรอบแล้วยังมีที่สั่งค้างอยู่ = ขายต่อเลย · คืน false = ผู้ใช้กดหยุด
     /// </summary>
-    async Task SellNowAsync()
+    async Task<bool> SellNowAsync()
     {
         _sellNote = null;
         _errandSale = true;
-        bool stopped = false;
+        bool stopped = false, halted = false;
         string? trouble = null;
         var said = await ErrandAsync("กำลังพาตัวละครไปขายให้ลุงโกโก้", async (game, ct) =>
         {
@@ -368,6 +369,7 @@ public partial class MainWindow
                 }
             }
             catch (OperationCanceledException) { stopped = true; log.Write("action_cancelled", new { step = "sell-picks" }); throw; }
+            halted = _saleStopping; // กดหยุดกลางรอบ: จบชิ้นที่ค้างแล้วออก ไม่ใช่ขายครบ
             EndSale();
             if (sold)
             {
@@ -383,6 +385,7 @@ public partial class MainWindow
         if (stopped && !_closing) await ReadBagAsync();
         _sellNote = said;
         ShowSellBar();
+        return !stopped && !halted;
     }
 
     // ---------- หลอดความคืบหน้าบนแถบบนสุด ----------

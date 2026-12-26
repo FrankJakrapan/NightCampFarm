@@ -400,6 +400,13 @@ public partial class MainWindow
         if (AppDialog.Show(this, body, "วางขายตอนนี้", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         _mkPostSaid = null;
         if (Farming) { _engine!.RequestMarketNow(); ShowMarketQueue(); return; }
+        await PostMarketAsync();
+    }
+
+    /// <summary>พาตัวละครไปวางขายเองตอนไม่ได้ฟาร์ม · only = เฉพาะรายการเหล่านี้ในคิว</summary>
+    async Task PostMarketAsync(IReadOnlyCollection<string>? only = null)
+    {
+        _mkPostSaid = null;
         _mkPosting = true;
         ShowMarketQueue();
         try
@@ -408,7 +415,7 @@ public partial class MainWindow
             {
                 using var log = new EventLog(LogDir, _clock, _settings.Log, "market");
                 log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
-                var cmd = new MarketPostCmd(_settings.CampMap, _mkQueue.Ready);
+                var cmd = new MarketPostCmd(_settings.CampMap, [.. _mkQueue.Ready.Where(o => only?.Contains(o.Ref) != false)]);
                 log.Write("action", new { step = "market-post", action = cmd.Title });
                 var r = await game.ExecuteAsync(cmd, ct);
                 if (r.MarketPost is { } mp)

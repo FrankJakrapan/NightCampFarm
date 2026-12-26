@@ -1357,10 +1357,11 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(farm, _w.AutoHp);
     }
 
-    static WeaponSet Set(int no, string el, bool on = false, int[]? free = null, string? why = null) => new(no, "ดาบ" + no, el, on, free ?? [1, 2, 3], why);
+    static WeaponSet Set(int no, string el, bool on = false, int[]? free = null, string? why = null, Dictionary<int, int>? cost = null) => new(no, "ดาบ" + no, el, on, free ?? [1, 2, 3], why, cost);
     static readonly Dictionary<string, double> FireBoss = new() { ["น้ำ"] = 1.3, ["ไฟ"] = 0.25, ["ดิน"] = 0.5, ["ลม"] = 1, ["ไม่มีธาตุ"] = 0.65, ["พิษ"] = 1.25 };
-    static int? Pick(int main, params WeaponSet[] sets) =>
-        BossSet.Pick(sets, main, new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null) { Hits = FireBoss })?.No;
+    static int? Pick(int main, params WeaponSet[] sets) => PickBy(new AppSettings { BossSetMain = main }.BossSetRank, false, sets);
+    static int? PickBy(string order, bool pay, params WeaponSet[] sets) =>
+        BossSet.Pick(sets, order, pay, new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null) { Hits = FireBoss })?.No;
 
     [Fact]
     public void BossSet_MainSetUnlessAnotherElementIsClearlyStronger()
@@ -1375,7 +1376,58 @@ public sealed class FreeAutoTests : IDisposable
         Assert.Equal(2, Pick(3, Set(1, "ไฟ"), Set(2, "ลม", true)));                       // เซ็ตหลักว่าง = เซ็ตที่ใส่อยู่
         Assert.Null(Pick(1, Set(1, "ไฟ"), Set(2, "น้ำ")));
         // ยังไม่รู้ธาตุบอส = เซ็ตหลัก
-        Assert.Equal(1, BossSet.Pick([Set(1, "ไฟ", true), Set(2, "น้ำ")], 1, new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null))!.No);
+        Assert.Equal(1, BossSet.Pick([Set(1, "ไฟ", true), Set(2, "น้ำ")], "123", false, new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null))!.No);
+    }
+
+    [Fact]
+    public void BossSet_WeakSetsFollowThePlayersOrder()
+    {
+        WeaponSet[] sets = [Set(1, "ไฟ", true), Set(2, "น้ำ"), Set(3, "พิษ")]; // บอสแพ้น้ำกับพิษ เซ็ตอันดับ 1 ไม่ตรง
+        Assert.Equal(2, PickBy("123", false, sets));
+        Assert.Equal(3, PickBy("132", false, sets));
+        Assert.Equal(3, PickBy("321", false, sets));
+        // แพ้ทั้งคู่ แรงไม่เท่ากัน: ยังตามลำดับ
+        var boss = new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null, null, "ไฟ", ["น้ำ", "พิษ"]) { Hits = new Dictionary<string, double> { ["น้ำ"] = 1.6, ["พิษ"] = 1.1, ["ไฟ"] = 0.25 } };
+        Assert.Equal(3, BossSet.Pick(sets, "132", false, boss)!.No);
+        // ไม่มีเซ็ตที่แพ้: อันดับต้นสุดที่บอสไม่ต้าน
+        Assert.Equal(3, PickBy("231", false, Set(1, "ลม", true), Set(2, "ดิน"), Set(3, "ลม")));
+        // ตั้งไว้แต่เซ็ตหลักของรุ่นเก่า / ลำดับเสีย
+        Assert.Equal("213", new AppSettings { BossSetMain = 2 }.BossSetRank);
+        Assert.Equal("321", new AppSettings { BossSetMain = 2, BossSetOrder = "321" }.BossSetRank);
+        Assert.Equal("123", new AppSettings { BossSetOrder = "11" }.BossSetRank);
+    }
+
+    [Fact]
+    public void BossSet_RuneCost_BlocksTheSwapUnlessAllowed()
+    {
+        // มังกรลาวาของจริง: ใส่เซ็ตไฟอยู่ เซ็ตพิษตรงกว่าแต่รูนต่างกัน
+        WeaponSet[] sets = [Set(1, "พิษ", free: [1], cost: new() { [3] = 8000 }), Set(3, "ไฟ", true, [3], cost: new() { [1] = 4500 })];
+        var boss = new BossInfo("k", "b", "บอส", 1, "m", "m", false, null, null, null) { Hits = FireBoss };
+        Assert.Equal(3, PickBy("123", false, sets));
+        Assert.Equal(1, PickBy("123", true, sets));
+        Assert.Equal(1, BossSet.Blocked(sets, "123", false, boss)!.No);
+        Assert.Null(BossSet.Blocked(sets, "123", true, boss));
+        Assert.Equal((4500, 0), (BossSet.Cost(sets, 1), BossSet.Cost(sets, 3)));
+        // อ่านราคาไม่ได้ = ไม่สลับแม้ยอมเสียเหรียญ
+        Assert.Equal(3, PickBy("123", true, Set(1, "พิษ"), Set(3, "ไฟ", true, [3])));
+    }
+
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 1)]
+    public async Task BossSet_PaysForRunesOnlyWhenTicked(bool pay, int worn)
+    {
+        _s.BossSetOn = true; _s.BossSetPay = pay;
+        var b = AddBoss(TimeSpan.FromMinutes(30));
+        _w.Bosses[0] = b with { Hits = FireBoss };
+        _w.Sets = [Set(1, "พิษ", free: [1], cost: new() { [3] = 8000 }), Set(3, "ไฟ", true, [3], cost: new() { [1] = 4500 })];
+        _w.BossHp = 4;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        log.Dispose();
+        Assert.Equal((BossMapName, worn), (_w.Map, _w.SetWorn));
+        Assert.Equal(pay, _w.Commands.Any(c => c.cmd is WearSetCmd { Pay: true }));
     }
 
     [Theory]

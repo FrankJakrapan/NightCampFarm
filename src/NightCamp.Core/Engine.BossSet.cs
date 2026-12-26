@@ -28,7 +28,7 @@ public sealed partial class Engine
         var sets = await _game.ReadWeaponSetsAsync(ct);
         if (sets == null) return null;
         State.WeaponSets = [.. sets];
-        if (!active || (boss != null ? BossSet.Pick(sets, _s.BossSetMain, boss) : BossSet.Home(sets, _s.BossSetMain)) is not { } want) return null;
+        if (!active || (boss != null ? BossSet.Pick(sets, _s.BossSetRank, _s.BossSetPay, boss) : BossSet.Home(sets, _s.BossSetRank, _s.BossSetPay)) is not { } want) return null;
         if (want.On)
         {
             _setTries = 0;
@@ -41,13 +41,14 @@ public sealed partial class Engine
         if (_setTriedAt is { } t && now - t < gap) return null;
         _setTriedAt = now;
         _setTries++;
-        var cmd = new WearSetCmd(want.No);
+        int cost = BossSet.Cost(sets, want.No) ?? 0;
+        var cmd = new WearSetCmd(want.No, _s.BossSetPay);
         var res = await _game.ExecuteAsync(cmd, ct);
         if (res.Ok) { State.BossSetAway = true; _setNote = null; }
         if (res.Ok || _setNote != res.Detail)
-            _log.Write("boss_set", new { set = want.No, element = want.Element, boss = boss?.Name, hits = boss == null ? (double?)null : BossSet.Power(boss, want.Element), ok = res.Ok, detail = res.Detail, map = o.MapName });
+            _log.Write("boss_set", new { set = want.No, element = want.Element, boss = boss?.Name, hits = boss == null ? (double?)null : BossSet.Power(boss, want.Element), cost, ok = res.Ok, detail = res.Detail, map = o.MapName });
         if (!res.Ok) { _setNote = res.Detail; return null; }
         _setReadAt = null; // ดูอีกรอบว่าติดจริง
-        return Report(o, boss != null ? $"ใส่เซ็ต {want.No} ({want.ElementText}) ไปตี {boss.Name}" : $"ล่าบอสจบ กลับมาใส่เซ็ต {want.No}", cmd);
+        return Report(o, (boss != null ? $"ใส่เซ็ต {want.No} ({want.ElementText}) ไปตี {boss.Name}" : $"ล่าบอสจบ กลับมาใส่เซ็ต {want.No}") + (cost > 0 ? $" · ค่าถอดรูน {cost:N0} เหรียญ" : ""), cmd);
     }
 }

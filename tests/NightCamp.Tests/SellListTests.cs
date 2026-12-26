@@ -32,6 +32,20 @@ public sealed class SellListTests : IDisposable
     // ---------- กรองและเรียง ----------
 
     [Fact]
+    public void Order_OnlySomePieces_LeavesTheRestUnsold()
+    {
+        _list.Add([Pick(Mat("mat_a", 7)), Pick(Mat("mat_b", 3))]);
+        var (mine, other) = (_list.Picks[0].U, _list.Picks[1].U); // other = ผู้ใช้เลือกค้างไว้เอง ยังไม่ได้ยืนยันขาย
+        _list.Order(SellWhen.Now, [mine]);
+        Assert.Equal(SellWhen.Now, _list.When);
+        Assert.Equal(mine, Assert.Single(_list.Ordered).U);
+        _list.Remove([mine]);
+        Assert.Equal(SellWhen.NotYet, _list.When);
+        Assert.Equal(other, Assert.Single(_list.Picks).U);
+        Assert.Empty(_list.Ordered);
+    }
+
+    [Fact]
     public void Filter_Wear_IsEverythingButWeapons()
     {
         BagItem[] items = [Item(1, "ปืน") with { Slot = "weapon" }, Item(2, "เสื้อ") with { Slot = "top" }, Item(3, "แหวน") with { Slot = "acc" }];
