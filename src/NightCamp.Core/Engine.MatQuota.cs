@@ -56,10 +56,19 @@ public sealed partial class Engine
         foreach (var k in State.RejectedMaps.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList())
             State.RejectedMaps.Remove(k);
 
+        if (State.QuotaSoldVer < 2)
+        {
+            State.QuotaSoldDay = null;
+            State.QuotaSoldVer = 2;
+        }
+
         // ขึ้นวันใหม่ในเกม (market.day เปลี่ยน): รีเซ็ตแมปเสริมแล้วกลับไปเช็กโควต้าแมปหลัก
         if (State.QuotaDay is { } prevDay && prevDay != econ.MarketDay)
         {
             State.QuotaDay = econ.MarketDay;
+            State.QuotaSoldDay = null;
+            _storeSellRetryAt = default;
+            _storeSellFails = 0;
             State.QuotaMap = null;
             State.QuotaNote = null;
             if (State.QuotaBackup)

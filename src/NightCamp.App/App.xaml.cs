@@ -20,7 +20,7 @@ public partial class App : Application
             _ = PlayAsync();
             return;
         }
-        ThemeManager.Apply(ThemeManager.LoadSaved(), save: false);
+        ThemeManager.ApplySaved();
         base.OnStartup(e);
         new MainWindow().Show();
     }

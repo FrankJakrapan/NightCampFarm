@@ -107,6 +107,8 @@ public sealed partial class Engine
         _autoHpTried = null;
         ForgetBossSet();
         _matEcon = null; _matEconAt = default; _matQuotaWaitDay = null;
+        _storeSellRetryAt = default; _storeSellFails = 0;
+        _prevHopBeforeAttempt = null; _noBetterChUntil = null; _noBetterChStrangers = 0;
         _seenVaultMoves.Clear();
         _seenMailClaims.Clear();
         _lifeSpotSkip.Clear();

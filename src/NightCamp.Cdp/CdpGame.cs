@@ -881,18 +881,18 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (noGold) return await WalkRoute(c, ct);
         var startZone = await Zone(ct);
         await Key("m", ct);
-        await MapPause(ct);
+        await WaitUntil(() => EvalAsync<bool>("!!document.querySelector('#sq .tabs .tab, #sq [data-a=M]')", ct), 1200, ct);
         if (!await IsVisibleText("#sq .tabs .tab", c.Map.Region, ct))
         {
             await ClickSelector("#sq [data-a=M]", ct);
-            await MapPause(ct);
+            await WaitUntil(() => IsVisibleText("#sq .tabs .tab", c.Map.Region, ct), 1200, ct);
         }
         if (!await ClickRegex("^" + Regex.Escape(c.Map.Region) + "$", ct, "#sq .tabs .tab"))
         {
             await CloseWindows(ct);
             return CommandResult.Fail(FailCodes.MapNotFound);
         }
-        await MapPause(ct);
+        await WaitUntil(() => EvalAsync<bool>("document.querySelectorAll('#mw-pins .mw-pin').length > 0", ct), 1200, ct);
         var pin = await EvalAsync<string>($$"""
             (() => { const e = [...document.querySelectorAll('#mw-pins .mw-pin')].find(e => e.querySelector('.mw-tag b')?.textContent.trim() === {{JsonSerializer.Serialize(c.Map.Name)}});
               return e ? 'ok' : 'missing'; })()
@@ -907,7 +907,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         if (detail != null && await ClickRegex("^ยกเลิกนำทาง$", ct, "#sq button"))
         {
             // A route left from an earlier try hides the warp/hunt buttons.
-            await MapPause(ct);
+            await Wait(120, ct);
             detail = await SelectPinDetail(c.Map.Name, ct);
         }
         if (detail == null)
@@ -922,7 +922,6 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             int lo = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), hi = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
             if (lo < min || hi > max) { await CloseWindows(ct); return CommandResult.Fail(FailCodes.LevelOutOfRange); }
         }
-        await MapPause(ct); // (เลือกหมุดแล้วรอแผงรายละเอียดขึ้นครบก่อนกดวาร์ป)
         bool sent = false;
         if (warpOnly) sent = await ClickRegex("^วาร์ป", ct, "#sq button");
         // วาร์ปเสมอถ้ามีปุ่ม: ต่อให้ลงแมปข้าง ๆ (เช่นขอบแมป) แล้วให้บอทเดินต่อ ก็ยังเร็วกว่าเดินจากแคมป์ทั้งทาง
@@ -932,9 +931,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             // ลงโซนข้างเคียง (เช่นขอบแมป) ก็ฟาร์มตรงนั้นเลย แอปจำไว้ว่าแมปนี้วาร์ปแล้วลงโซนนั้น
             await CloseWindows(ct);
             string? zone = null;
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 60; i++)
             {
-                await Wait(250, ct);
+                await Wait(120, ct);
                 zone = await Zone(ct);
                 if (!string.IsNullOrEmpty(zone) && zone != startZone) break;
             }
@@ -1071,28 +1070,27 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         }
         await CloseWindows(ct);
         await Key("m", ct);
-        await MapPause(ct);
+        await WaitUntil(() => EvalAsync<bool>("!!document.querySelector('#sq .tabs .tab, #sq [data-a=M]')", ct), 1200, ct);
         if (!await IsVisibleText("#sq .tabs .tab", region, ct))
         {
             await ClickSelector("#sq [data-a=M]", ct);
-            await MapPause(ct);
+            await WaitUntil(() => IsVisibleText("#sq .tabs .tab", region, ct), 1200, ct);
         }
         if (!await ClickRegex("^" + Regex.Escape(region) + "$", ct, "#sq .tabs .tab")) return $"ไม่เห็นแท็บ {region}";
-        await MapPause(ct);
+        await WaitUntil(() => EvalAsync<bool>("document.querySelectorAll('#mw-pins .mw-pin').length > 0", ct), 1200, ct);
         var detail = await SelectPinDetail(root, ct);
         if (detail != null && await ClickRegex("^ยกเลิกนำทาง$", ct, "#sq button"))
         {
-            await MapPause(ct);
+            await Wait(120, ct);
             detail = await SelectPinDetail(root, ct);
         }
         if (detail == null) return $"เลือกหมุด {root} ไม่ติด";
         foreach (var (id, name) in floors)
         {
             if (!await ClickInView($"#sq button[data-map=\"{id}\"]:not(.mw-pin)", ct)) return $"ไม่เห็นปุ่มชั้น {name}";
-            await MapPause(ct);
+            await WaitUntil(async () => (await MapPanel(ct)).StartsWith(name, StringComparison.Ordinal), 1200, ct);
             if (!(await MapPanel(ct)).StartsWith(name, StringComparison.Ordinal)) return $"เลือกชั้น {name} ไม่ติด";
         }
-        await MapPause(ct);
         return await ClickInView($"#sq [data-warp=\"{mapId}\"]:not([disabled])", ct) ? null : "ไม่เห็นปุ่มวาร์ป";
     }
 
@@ -1617,7 +1615,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     // ---------- ย้าย CH ----------
 
-    sealed record ChannelPick(string? Here, int? HereHeroes, string? Pick, int? PickHeroes, int Free, int Count, string? Err);
+    sealed record ChannelPick(string? Here, int? HereHeroes, string? Pick, int? PickHeroes, int Free, int Count, string? Err, int? MinOtherHeroes = null);
 
     /// <summary>จำนวนคนในแมปฟาร์มของทุก CH (ระบบแชนแนลของเกม) แล้วเลือก CH ที่แมปนั้นไม่มีใครก่อน:
     /// ถ้าไม่มี CH ไหนว่างเลย เลือก CH ที่แมปนี้มีคนน้อยที่สุด (เฉพาะ CH ที่คนนอกตี้น้อยกว่าที่นี่)</summary>
@@ -1630,6 +1628,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 const rows = L.channels || [], here = rows.find(r => r.here), grp = (here && here.group) || '';
                 const allowOcc = {{(allowOccupied ? "true" : "false")}};
                 const maxFb = {{(maxFallbackHeroes is { } mf ? mf.ToString() : $"(here && here.heroes != null ? Math.max(0, here.heroes - {keepHereHeroes} - 1) : 0)")}};
+                const othersAll = rows.filter(r => !r.here && !r.full && !r.estimated && r.heroes != null);
+                const minOtherHeroes = othersAll.length ? Math.min(...othersAll.map(r => r.heroes)) : null;
                 const empty = rows.filter(r => !r.here && !r.full && !r.estimated && r.heroes === 0)
                   .sort((a, b) => (((a.group || '') === grp ? 0 : 1) - ((b.group || '') === grp ? 0 : 1))
                     || ((a.world ?? 1e9) - (b.world ?? 1e9)) || (a.ch - b.ch));
@@ -1648,7 +1648,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                   pick: chosen ? chosen.ch : null,
                   pickHeroes: chosen && chosen.heroes != null ? chosen.heroes : null,
                   free: empty.length,
-                  count: rows.length
+                  count: rows.length,
+                  minOtherHeroes
                 });
               }).catch(e => { window.__ncHop = JSON.stringify({ err: String((e && e.message) || e) }); });
               return true; })()
@@ -1662,7 +1663,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             var r = d.RootElement;
             string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             int? I(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
-            return new ChannelPick(S("here"), I("hereHeroes"), S("pick"), I("pickHeroes"), I("free") ?? 0, I("count") ?? 0, S("err"));
+            return new ChannelPick(S("here"), I("hereHeroes"), S("pick"), I("pickHeroes"), I("free") ?? 0, I("count") ?? 0, S("err"), I("minOtherHeroes"));
         }
         return new ChannelPick(null, null, null, null, 0, 0, "เกมไม่ตอบจำนวนคนในแต่ละ CH ใน 20 วิ");
     }
@@ -1799,9 +1800,11 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 return CommandResult.Fail(strangers == 0 ? "คนอื่นออกจากแมปไปแล้ว" : $"คนอื่นเหลือน้อยกว่า {Math.Max(1, c.MinOthers)} คนแล้ว");
             maxFallback = Math.Max(0, strangers - 1);
             if (first.Pick == null)
-                return CommandResult.Fail(strangers > 1
-                    ? $"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่างหรือคนน้อยกว่า {strangers} คน (ดู {first.Count} CH)"
-                    : $"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่าง (ดู {first.Count} CH)");
+                return CommandResult.Fail(first.MinOtherHeroes is { } mo
+                    ? $"ทุก CH มีคนอย่างน้อย {mo} คน (ที่นี่คนอื่น {strangers} คน · ดู {first.Count} CH)"
+                    : strangers > 1
+                        ? $"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่างหรือคนน้อยกว่า {strangers} คน (ดู {first.Count} CH)"
+                        : $"ไม่มี CH ไหนที่ {c.FarmMap.Name} ว่าง (ดู {first.Count} CH)") with { ChannelNoBetter = !c.ForDepleted };
             var why0 = await ChannelWhy(first.Pick, ct) ?? "";
             if (why0 != "" && !Regex.IsMatch(why0, "ต่อสู้|ร่ายเวท")) return CommandResult.Fail(why0);
             from = first.Here;
@@ -1840,7 +1843,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         {
             var pick = await ReadChannels(mapId, ct, allowOccupied: c.ForDepleted, maxFallbackHeroes: c.ForDepleted ? int.MaxValue : maxFallback);
             if (pick.Err != null) return CommandResult.Fail(pick.Err);
-            if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่าง/คนน้อยกว่าเดิมเต็มหมด (ดู {pick.Count} CH)");
+            if (pick.Pick == null) return CommandResult.Fail($"ระหว่างรอ CH ว่าง/คนน้อยกว่าเดิมเต็มหมด (ดู {pick.Count} CH)") with { ChannelNoBetter = !c.ForDepleted };
             from = pick.Here ?? from;
             freeCount = pick.Free;
             pickHeroes = pick.PickHeroes;
@@ -1968,11 +1971,21 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 await MapPause(ct);
                 continue;
             }
-            await MapPause(ct);
-            var panel = await MapPanel(ct);
+            string panel = "";
+            await WaitUntil(async () => { panel = await MapPanel(ct); return panel.StartsWith(name, StringComparison.Ordinal); }, 1200, ct);
             if (panel.StartsWith(name, StringComparison.Ordinal)) return panel;
         }
         return null;
+    }
+
+    async Task<bool> WaitUntil(Func<Task<bool>> ready, int maxMs, CancellationToken ct, int stepMs = 90)
+    {
+        for (int elapsed = 0; elapsed < maxMs; elapsed += stepMs)
+        {
+            if (await ready()) return true;
+            await Wait(stepMs, ct);
+        }
+        return await ready();
     }
 
     /// <summary>ข้อความแผงรายละเอียดของหน้าต่างแผนที่ (เริ่มที่ชื่อแมปที่เลือกอยู่) · "" ถ้าไม่ได้เปิด</summary>

@@ -403,6 +403,17 @@ public sealed record MatEconomySnapshot(
     /// <summary>ยืนยันว่าเซิร์ฟเวอร์รีเซ็ตวันใหม่แล้วจริงสำหรับวัสดุชนิดนี้: ยอดขายวันนี้เป็น 0 และราคารับซื้อกลับมา >= 100% ของราคาเต็ม</summary>
     public bool IsDayReset(string id) =>
         SoldCount(id) == 0 && MarketPrices.TryGetValue(id, out var mp) && MatBases.TryGetValue(id, out var mb) && mb > 0 && mp >= mb;
+
+    /// <summary>วัสดุชนิดนี้ยังขายจากคลังต่อได้วันนี้ (ยังไม่ครบ dailyQuota และราคายัง >= minPercent% · ถ้าเพิ่งขึ้นวันใหม่แล้ว econDay ยังไม่อัปเดต รอราคา >= 100% ก่อน)</summary>
+    public bool CanSellFromStore(string id, int minPercent, int dailyQuota)
+    {
+        int sold = SoldCount(id);
+        if (sold >= dailyQuota) return false;
+        if (!MarketPrices.TryGetValue(id, out var mp) || !MatBases.TryGetValue(id, out var mb) || mb <= 0) return false;
+        if (sold == 0 && EconDay < MarketDay) return mp >= mb;
+        int pct = Math.Clamp(minPercent, 40, 100);
+        return mp >= (int)Math.Floor(mb * pct / 100.0);
+    }
 }
 
 public sealed record MapCandidate(string Name, string Region, int? LvMin, int? LvMax, int ExpPercent, bool Usable, string? Note);
@@ -491,6 +502,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public bool LifeDepleted { get; init; }
     /// <summary>ย้าย CH ไม่ได้เพราะติดคูลดาวน์ (เหลืออีกกี่วินาที)</summary>
     public int? ChannelWaitSeconds { get; init; }
+    /// <summary>ทุก CH อื่นมีคนอย่างน้อยเท่าคนนอกตี้ที่นี่ · ไม่ต้องย้ายและไม่นับคูลดาวน์</summary>
+    public bool ChannelNoBetter { get; init; }
     /// <summary>ค่าวาร์ปที่ใช้จริงตอนสั่ง Travel/WarpToCamp (เหรียญ)</summary>
     public long? WarpCost { get; init; }
     /// <summary>สรุปยอดเงินของรอบกลับร้านลุงโกโก้แยกหมวด (เหรียญ)</summary>

@@ -313,10 +313,11 @@ public sealed partial class CdpGame
         if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)") with { PickSale = picked, ShopBrewPaid = brewCost, ShopRepairPaid = repairCost };
 
         long gold0 = await Gold(ct);
+        var (gear, mats, unsold, quotaNote) = await SellByFilter(plan, ct);
+        // ขายของในกระเป๋าให้โล่งก่อน แล้วค่อยเบิกวัสดุจากคลังมาขายต่อตามโควต้า (เดิมเบิกก่อนตอนกระเป๋าเต็ม 90% เลยเบิกไม่พอ)
         var storeSoldNote = plan.MatQuotaMinPercent > 0 && plan.MatQuotaSellFromStore
             ? await SellStoredMaterialsByQuota(plan, ct)
             : null;
-        var (gear, mats, unsold, quotaNote) = await SellByFilter(plan, ct);
         var shopQuotaNote = string.Join(" · ", new[] { storeSoldNote, quotaNote }.Where(x => !string.IsNullOrEmpty(x)));
         // ใบชุบ: ขายส่วนที่เกินจำนวนที่ให้มีในตัว (ล็อกไว้ในกระเป๋า = ขายไม่ได้ ฝากคลังแทนตอนท้าย)
         var leafSale = plan.KeepReviveLeaves > 0 ? await SellDownTo("leaf_revive", "ใบชุบ", plan.KeepReviveLeaves, ct) : null;
@@ -647,17 +648,20 @@ public sealed partial class CdpGame
     {
         int totalSold = 0;
         var left = new List<string>();
-        foreach (var chunk in us.Chunk(12))
+        foreach (var chunk in us.Chunk(25))
         {
             var sentJson = await EvalAsync<string>($$"""
                 ((us) => {
-                  const Q = window.NC && NC.QUIBag, p = window.__nc && window.__nc.game && window.__nc.game.player;
-                  if (!Q || !Q.sellGoods || !NC.invEntryAt || !p || !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return '[]';
+                  const Q = window.NC && NC.QUIBag, W = window.NC && NC.GEAR, g = window.__nc && window.__nc.game, p = g && g.player;
+                  if (!Q || !Q.sellGoods || !W || !W.saleList || !p || !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(g))) return '[]';
+                  const want = new Set(us.map(String));
+                  const saleable = new Set((W.saleList(p) || []).map(c => c.u));
                   const ens = [], sent = [];
-                  for (const u of us) {
-                    const en = NC.invEntryAt('g:' + u) || NC.invEntryAt(String(u));
-                    if (!en || en.locked || (NC.GEAR && NC.GearKeep && NC.GearKeep.is && NC.GearKeep.is(en))) continue;
-                    en.sell = 1; ens.push(en); sent.push(String(u));
+                  for (const c of (p.bag || [])) {
+                    if (!want.has(String(c.u)) || !saleable.has(c.u)) continue;
+                    if (NC.GearKeep && NC.GearKeep.is && NC.GearKeep.is(c)) continue;
+                    ens.push({ kind: 'item', copy: c, worn: false });
+                    sent.push(String(c.u));
                   }
                   if (!ens.length) return '[]';
                   Q.sellGoods(ens);
@@ -669,7 +673,7 @@ public sealed partial class CdpGame
             var remaining = sent;
             for (int i = 0; i < 8 && remaining.Count > 0; i++)
             {
-                await Wait(250, ct);
+                await Wait(120, ct);
                 remaining = await EvalAsync<List<string>>($$"""
                     ((us) => { const p = window.__nc && window.__nc.game && window.__nc.game.player;
                       if (!p || !p.bag) return us;
@@ -687,13 +691,14 @@ public sealed partial class CdpGame
     {
         int totalSold = 0;
         var left = new List<(string K, int N)>();
-        foreach (var chunk in rows.Chunk(10))
+        foreach (var chunk in rows.Chunk(25))
         {
             var req = chunk.Select(x => new { k = x.K, id = x.K[2..], n = x.N }).ToList();
             var beforeJson = await EvalAsync<string>($$"""
                 ((rows) => {
                   const Q = window.NC && NC.QUIBag, p = window.__nc && window.__nc.game && window.__nc.game.player;
                   if (!Q || !Q.sellGoods || !NC.invEntryAt || !p || !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return '[]';
+                  if (NC.invRefresh) NC.invRefresh();
                   const ens = [], sent = [];
                   for (const r of rows) {
                     const have = ((p.mats && p.mats[r.id]) || 0) | 0;
@@ -713,9 +718,9 @@ public sealed partial class CdpGame
                 .Select(e => (K: e.GetProperty("k").GetString()!, Id: e.GetProperty("id").GetString()!, Before: e.GetProperty("before").GetInt32())).ToList();
             if (sent.Count == 0) { left.AddRange(chunk); continue; }
             var notYet = sent;
-            for (int i = 0; i < 8 && notYet.Count > 0; i++)
+            for (int i = 0; i < 10 && notYet.Count > 0; i++)
             {
-                await Wait(250, ct);
+                await Wait(120, ct);
                 var idsJson = JsonSerializer.Serialize(notYet.Select(x => x.Id).ToList());
                 var nowMapJson = await EvalAsync<string>($$"""
                     ((ids) => { const p = window.__nc && window.__nc.game && window.__nc.game.player;
@@ -743,7 +748,9 @@ public sealed partial class CdpGame
         if (bag <= 0) return false;
         int want = Math.Min(bag, n);
         var r = await EvalAsync<string>($$"""
-            (() => { const id = {{key}}, en = NC.invEntryAt && NC.invEntryAt('m:' + id), Q = NC.QUIBag;
+            (() => { const id = {{key}}, Q = NC.QUIBag;
+              if (NC.invRefresh) NC.invRefresh();
+              const en = NC.invEntryAt && NC.invEntryAt('m:' + id);
               if (!en || !Q || !Q.sellGoods || en.locked || (NC.invLocked && NC.invLocked(id))) return 'no';
               if (!(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return 'no';
               en.sell = {{want}}; Q.sellGoods([en]); return 'ok'; })()
@@ -752,7 +759,7 @@ public sealed partial class CdpGame
         int now = bag;
         for (int i = 0; i < 10 && now >= bag; i++)
         {
-            await Wait(250, ct);
+            await Wait(120, ct);
             now = (int)(await EvalAsync<double?>(Bag, ct) ?? bag);
         }
         return now < bag;
@@ -788,17 +795,16 @@ public sealed partial class CdpGame
                 if (!(base > 0) || M.noNpc || M.keep || M.handPrice > 0) continue;
                 const sold = (eDay === mDay ? (eco.sold && eco.sold[id]) : 0) || 0;
                 const mktPrice = (mkt.prices && mkt.prices[id] != null ? +mkt.prices[id] : (N.Econ && N.Econ.priceOf ? +N.Econ.priceOf(id, pl) : 0)) || 0;
-                if (sold === 0) { if (mktPrice < base) continue; }
-                else {
-                  if (sold >= {{dailyQuota}}) continue;
-                  if (mktPrice < Math.floor(base * {{plan.MatQuotaMinPercent}} / 100)) continue;
-                }
+                if (sold >= {{dailyQuota}}) continue;
+                if (sold === 0 && eDay < mDay) { if (mktPrice < base) continue; }
+                else if (mktPrice < Math.floor(base * {{plan.MatQuotaMinPercent}} / 100)) continue;
                 const bag = (pl.mats && pl.mats[id]) || 0;
                 const allow = Math.min(stored, Math.max(0, {{dailyQuota}} - sold - bag));
                 if (allow <= 0) continue;
                 const unit = Math.max(1, N.Weight.matUnit ? N.Weight.matUnit(id) : 1);
-                out.push({ id, allow, unit });
+                out.push({ id, allow, unit, val: allow * mktPrice });
               }
+              out.sort((a, b) => b.val - a.val);
               return JSON.stringify(out); })()
             """, ct);
         if (string.IsNullOrEmpty(listJs)) return null;
@@ -822,9 +828,9 @@ public sealed partial class CdpGame
                 if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('take', {key}, {chunk}))", ct))
                     break;
                 int nowBag = beforeBag;
-                for (int i = 0; i < 10 && nowBag <= beforeBag; i++)
+                for (int i = 0; i < 12 && nowBag <= beforeBag; i++)
                 {
-                    await Wait(250, ct);
+                    await Wait(180, ct);
                     nowBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? beforeBag);
                 }
                 int got = Math.Max(0, nowBag - beforeBag);
@@ -834,6 +840,7 @@ public sealed partial class CdpGame
                     anyForKind = true;
                     totalSold += got;
                     remaining -= got;
+                    await Wait(150, ct);
                 }
                 else break;
             }

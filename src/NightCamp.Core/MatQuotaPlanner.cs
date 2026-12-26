@@ -140,6 +140,25 @@ public static class MatQuotaPlanner
         return total;
     }
 
+    /// <summary>จำนวนชิ้นรวมในคลังที่ยังเบิกมาขายวันนี้ได้ตามเกณฑ์ % ราคาที่ตั้ง (ยังขายไม่ครบ DailyQuota)</summary>
+    public static int SellableStorePieces(AppSettings s, MatEconomySnapshot econ)
+    {
+        if (!s.MatQuotaSellFromStore || s.MatQuotaMinPercent <= 0) return 0;
+        int daily = DailyQuota(s.MatQuotaMinPercent);
+        int total = 0;
+        foreach (var (id, cnt) in econ.StoreCounts)
+        {
+            if (cnt <= 0 || s.KeepMaterialIds.Contains(id)) continue;
+            if (s.KeepBossItems && econ.BossMatIds?.Contains(id) == true) continue;
+            if (IsFilteredOutMaterial(id)) continue;
+            if (!econ.CanSellFromStore(id, s.MatQuotaMinPercent, daily)) continue;
+            int bag = econ.BagCounts.GetValueOrDefault(id);
+            int allow = Math.Min(cnt, Math.Max(0, daily - econ.SoldCount(id) - bag));
+            if (allow > 0) total += allow;
+        }
+        return total;
+    }
+
     public static bool IsFilteredOutMaterial(string id)
     {
         if (!id.StartsWith("mat_", StringComparison.Ordinal)) return true;
