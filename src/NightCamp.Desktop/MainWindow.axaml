@@ -523,7 +523,7 @@
 
             <TabControl x:Name="Tabs" Classes="pages" Background="Transparent" BorderThickness="0" Margin="20,16,14,14" SelectionChanged="Tabs_Changed">
             <!-- ================= DASHBOARD ================= -->
-            <TabItem Header="แดชบอร์ด">
+            <TabItem x:Name="TabDash" Header="แดชบอร์ด">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,0,14,0">
                         <!-- ตอนนี้: ตัวละครอยู่ไหน แอปทำอะไร -->
@@ -538,6 +538,12 @@
                                 </DockPanel>
                                 <TextBlock x:Name="DashHeadline" Text="ยังไม่ได้เริ่มฟาร์ม" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,4,0,2"/>
                                 <TextBlock x:Name="TxtPlan" Text="กด ▶ เริ่มฟาร์ม แอปจะเปิดเบราว์เซอร์ เข้าเกม แล้วพาไปแมปหลักให้" FontSize="15" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap"/>
+                                <Border x:Name="DashSetBox" Background="{DynamicResource InputBg}" CornerRadius="8" Padding="12,8" Margin="0,12,0,0" HorizontalAlignment="Left" IsVisible="False">
+                                    <WrapPanel>
+                                        <TextBlock x:Name="DashSetText" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                        <TextBlock x:Name="DashSetNote" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </WrapPanel>
+                                </Border>
                                 <Button x:Name="BtnDashMap" Tag="SubMapMain" Click="GoSection_Click" Classes="linkbtn" Margin="0,12,0,0" ToolTip.Tip="ไปเลือกแมปหลักในหน้าตั้งค่า"/>
                                 <Button x:Name="BtnDashGpu" Tag="SubSysBrowser" Click="GoSection_Click" Classes="linkbtn" Margin="0,2,0,0" ToolTip.Tip="ไปเลือกการ์ดจอในหน้าตั้งค่า"/>
                                 <TextBlock x:Name="TxtDashGpu" IsVisible="False" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -577,6 +583,33 @@
                                         </Border>
                                     </StackPanel>
                                 </Grid>
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock x:Name="DashExpBarText" DockPanel.Dock="Right" Text="–" Foreground="{DynamicResource Ink}" FontSize="14" FontWeight="SemiBold" FontFamily="Bahnschrift"/>
+                                            <TextBlock Text="EXP" Foreground="{DynamicResource Muted}" FontSize="14"/>
+                                        </DockPanel>
+                                        <Border CornerRadius="6" Background="{DynamicResource Track}" Height="14" ClipToBounds="True">
+                                            <Grid x:Name="DashExpBarGrid">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="0*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                                                <Border CornerRadius="6" Background="{DynamicResource Ember}"/>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock x:Name="DashJobBarText" DockPanel.Dock="Right" Text="–" Foreground="{DynamicResource Ink}" FontSize="14" FontWeight="SemiBold" FontFamily="Bahnschrift"/>
+                                            <TextBlock Text="EXP Job" Foreground="{DynamicResource Muted}" FontSize="14"/>
+                                        </DockPanel>
+                                        <Border CornerRadius="6" Background="{DynamicResource Track}" Height="14" ClipToBounds="True">
+                                            <Grid x:Name="DashJobBarGrid">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="0*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                                                <Border CornerRadius="6" Background="{DynamicResource Ember}"/>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -588,31 +621,76 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- ตัวเลขหลัก -->
+                        <!-- ผลรอบนี้ -->
+                        <DockPanel x:Name="BoxDashOld" Margin="4,16,0,0">
+                            <TextBlock x:Name="TxtDashRun" Text="ผลรอบล่าสุด" Classes="h"/>
+                            <TextBlock x:Name="TxtDashRunFrom" Classes="label" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </DockPanel>
                         <UniformGrid Columns="4" Margin="0,12,-12,0">
                             <Border Classes="card" Margin="0,0,12,0"><StackPanel>
-                                <TextBlock x:Name="DashLvLabel" Text="เลเวล" Classes="label"/>
-                                <TextBlock x:Name="DashExp" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="28" Foreground="{DynamicResource Ember}"/>
-                                <TextBlock x:Name="DashExpRate" Text="EXP ต่อชั่วโมง: รอข้อมูล" Classes="label"/>
+                                <TextBlock Text="EXP ต่อชั่วโมง" Classes="label"/>
+                                <TextBlock x:Name="DashExpRate" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="26" Foreground="{DynamicResource Ember}"/>
+                                <TextBlock x:Name="DashExpNote" Text="รอข้อมูล" Classes="label" TextWrapping="Wrap"/>
                             </StackPanel></Border>
                             <Border Classes="card" Margin="0,0,12,0"><StackPanel>
-                                <TextBlock Text="เงิน" Classes="label"/>
-                                <TextBlock x:Name="DashGold" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="28" Foreground="{DynamicResource Ink}"/>
-                                <TextBlock x:Name="DashGoldRate" Text="ต่อชั่วโมง: รอข้อมูล" Classes="label"/>
+                                <TextBlock Text="เงินสุทธิรอบนี้" Classes="label"/>
+                                <TextBlock x:Name="DashGold" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="26" Foreground="{DynamicResource Ink}"/>
+                                <TextBlock x:Name="DashGoldNote" Text="รอข้อมูล" Classes="label" TextWrapping="Wrap"/>
                             </StackPanel></Border>
                             <Border Classes="card" Margin="0,0,12,0"><StackPanel>
-                                <TextBlock Text="ยาแดง" Classes="label"/>
-                                <TextBlock x:Name="DashRed" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="28" Foreground="{DynamicResource Ink}"/>
-                                <TextBlock x:Name="DashRedRate" Text="ขวด" Classes="label"/>
+                                <TextBlock Text="ฆ่าได้" Classes="label"/>
+                                <TextBlock x:Name="DashKills" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="26" Foreground="{DynamicResource Ink}"/>
+                                <TextBlock x:Name="DashKillsNote" Text="รอข้อมูล" Classes="label" TextWrapping="Wrap"/>
                             </StackPanel></Border>
                             <Border Classes="card" Margin="0,0,12,0"><StackPanel>
-                                <TextBlock Text="ยาฟ้า" Classes="label"/>
-                                <TextBlock x:Name="DashBlue" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="28" Foreground="{DynamicResource Ink}"/>
-                                <TextBlock x:Name="DashBlueRate" Text="ขวด" Classes="label"/>
+                                <TextBlock Text="ตาย" Classes="label"/>
+                                <TextBlock x:Name="DashDeaths" FontWeight="Bold" Text="–" FontFamily="Bahnschrift" FontSize="26" Foreground="{DynamicResource Ink}"/>
+                                <TextBlock x:Name="DashDeathsNote" Text="รอข้อมูล" Classes="label" TextWrapping="Wrap"/>
                             </StackPanel></Border>
                         </UniformGrid>
                         <TextBlock x:Name="TxtEconomy" IsVisible="False"/>
                         <TextBlock x:Name="TxtSeen" IsVisible="False"/>
+
+                        <!-- รายชั่วโมง / ต้องดู -->
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*" MinWidth="290"/></Grid.ColumnDefinitions>
+                            <Border Classes="card" Margin="0"><DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <Border DockPanel.Dock="Right" Classes="chipbox">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton x:Name="RbDashExp" GroupName="DashChartKind" Content="EXP" IsChecked="True" Click="DashChart_Click" Classes="chipbtn"/>
+                                            <RadioButton x:Name="RbDashGold" GroupName="DashChartKind" Content="เงิน" Click="DashChart_Click" Classes="chipbtn"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="ผลรายชั่วโมง" Classes="h"/>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtDashChartEmpty" DockPanel.Dock="Top" Text="ฟาร์มสักครึ่งชั่วโมง กราฟจะเริ่มขึ้น" Classes="label"/>
+                                <UniformGrid x:Name="DashChart" Rows="1" VerticalAlignment="Bottom"/>
+                            </DockPanel></Border>
+                            <Border Grid.Column="2" Classes="card" Margin="0"><StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Content="?" Click="Help_Click" Tag="dash" Classes="helpbtn"/>
+                                    <TextBlock Text="ต้องดู" Classes="h"/>
+                                </DockPanel>
+                                <StackPanel x:Name="DashWatch"/>
+                            </StackPanel></Border>
+                        </Grid>
+
+                        <!-- คิวถัดไป / เหตุการณ์ -->
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border Classes="card" Margin="0"><StackPanel>
+                                <TextBlock Text="คิวถัดไป" Classes="h" Margin="0,0,0,8"/>
+                                <StackPanel x:Name="DashQueue"/>
+                            </StackPanel></Border>
+                            <Border Grid.Column="2" Classes="card" Margin="0"><StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="ดูทั้งหมด →" Tag="TabLog" Click="GoSection_Click" Classes="linkbtn" Margin="0"/>
+                                    <TextBlock Text="เหตุการณ์ล่าสุด" Classes="h"/>
+                                </DockPanel>
+                                <StackPanel x:Name="DashEvents"/>
+                            </StackPanel></Border>
+                        </Grid>
 
                         <!-- แมป / ยา / ร้าน -->
                         <Grid Margin="0,12,0,0">
@@ -653,59 +731,39 @@
                             </Border>
                         </Grid>
 
-                        <!-- ใบคูณ: เปิด/ปิดได้ทันที มีกี่ใบ ใบที่ใช้อยู่เหลือกี่นาที -->
+                        <!-- ใบคูณ: เปิด/ปิดและตั้งจำนวนที่เก็บไว้ มีผลทันที -->
                         <Border Classes="card" Margin="0,12,0,0">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,10">
-                                    <Button DockPanel.Dock="Right" Content="?" Click="Help_Click" Tag="boost" Classes="helpbtn"/>
-                                    <TextBlock Text="ใบคูณ" Classes="h"/>
-                                    <TextBlock Text="ใช้ทีละใบ · ใบใหม่เมื่อใบเดิมหมดเวลา · ตั้งให้เก็บไว้กี่ใบได้ · มีผลทันที" Classes="label" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                </DockPanel>
-                                <UniformGrid Columns="3">
-                                <StackPanel Margin="0,0,12,0">
-                                <CheckBox x:Name="CbBoostExp" Tag="exp" Classes="switch" Click="Boost_Click" ToolTip.Tip="EXP จากมอน +50% · 30 นาที ต่อใบ">
-                                    <StackPanel>
-                                        <TextBlock Text="ใบคูณ EXP · +50%" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="TxtBoostExp" Text="รออ่านจากเกม" Classes="label" FontWeight="Normal" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </CheckBox>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip.Tip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · ดูจากกระเป๋าจริง ปิด/เปิดแอปก็ไม่นับใหม่ · 0 = ใช้จนหมด">
-                                    <TextBlock Text="เก็บไว้" Classes="unit" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox Text="" x:Name="TbBoostExpN" Tag="exp" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed"/>
-                                    <TextBlock Text="ใบ (0 = ใช้จนหมด)" Classes="unit" Margin="8,0,0,0" MinWidth="0"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="?" Click="Help_Click" Tag="boost" Classes="helpbtn" VerticalAlignment="Center"/>
+                                <TextBlock Text="ใบคูณ" Classes="h" Margin="0,0,20,0"/>
+                                <StackPanel>
+                                <WrapPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                                    <CheckBox x:Name="CbBoostExp" Tag="exp" Classes="switch" Click="Boost_Click" ToolTip.Tip="EXP จากมอน +50% · 30 นาที ต่อใบ">
+                                        <TextBlock Text="EXP" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
+                                    </CheckBox>
+                                    <TextBlock Text="เก็บไว้" Classes="unit" Margin="10,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostExpN" Tag="exp" Width="56" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed" ToolTip.Tip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · 0 = ใช้จนหมด"/>
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                                    <CheckBox x:Name="CbBoostJob" Tag="job" Classes="switch" Click="Boost_Click" ToolTip.Tip="Job EXP จากมอน +50% · 30 นาที ต่อใบ">
+                                        <TextBlock Text="Job" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
+                                    </CheckBox>
+                                    <TextBlock Text="เก็บไว้" Classes="unit" Margin="10,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostJobN" Tag="job" Width="56" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed" ToolTip.Tip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · 0 = ใช้จนหมด"/>
                                 </StackPanel>
-                                <StackPanel Margin="0,0,12,0">
-                                <CheckBox x:Name="CbBoostJob" Tag="job" Classes="switch" Click="Boost_Click" ToolTip.Tip="Job EXP จากมอน +50% · 30 นาที ต่อใบ">
-                                    <StackPanel>
-                                        <TextBlock Text="ใบคูณ Job · +50%" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="TxtBoostJob" Text="รออ่านจากเกม" Classes="label" FontWeight="Normal" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </CheckBox>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip.Tip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · ดูจากกระเป๋าจริง ปิด/เปิดแอปก็ไม่นับใหม่ · 0 = ใช้จนหมด">
-                                    <TextBlock Text="เก็บไว้" Classes="unit" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox Text="" x:Name="TbBoostJobN" Tag="job" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed"/>
-                                    <TextBlock Text="ใบ (0 = ใช้จนหมด)" Classes="unit" Margin="8,0,0,0" MinWidth="0"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                                    <CheckBox x:Name="CbBoostDrop" Tag="drop" Classes="switch" Click="Boost_Click" ToolTip.Tip="ดรอปจากมอน +25% · 30 นาที ต่อใบ">
+                                        <TextBlock Text="Drop" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
+                                    </CheckBox>
+                                    <TextBlock Text="เก็บไว้" Classes="unit" Margin="10,0,8,0" MinWidth="0"/>
+                                    <TextBox x:Name="TbBoostDropN" Tag="drop" Width="56" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed" ToolTip.Tip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · 0 = ใช้จนหมด"/>
                                 </StackPanel>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtBoosts" Text="รออ่านจากเกม" Classes="label" Margin="0,8,0,0"/>
                                 </StackPanel>
-                                <StackPanel Margin="0,0,12,0">
-                                <CheckBox x:Name="CbBoostDrop" Tag="drop" Classes="switch" Click="Boost_Click" ToolTip.Tip="ดรอปจากมอน +25% · 30 นาที ต่อใบ">
-                                    <StackPanel>
-                                        <TextBlock Text="ใบคูณ Drop · +25%" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="TxtBoostDrop" Text="รออ่านจากเกม" Classes="label" FontWeight="Normal" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </CheckBox>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" ToolTip.Tip="ใช้เฉพาะตอนในกระเป๋ามีมากกว่าจำนวนนี้ · เช่นมี 10 ใบ ตั้ง 5 = ใช้ 5 ใบ แล้วเก็บไว้ 5 · ดูจากกระเป๋าจริง ปิด/เปิดแอปก็ไม่นับใหม่ · 0 = ใช้จนหมด">
-                                    <TextBlock Text="เก็บไว้" Classes="unit" Margin="0,0,8,0" MinWidth="0"/>
-                                    <TextBox Text="" x:Name="TbBoostDropN" Tag="drop" Width="90" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="BoostKeep_Changed"/>
-                                    <TextBlock Text="ใบ (0 = ใช้จนหมด)" Classes="unit" Margin="8,0,0,0" MinWidth="0"/>
-                                </StackPanel>
-                                </StackPanel>
-                                </UniformGrid>
-                            </StackPanel>
+                            </DockPanel>
                         </Border>
-
-                        <Button Content="📜 ดูบันทึกเหตุการณ์ →" Tag="TabLog" Click="GoSection_Click" Classes="linkbtn" Margin="4,12,0,0"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

@@ -78,6 +78,12 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // บอสที่ตัวนี้ล้มแล้วกี่ครั้ง (self.feats.bk ที่เซิร์ฟเวอร์นับ = เลข "ล้มแล้ว" ในสมุดมอน) · ยังไม่มี feats = ไม่ส่ง (ไม่รู้ ไม่ใช่ศูนย์)
       try { const W = window.NC && NC.OnlineWorld, sf = W && W.snap && W.snap.self, ft = sf && sf.feats;
         if (ft) o.bossKills = Object.entries(ft.bk || {}).filter(([, n]) => Number.isFinite(n) && n > 0).map(([id, n]) => [id, Math.round(n), String(((NC.MONSTERS || {})[id] || {}).name || id)]); } catch (e) {}
+      // EXP อาชีพ: เกมไม่มี % เป็นข้อความบนจอหลัก คิดจากสูตรเดียวกับเกม (NC.jobNext) · เต็มแล้วเกมเก็บ jobXp = 0
+      try { const pj = window.__nc?.game?.player;
+        if (pj && Number.isFinite(pj.jobLv)) { o.jobLv = String(pj.jobLv);
+          if (window.NC && NC.jobMax && pj.jobLv >= NC.jobMax(pj)) o.jobMax = true;
+          else { const jn = window.NC && NC.jobNext ? NC.jobNext(pj.jobLv, pj) : 0;
+            if (jn > 0 && Number.isFinite(pj.jobXp)) o.jobPct = Math.min(100, Math.max(0, 100 * pj.jobXp / jn)); } } } catch (e) {}
       // จำนวนมอนที่ฆ่าสะสม (NC.Book.book.kills จากสมุดมอนของเกม)
       try {
         const bk = window.NC && NC.Book && NC.Book.book && NC.Book.book.kills;
@@ -453,6 +459,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             WeightMax = wtMax,
             ExpPercent = ExpMax(Str("xp")) ? 100 : Exp(Str("xp")),
             ExpMax = ExpMax(Str("xp")),
+            JobLevel = Int(Str("jobLv")),
+            JobPercent = o.TryGetProperty("jobPct", out var jpc) && jpc.ValueKind == JsonValueKind.Number ? jpc.GetDouble() : null,
+            JobMax = B("jobMax"),
             AutoOn = B("auto"),
             AutoSkipsHere = Int(Str("skipMons")),
             AutoBuffsOff = Int(Str("buffsOff")),

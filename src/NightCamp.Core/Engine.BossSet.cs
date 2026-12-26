@@ -19,7 +19,8 @@ public sealed partial class Engine
     /// </summary>
     async Task<TickReport?> MaybeWearBossSetAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
-        if (State.Pending != null || !_s.BossSetOn && !State.BossSetAway) return null;
+        // ปิดเลือกเซ็ตให้: ไม่สลับ แต่ยังอ่านตอนล่าบอส แดชบอร์ดจะได้บอกว่าใส่เซ็ตไหน
+        if (State.Pending != null || !_s.BossSetOn && !State.BossSetAway && _boss == null) return null;
         var boss = _s.BossSetOn ? _boss : null;
         bool active = boss != null || State.BossSetAway;
         if (_setReadBoss != boss?.Key) { _setReadBoss = boss?.Key; _setReadAt = null; _setTries = 0; _setNote = null; }

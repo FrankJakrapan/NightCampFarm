@@ -55,6 +55,10 @@ public sealed record Observation
     public double? ExpPercent { get; init; }
     /// <summary>เลเวลสูงสุดแล้ว: เกมขึ้น "EXP MAX" แทน % (ExpPercent = 100 ไว้ให้ตัวนับเงิน/ความคืบหน้าทำงานต่อ)</summary>
     public bool ExpMax { get; init; }
+    /// <summary>เลเวลอาชีพ และ EXP อาชีพเป็น % ของเลเวลนั้น (null = อ่านไม่ได้) · JobMax = อาชีพนี้เต็มแล้ว</summary>
+    public int? JobLevel { get; init; }
+    public double? JobPercent { get; init; }
+    public bool JobMax { get; init; }
     /// <summary>หน้าต่างเกมถูกย่อ: เกมยังเล่นต่อ อ่านจอได้ · ต้องกดเมื่อไหร่ แอปเปิดหน้าต่างกลับขึ้นมาเองก่อนกด</summary>
     public bool Minimized { get; init; }
     public bool AutoOn { get; init; }
