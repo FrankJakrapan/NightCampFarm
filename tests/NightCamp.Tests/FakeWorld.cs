@@ -400,6 +400,8 @@ public sealed partial class FakeWorld : IGame
                 BoostHave[c.Kind]--;
                 if (!BoostServerSlow) BoostUntil[c.Kind] = _clock.UtcNow + TimeSpan.FromMinutes(30);
             }),
+            ChangeChannelCmd when Screen == GameScreen.InGame && ChannelNoBetter =>
+                CommandResult.Fail("ทุก CH มีคนอย่างน้อย 1 คน (ที่นี่คนอื่น 1 คน)") with { ChannelNoBetter = true },
             ChangeChannelCmd when Screen == GameScreen.InGame && ChannelHopCooldownSec > 0 =>
                 CommandResult.Fail($"เกมให้ย้าย CH ห่างกัน 5 นาที (อีก {ChannelHopCooldownSec} วิ)") with { ChannelWaitSeconds = ChannelHopCooldownSec },
             ChangeChannelCmd ch when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; _clock.Advance(TimeSpan.FromSeconds(ch.WaitSeconds)); Channel = int.TryParse(ch.TargetChannel, out var tc) ? tc : Channel + 1; ChannelHops++; OthersOnMap = 0; LastHopAt = _clock.UtcNow; LifeDepleted = false; }),
@@ -437,6 +439,7 @@ public sealed partial class FakeWorld : IGame
     public List<LifeSpot>? LifeSpots { get; set; }
     public bool LifeDepleted { get; set; }
     public int ChannelHopCooldownSec { get; set; }
+    public bool ChannelNoBetter { get; set; }
 
     public Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LifeSpot>?>(LifeSpots);

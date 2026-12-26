@@ -789,6 +789,18 @@ public partial class MainWindow
         var net = ItemJudge.MarketNet(m, _bag!.MarketTax) ?? 0;
         bool better = m is { Sales: >= ItemJudge.MinSales } && x.CanSell && net >= Math.Max(1, x.Price) * 5;
         bool keep = KeptMat(x.Id);
+        bool isCard = x.Id.StartsWith("bl_card_", StringComparison.Ordinal);
+        var cardOpts = isCard
+            ? x.Detail.Where(d => d.StartsWith("สกิล:", StringComparison.Ordinal)
+                || d.StartsWith("พาสซีฟ:", StringComparison.Ordinal)
+                || d.StartsWith("ติดตัว:", StringComparison.Ordinal))
+              .Select(d => d.StartsWith("สกิล:", StringComparison.Ordinal)
+                  ? new BagRow.Opt("กดใช้ · " + d["สกิล:".Length..].Trim(), "", Ui("Accent"))
+                  : d.StartsWith("พาสซีฟ:", StringComparison.Ordinal)
+                      ? new BagRow.Opt("พาสซีฟ · " + d["พาสซีฟ:".Length..].Trim(), "", Ui("InfoText"))
+                      : new BagRow.Opt("ติดตัว · " + d["ติดตัว:".Length..].Trim(), "", Ui("GoodText")))
+              .ToList()
+            : [];
         return new BagRow
         {
             U = x.U, MarketKey = x.MarketKey, BaseName = x.Name, Icon = IconOf(x.MarketKey), Sell = CanSell(x) ? Pick(x) : null,
@@ -797,6 +809,8 @@ public partial class MainWindow
             Name = x.Name, NameBrush = Ui("Ink"), Kind = x.Kind ?? BagMaterial.Groups.FirstOrDefault(g => g.Key == x.Group).Name ?? "วัสดุ",
             SetSummary = string.Join(" · ", x.Detail.Where(d => d.StartsWith("เซ็ต", StringComparison.Ordinal))), Where = x.InStore ? "คลัง" : "กระเป๋า",
             Stats = [new("มี", x.Count.ToString("N0"), "")],
+            Options = cardOpts,
+            OptCount = isCard && cardOpts.Count > 0 ? "สกิลการ์ด" : "",
             Price = x.Price > 0 ? x.Price.ToString("N0") : "ไม่รับ",
             PriceSub = x.CanSell && x.Count > 1 ? $"รวม {x.Quote:N0}" : "",
             Advice = keep ? "📌 เก็บไว้ ไม่ขาย" : better ? "น่าลงตลาด" : "", AdviceBrush = Ui(keep ? "GoodText" : "InfoText"),

@@ -483,4 +483,20 @@ public sealed class MatQuotaTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void SellableStorePieces_CountsAllMaterialsBelowDailyQuotaAtMinPercent()
+    {
+        var s = new AppSettings { MatQuotaOn = true, MatQuotaMinPercent = 70, MatQuotaSellFromStore = true }; // quota = 1,900
+        var econ = new MatEconomySnapshot(
+            MarketDay: 2, EconDay: 2,
+            SoldToday: new Dictionary<string, int> { ["mat_raptor_claw"] = 62, ["mat_gold_string"] = 1900 },
+            MarketPrices: new Dictionary<string, int> { ["mat_raptor_claw"] = 19, ["mat_wolf_fur"] = 7, ["mat_gold_string"] = 20 },
+            MatBases: new Dictionary<string, int> { ["mat_raptor_claw"] = 19, ["mat_wolf_fur"] = 7, ["mat_gold_string"] = 29 },
+            BagCounts: new Dictionary<string, int> { ["mat_raptor_claw"] = 40 },
+            StoreCounts: new Dictionary<string, int> { ["mat_raptor_claw"] = 12609, ["mat_wolf_fur"] = 18550, ["mat_gold_string"] = 3000 });
+
+        // mat_raptor_claw: 1900 - 62 - 40 = 1798 | mat_wolf_fur: 1900 | mat_gold_string: sold 1900 ครบแล้ว = 0
+        Assert.Equal(1798 + 1900, MatQuotaPlanner.SellableStorePieces(s, econ));
+    }
 }

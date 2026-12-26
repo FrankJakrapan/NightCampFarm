@@ -411,6 +411,26 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task NoBetterChannel_DoesNotBurnHopCooldown_AndHopsWhenBetterOpensOrStrangerJoins()
+    {
+        _s.AutoPickMap = false;
+        _s.HopCooldownMinutes = 10;
+        _w.OthersOnMap = 1;
+        _w.ChannelNoBetter = true; // ทุก CH มีคน ≥ 1 คนเท่ากัน
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(0, _w.ChannelHops);
+        Assert.Null(e.State.LastHopUtc); // ไม่ผลาญคูลดาวน์ 10 นาที
+
+        // มีคนนอกตี้เพิ่มเข้า CH เรา (1 → 2 คน) ขณะที่ CH อื่นมี 1 คน -> ปลดรอและเช็กย้ายทันทีไม่ต้องรอครบ 45 วิหรือ 10 นาที
+        _w.ChannelNoBetter = false;
+        _w.OthersOnMap = 2;
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Equal(1, _w.ChannelHops);
+    }
+
+    [Fact]
     public async Task MaxLevel_ExpMax_StillLogsProgressAndGold()
     {
         // เลเวล 99: เกมขึ้น "EXP MAX" แทน % · เดิมอ่านไม่ออก = ไม่จด progress เลย หน้าสรุปไม่มีเงิน

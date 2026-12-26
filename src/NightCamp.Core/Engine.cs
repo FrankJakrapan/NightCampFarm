@@ -533,6 +533,7 @@ public sealed partial class Engine
         if (cmd is ChangeChannelCmd)
         {
             _log.Write("channel_crowd", new { map = obs.MapName, ch = obs.Channel, others = obs.OthersOnMap, seconds = State.CrowdSinceUtc is { } cs ? (int)(now - cs).TotalSeconds : 0 });
+            _prevHopBeforeAttempt = State.LastHopUtc;
             State.LastHopUtc = now; State.CrowdSinceUtc = null; State.CrowdLastUtc = null;
         }
         var key = expect.Value.key;
@@ -625,6 +626,14 @@ public sealed partial class Engine
         {
             // ย้ายไม่ได้ (ไม่มี CH ว่าง / เกมให้รอ) ไม่ใช่ขั้นค้าง: ฟาร์มต่อ แล้วดูใหม่หลังพักการย้าย
             State.Attempts.Remove(key);
+            if (res.ChannelNoBetter)
+            {
+                State.LastHopUtc = _prevHopBeforeAttempt;
+                _noBetterChStrangers = Math.Max(1, obs.OthersOnMap ?? 1);
+                _noBetterChUntil = now + TimeSpan.FromSeconds(45);
+                _log.Write("channel_hop", new { ok = false, no_better = true, detail = res.Detail });
+                return Report(obs, $"{res.Detail} · ฟาร์ม CH เดิมต่อ (เช็กใหม่ใน 45 วิ หรือเมื่อมีคนเพิ่ม)", cmd);
+            }
             _log.Write("channel_hop", new { ok = false, detail = res.Detail });
             return Report(obs, $"ไม่ได้ย้าย CH: {res.Detail} · ดูใหม่หลัง {ToLocal(now + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes))):HH:mm}", cmd);
         }
@@ -776,7 +785,26 @@ public sealed partial class Engine
         }
         if (cmd is ShopTripCmd)
         {
-            if (_matEcon is { } eq) State.QuotaSoldDay = eq.MarketDay;
+            bool triedStoreSell = _s.MatQuotaOn && _s.MatQuotaSellFromStore && _s.SellMonsterMaterials;
+            bool soldStore = res.Detail?.Contains("เบิกคลังขาย", StringComparison.Ordinal) == true;
+            if (_matEcon is { } eq)
+            {
+                if (!triedStoreSell || (!soldStore && _storeSellFails >= 2))
+                {
+                    State.QuotaSoldDay = eq.MarketDay;
+                    _storeSellFails = 0;
+                }
+                else if (soldStore)
+                {
+                    _storeSellFails = 0;
+                    _storeSellRetryAt = now + TimeSpan.FromMinutes(1);
+                }
+                else
+                {
+                    _storeSellFails++;
+                    _storeSellRetryAt = now + TimeSpan.FromMinutes(3);
+                }
+            }
             _matEcon = null;
             State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}";
             var paidBrew = res.ShopBrewPaid ?? NightSummary.BrewIn(res.Detail);
@@ -1555,6 +1583,11 @@ public sealed partial class Engine
     string? _hopWaitNote;
     /// <summary>วาร์ปตรงจากแมปฟาร์มแล้วเงินไม่พอ: ถึงเวลานี้ไปทางแคมป์แทน</summary>
     DateTimeOffset? _fieldWarpNoGoldUntil;
+    DateTimeOffset _storeSellRetryAt;
+    int _storeSellFails;
+    DateTimeOffset? _prevHopBeforeAttempt;
+    DateTimeOffset? _noBetterChUntil;
+    int _noBetterChStrangers;
 
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? HopCommand(Observation o, DateTimeOffset now, MapRef target)
     {
@@ -1562,6 +1595,18 @@ public sealed partial class Engine
         bool allowParty = _s.HopAllowInParty || _s.PartySync == PartySyncMode.Leader;
         if (!_s.ChannelHop || (o.InParty && !allowParty) || o.OthersOnMap is not { } others) { State.CrowdSinceUtc = null; return null; }
         int minOthers = Math.Max(1, _s.HopMinOthers);
+        _hopWaitNote = null;
+        if (_noBetterChUntil is { } nb)
+        {
+            if (others > _noBetterChStrangers) _noBetterChUntil = null;
+            else if (now < nb)
+            {
+                if (others >= minOthers)
+                    _hopWaitNote = $"มีคนอื่น {others} คน แต่ทุก CH มีคนอย่างน้อยเท่ากัน · เช็กใหม่ใน {(int)Math.Ceiling((nb - now).TotalSeconds)} วิ";
+                return null;
+            }
+            else _noBetterChUntil = null;
+        }
         if (others >= minOthers)
         {
             if (State.CrowdLastUtc is { } last && now - last > TimeSpan.FromSeconds(15)) State.CrowdSinceUtc = null;
@@ -1569,7 +1614,6 @@ public sealed partial class Engine
             State.CrowdLastUtc = now;
         }
         else if (State.CrowdLastUtc is { } last2 && now - last2 > TimeSpan.FromSeconds(15)) State.CrowdSinceUtc = null;
-        _hopWaitNote = null;
         if (State.CrowdSinceUtc is not { } since || now - since < TimeSpan.FromSeconds(Math.Max(10, _s.HopAfterSeconds))) return null;
         if (State.LastHopUtc is { } lh && lh + TimeSpan.FromMinutes(Math.Max(5, _s.HopCooldownMinutes)) is var next && now < next)
         {
@@ -1630,9 +1674,17 @@ public sealed partial class Engine
         if (!_s.UsePremiumShop && _s.RepairBelowPercent > 0 && o.MinDurability is { } dur && dur < _s.RepairBelowPercent)
             return $"ความทนอุปกรณ์เหลือ {dur}%";
         if (!_s.UsePremiumShop && _s.MatQuotaOn && _s.MatQuotaSellFromStore && _s.SellMonsterMaterials
-            && _matEcon is { } me && State.QuotaSoldDay != me.MarketDay
-            && MatQuotaPlanner.ResetSellableStorePieces(_s, me) >= 50)
-            return "ขึ้นวันใหม่ (ราคา 100%): เบิกวัสดุในคลังมาขาย";
+            && _matEcon is { } me && State.QuotaSoldDay != me.MarketDay && _clock.UtcNow >= _storeSellRetryAt)
+        {
+            if (MatQuotaPlanner.SellableStorePieces(_s, me) >= 50)
+                return "ขึ้นวันใหม่: เบิกวัสดุในคลังมาขายตามโควต้า";
+            bool waitingReset = me.StoreCounts.Any(kv => kv.Value > 0 && !_s.KeepMaterialIds.Contains(kv.Key)
+                && !(_s.KeepBossItems && me.BossMatIds?.Contains(kv.Key) == true)
+                && !MatQuotaPlanner.IsFilteredOutMaterial(kv.Key)
+                && me.SoldCount(kv.Key) == 0 && !me.IsDayReset(kv.Key));
+            if (!waitingReset && me.EconDay == me.MarketDay)
+                State.QuotaSoldDay = me.MarketDay;
+        }
         return null;
     }
 

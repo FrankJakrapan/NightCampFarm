@@ -308,6 +308,8 @@ public sealed class RunState
     public int? QuotaDay { get; set; }
     /// <summary>วันล่าสุดที่เบิกวัสดุจากคลังมาขายตอนขึ้นวันใหม่แล้ว (ไม่เบิกวนซ้ำในวันเดียวกัน)</summary>
     public int? QuotaSoldDay { get; set; }
+    /// <summary>เวอร์ชันตรรกะ QuotaSoldDay (ใช้ล้าง QuotaSoldDay เก่าที่ล็อกไว้ก่อนขายคลังครบใน v2.5.1)</summary>
+    public int QuotaSoldVer { get; set; }
     /// <summary>สรุปสถานะโควต้าของแมปปัจจุบัน (แสดงบนแอป)</summary>
     public string? QuotaNote { get; set; }
     /// <summary>รหัสธุรกรรมเงิน (mail_claim / vault_coin) ที่บันทึกเข้า log แล้ว เพื่อไม่ให้นับซ้ำข้ามการเปิด-ปิดแอป</summary>

@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         ThemeManager.Changed += SyncThemeButtons;
         Closed += (_, _) => ThemeManager.Changed -= SyncThemeButtons;
         SyncThemeButtons();
+        SetupThemeUi();
         TxtProfile.Text = "โปรไฟล์เบราว์เซอร์ของแอป: " + ProfileDir + "\nแอปเปิดหน้าต่างเบราว์เซอร์แยกของตัวเอง ล็อกอินเกมครั้งแรกแล้วให้เบราว์เซอร์จำไว้";
         SourceInitialized += (_, _) => RegisterStopHotkey();
         Closing += async (_, e) =>
@@ -302,6 +303,7 @@ public partial class MainWindow : Window
         BtnHelp.Content = on ? "❓" : "❓ คำอธิบาย";
         BtnThemeLight.Content = on ? "☀" : "☀ สว่าง";
         BtnThemeDark.Content = on ? "🌙" : "🌙 มืด";
+        BtnThemeCustom.Visibility = names;
         BtnVersion.FontSize = on ? 11 : 13;
         TxtInstance.MaxWidth = on ? 80 : 160;
     }
@@ -1707,9 +1709,15 @@ public partial class MainWindow : Window
     {
         // ค่าบนจออยู่ครบเมื่อสลับหมวด (แค่ซ่อน) จึงจับเฉพาะการแก้จริงของผู้ใช้
         CbLvRange.Click += (_, _) => RefreshBackupWarns();
+        static bool InPanel(object? src, DependencyObject root)
+        {
+            for (var d = src as DependencyObject; d != null; d = LogicalTreeHelper.GetParent(d))
+                if (d == root) return true;
+            return false;
+        }
         TextChangedEventHandler typed = (_, e) =>
         {
-            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind)
+            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind && tb != TbBaseColor && tb != TbAccentColor)
             {
                 Validate(tb); if (tb == TbMinRed) Validate(TbBuyRed); MarkDirty();
                 if (tb == TbLvBelow || tb == TbLvAbove) RefreshBackupWarns();
@@ -1725,8 +1733,8 @@ public partial class MainWindow : Window
         };
         RoutedEventHandler toggled = (_, e) =>
         {
-            // ติ๊กแมปในรายการทดสอบ EXP มีผลทันที (เข้าคิวรอบที่กำลังทดสอบได้เลย) ไม่ต้องบันทึก
-            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts && c.Parent != ExpMapList && c.Parent != MoneyMapList) MarkDirty();
+            // ติ๊กแมปในรายการทดสอบ EXP มีผลทันที (เข้าคิวรอบที่กำลังทดสอบได้เลย) ไม่ต้องบันทึก · สีแอปก็บันทึกเองใน ui.json
+            if (e.OriginalSource is CheckBox c && c != ChkObserve && c != CbMini && c != CbAlerts && c.Parent != ExpMapList && c.Parent != MoneyMapList && !InPanel(c, PanTheme)) MarkDirty();
             if (e.OriginalSource is RadioButton { GroupName: var g } && g.StartsWith("Chip")) { MarkDirty(); UpdateNavSummaries(); }
             if (e.OriginalSource is CheckBox cb && (cb == CbExclMobElements || cb.Parent == WrapExclMobElements)) { UpdateExclMobSummary(); RefreshBackupWarns(); UpdateNavSummaries(); }
             if (e.OriginalSource is CheckBox sk && sk.Parent == GridSellKinds) UpdateSellKindsSummary();
