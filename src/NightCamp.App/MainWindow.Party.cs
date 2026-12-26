@@ -69,13 +69,14 @@ public partial class MainWindow
         else BdPartyIncoming.Visibility = Visibility.Collapsed;
 
         bool canEditRules = p.InParty && p.IsLeader;
+        bool useSavedPreset = _settings.PartyAutoRejoin || _settings.PartySync == PartySyncMode.Leader || canEditRules;
         _partyUi = true;
         try
         {
-            PickChip(ChipPartyLoot, p.Loot);
-            PickChip(ChipPartyExp, p.Exp);
-            PickChip(ChipPartyGrp, p.Group);
-            PickChip(ChipPartyWait, p.WaitSeconds.ToString());
+            PickChip(ChipPartyLoot, useSavedPreset ? _settings.PartyLootPreset : p.Loot);
+            PickChip(ChipPartyExp, useSavedPreset ? _settings.PartyExpPreset : p.Exp);
+            PickChip(ChipPartyGrp, useSavedPreset ? _settings.PartyGroupPreset : p.Group);
+            PickChip(ChipPartyWait, (useSavedPreset && _settings.PartyWaitPreset > 0 ? _settings.PartyWaitPreset : p.WaitSeconds).ToString());
         }
         finally { _partyUi = false; }
 
@@ -244,26 +245,42 @@ public partial class MainWindow
 
     async void PartyLoot_Click(object sender, RoutedEventArgs e)
     {
-        if (_partyUi || _partySnap == null || sender is not RadioButton { Tag: string code }) return;
-        await ApplyPartyRulesAsync(code, _partySnap.Exp, _partySnap.Group, _partySnap.WaitSeconds);
+        if (_partyUi || sender is not RadioButton { Tag: string code }) return;
+        _settings.PartyLootPreset = code;
+        _settings.Save(SettingsPath);
+        UpdatePartyPresetSummary();
+        if (_partySnap != null)
+            await ApplyPartyRulesAsync(code, _settings.PartyExpPreset, _settings.PartyGroupPreset, _settings.PartyWaitPreset);
     }
 
     async void PartyExp_Click(object sender, RoutedEventArgs e)
     {
-        if (_partyUi || _partySnap == null || sender is not RadioButton { Tag: string code }) return;
-        await ApplyPartyRulesAsync(_partySnap.Loot, code, _partySnap.Group, _partySnap.WaitSeconds);
+        if (_partyUi || sender is not RadioButton { Tag: string code }) return;
+        _settings.PartyExpPreset = code;
+        _settings.Save(SettingsPath);
+        UpdatePartyPresetSummary();
+        if (_partySnap != null)
+            await ApplyPartyRulesAsync(_settings.PartyLootPreset, code, _settings.PartyGroupPreset, _settings.PartyWaitPreset);
     }
 
     async void PartyGrp_Click(object sender, RoutedEventArgs e)
     {
-        if (_partyUi || _partySnap == null || sender is not RadioButton { Tag: string code }) return;
-        await ApplyPartyRulesAsync(_partySnap.Loot, _partySnap.Exp, code, _partySnap.WaitSeconds);
+        if (_partyUi || sender is not RadioButton { Tag: string code }) return;
+        _settings.PartyGroupPreset = code;
+        _settings.Save(SettingsPath);
+        UpdatePartyPresetSummary();
+        if (_partySnap != null)
+            await ApplyPartyRulesAsync(_settings.PartyLootPreset, _settings.PartyExpPreset, code, _settings.PartyWaitPreset);
     }
 
     async void PartyWait_Click(object sender, RoutedEventArgs e)
     {
-        if (_partyUi || _partySnap == null || sender is not RadioButton { Tag: string raw } || !int.TryParse(raw, out int sec)) return;
-        await ApplyPartyRulesAsync(_partySnap.Loot, _partySnap.Exp, _partySnap.Group, sec);
+        if (_partyUi || sender is not RadioButton { Tag: string raw } || !int.TryParse(raw, out int sec)) return;
+        _settings.PartyWaitPreset = sec;
+        _settings.Save(SettingsPath);
+        UpdatePartyPresetSummary();
+        if (_partySnap != null)
+            await ApplyPartyRulesAsync(_settings.PartyLootPreset, _settings.PartyExpPreset, _settings.PartyGroupPreset, sec);
     }
 
     async Task ApplyPartyRulesAsync(string loot, string exp, string grp, int waitSec)
@@ -324,16 +341,16 @@ public partial class MainWindow
         if (CbPartyAutoRejoin == null) return;
         CbPartyAutoRejoin.IsChecked = _settings.PartyAutoRejoin;
         TbPartyInviteNames.Text = _settings.PartyInviteNames;
+        _partyUi = true;
+        try
+        {
+            PickChip(ChipPartyLoot, _settings.PartyLootPreset);
+            PickChip(ChipPartyExp, _settings.PartyExpPreset);
+            PickChip(ChipPartyGrp, _settings.PartyGroupPreset);
+            PickChip(ChipPartyWait, _settings.PartyWaitPreset.ToString());
+        }
+        finally { _partyUi = false; }
         UpdatePartyPresetSummary();
-
-        CbVaultDepositOn.IsChecked = _settings.VaultDepositOn;
-        TbVaultTriggerAt.Text = _settings.VaultDepositTriggerAt.ToString();
-        TbVaultKeep.Text = _settings.VaultDepositKeep.ToString();
-        CbGoldTradeOn.IsChecked = _settings.GoldTradeOn;
-        TbGoldTradeTarget.Text = _settings.GoldTradeTargetName;
-        TbGoldTradeTriggerAt.Text = _settings.GoldTradeTriggerAt.ToString();
-        TbGoldTradeKeep.Text = _settings.GoldTradeKeep.ToString();
-        TxtGoldSettingsInfo.Text = "กดบันทึกเพื่อใช้งานทันที";
     }
 
     void UpdatePartyPresetSummary()
@@ -342,7 +359,7 @@ public partial class MainWindow
         TxtPartyPresetInfo.Text = $"พรีเซ็ท: {PartyRules.LootLabel(_settings.PartyLootPreset)} · {PartyRules.ExpLabel(_settings.PartyExpPreset)} · {PartyRules.GroupLabel(_settings.PartyGroupPreset)} · รอ {_settings.PartyWaitPreset} วิ";
     }
 
-    void SavePartyPreset_Click(object sender, RoutedEventArgs e)
+    async void SavePartyPreset_Click(object sender, RoutedEventArgs e)
     {
         _settings.PartyAutoRejoin = CbPartyAutoRejoin.IsChecked == true;
         _settings.PartyInviteNames = TbPartyInviteNames.Text.Trim();
@@ -353,26 +370,7 @@ public partial class MainWindow
         _settings.Save(SettingsPath);
         UpdatePartyPresetSummary();
         TxtPartyState.Text = "✅ บันทึกพรีเซ็ทปาร์ตี้ & ชวน/รับอัตโนมัติแล้ว";
-    }
-
-    void SaveGoldSettings_Click(object sender, RoutedEventArgs e)
-    {
-        if (!long.TryParse(TbVaultTriggerAt.Text.Replace(",", "").Trim(), out long vt) || vt < 0
-            || !long.TryParse(TbVaultKeep.Text.Replace(",", "").Trim(), out long vk) || vk < 0
-            || !long.TryParse(TbGoldTradeTriggerAt.Text.Replace(",", "").Trim(), out long gt) || gt < 0
-            || !long.TryParse(TbGoldTradeKeep.Text.Replace(",", "").Trim(), out long gk) || gk < 0)
-        {
-            TxtGoldSettingsInfo.Text = "⚠ กรุณากรอกตัวเลขจำนวนเงินให้ถูกต้อง";
-            return;
-        }
-        _settings.VaultDepositOn = CbVaultDepositOn.IsChecked == true;
-        _settings.VaultDepositTriggerAt = vt;
-        _settings.VaultDepositKeep = vk;
-        _settings.GoldTradeOn = CbGoldTradeOn.IsChecked == true;
-        _settings.GoldTradeTargetName = TbGoldTradeTarget.Text.Trim();
-        _settings.GoldTradeTriggerAt = gt;
-        _settings.GoldTradeKeep = gk;
-        _settings.Save(SettingsPath);
-        TxtGoldSettingsInfo.Text = "✅ บันทึกตั้งค่าฝากคลัง & เทรดเงินแล้ว";
+        if (_partySnap is { InParty: true, IsLeader: true })
+            await ApplyPartyRulesAsync(_settings.PartyLootPreset, _settings.PartyExpPreset, _settings.PartyGroupPreset, _settings.PartyWaitPreset);
     }
 }

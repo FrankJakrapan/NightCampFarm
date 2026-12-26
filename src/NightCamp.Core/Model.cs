@@ -317,11 +317,6 @@ public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSecon
 public sealed record WarpToFriendCmd(string FriendName, string? TargetChannel, MapRef? TargetMap)
     : GameCommand($"วาร์ปตามหัวตี้ {FriendName} (หน้า เพื่อน)");
 
-public sealed record VaultDepositCmd(long Amount, MapRef Camp)
-    : GameCommand($"ฝากเงินเข้าคลังร่วม {Amount:N0} เหรียญ");
-
-public sealed record TradeGoldCmd(string PartnerName, long GiveCoins, bool IsSender, MapRef Camp)
-    : GameCommand(IsSender ? $"เทรดส่งเงิน {GiveCoins:N0} เหรียญให้ {PartnerName}" : $"รับเทรดเงินจาก {PartnerName}");
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");

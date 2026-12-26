@@ -17,26 +17,15 @@ public sealed record PartyLeaderState(
     bool Running,
     DateTimeOffset UpdatedUtc);
 
-/// <summary>คำขอนัดเทรดเงินส่วนเกินระหว่าง 2 จอ (เขียนลง party-sync.json)</summary>
-public sealed record GoldTradeRequest(
-    string FromName,
-    string ToName,
-    long Amount,
-    string? Channel,
-    bool AtCamp,
-    DateTimeOffset UpdatedUtc);
-
 /// <summary>ไฟล์สื่อสารกลางระหว่างแอป 2 จอ (อ่าน-เขียนข้ามโปรเซสด้วย lock + retry)</summary>
 public sealed class PartySyncStore
 {
-    sealed record Data(Dictionary<string, PartyLeaderState> Leaders, GoldTradeRequest? TradeRequest = null);
+    sealed record Data(Dictionary<string, PartyLeaderState> Leaders);
 
     static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(3);
-    static readonly TimeSpan TradeStaleAfter = TimeSpan.FromMinutes(2);
     readonly object _gate = new();
     readonly string? _path;
     Dictionary<string, PartyLeaderState> _leaders = new(StringComparer.OrdinalIgnoreCase);
-    GoldTradeRequest? _tradeReq;
     DateTimeOffset _lastWrite;
     string? _lastSig;
 
@@ -95,48 +84,10 @@ public sealed class PartySyncStore
         }
     }
 
-    public void PublishTradeRequest(GoldTradeRequest req)
-    {
-        if (string.IsNullOrWhiteSpace(req.FromName) || string.IsNullOrWhiteSpace(req.ToName) || req.Amount <= 0) return;
-        lock (_gate)
-        {
-            LoadFromDisk();
-            _tradeReq = req;
-            WriteToDisk();
-        }
-    }
-
-    public void ClearTradeRequest(string? fromName)
-    {
-        lock (_gate)
-        {
-            LoadFromDisk();
-            if (_tradeReq == null) return;
-            if (!string.IsNullOrWhiteSpace(fromName) && !string.Equals(_tradeReq.FromName, fromName, StringComparison.OrdinalIgnoreCase))
-                return;
-            _tradeReq = null;
-            WriteToDisk();
-        }
-    }
-
-    public GoldTradeRequest? GetTradeRequest(string? toName, DateTimeOffset now)
-    {
-        if (string.IsNullOrWhiteSpace(toName)) return null;
-        lock (_gate)
-        {
-            LoadFromDisk();
-            if (_tradeReq is not { } r) return null;
-            if (now - r.UpdatedUtc > TradeStaleAfter) return null;
-            return string.Equals(r.ToName, toName.Trim(), StringComparison.OrdinalIgnoreCase) ? r : null;
-        }
-    }
-
     void PruneOld(DateTimeOffset now)
     {
         foreach (var k in _leaders.Where(kv => now - kv.Value.UpdatedUtc > TimeSpan.FromMinutes(30)).Select(kv => kv.Key).ToList())
             _leaders.Remove(k);
-        if (_tradeReq is { } tr && now - tr.UpdatedUtc > TradeStaleAfter)
-            _tradeReq = null;
     }
 
     void LoadFromDisk()
@@ -147,12 +98,8 @@ public sealed class PartySyncStore
             try
             {
                 var raw = File.ReadAllText(_path);
-                if (JsonSerializer.Deserialize<Data>(raw) is { } d)
-                {
-                    if (d.Leaders != null)
-                        _leaders = new Dictionary<string, PartyLeaderState>(d.Leaders, StringComparer.OrdinalIgnoreCase);
-                    _tradeReq = d.TradeRequest;
-                }
+                if (JsonSerializer.Deserialize<Data>(raw) is { Leaders: { } map })
+                    _leaders = new Dictionary<string, PartyLeaderState>(map, StringComparer.OrdinalIgnoreCase);
                 return;
             }
             catch (Exception ex) when (ex is IOException or JsonException)
@@ -169,7 +116,7 @@ public sealed class PartySyncStore
         {
             try
             {
-                AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new Data(_leaders, _tradeReq)));
+                AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new Data(_leaders)));
                 return;
             }
             catch (IOException)

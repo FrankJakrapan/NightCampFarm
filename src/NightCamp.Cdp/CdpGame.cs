@@ -601,8 +601,6 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
                 ChangeChannelCmd c => await ChangeChannel(c, ct),
                 WarpToFriendCmd c => await WarpToFriend(c, ct),
-                VaultDepositCmd c => await DepositVaultCoins(c, ct),
-                TradeGoldCmd c => await TradeGold(c, ct),
                 UseBoostCmd c => await UseBoost(c, ct),
                 WalkToCampCmd c => await WalkToCamp(c, ct),
                 WarpToCampCmd c => await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true),

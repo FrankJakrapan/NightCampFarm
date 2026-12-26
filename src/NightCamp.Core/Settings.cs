@@ -187,22 +187,6 @@ public sealed class AppSettings
     /// <summary>พรีเซ็ทรอหัวตี้ที่หลุด (วินาที): 0 / 60 / 120 / 180 / 240 / 300</summary>
     public int PartyWaitPreset { get; set; } = 180;
 
-    // ---------- ฝากเงินเข้าคลังร่วม & เทรดเงินส่วนเกินข้ามจอ (ปิดเป็นค่าเริ่มต้น) ----------
-    /// <summary>เปิดเทรดเงินส่วนเกินให้ตัวละครปลายทางอัตโนมัติเมื่อเงินถึงเป้า (หมายเหตุ: โปรดตรวจสอบกติกาเกมก่อนเปิดใช้งาน)</summary>
-    public bool GoldTradeOn { get; set; }
-    /// <summary>ชื่อตัวละครฝั่งรับเงิน (เช่น "Rush Bullet")</summary>
-    public string GoldTradeTargetName { get; set; } = "";
-    /// <summary>เงินในตัวถึงเท่านี้ขึ้นไป → นัดเทรดเงินส่วนเกินที่ลานตลาด</summary>
-    public long GoldTradeTriggerAt { get; set; } = 200_000;
-    /// <summary>เงินที่เหลือติดตัวไว้ซื้อยา/ค่าวาร์ปหลังเทรดหรือฝากคลัง</summary>
-    public long GoldTradeKeep { get; set; } = 50_000;
-    /// <summary>เปิดฝากเงินส่วนเกินเข้าคลังร่วมไอดี (vault) อัตโนมัติ (เฉพาะไอดีที่ปลดล็อกคลังแล้ว)</summary>
-    public bool VaultDepositOn { get; set; }
-    /// <summary>เงินในตัวถึงเท่านี้ขึ้นไป → ฝากส่วนเกินเข้าคลังร่วมไอดี</summary>
-    public long VaultDepositTriggerAt { get; set; } = 200_000;
-    /// <summary>เงินที่เหลือติดตัวไว้หลังฝากเข้าคลังร่วมไอดี</summary>
-    public long VaultDepositKeep { get; set; } = 50_000;
-
     // ---------- ย้าย CH เมื่อมีคนอื่นในแมปฟาร์ม ----------
     public bool ChannelHop { get; set; } = true;
     /// <summary>ย้าย CH แม้กำลังอยู่ในปาร์ตี้ (ไม่นับสมาชิกปาร์ตี้เป็นคนอื่น · นับเฉพาะคนนอกตี้)</summary>
