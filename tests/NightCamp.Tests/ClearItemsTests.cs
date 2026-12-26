@@ -43,6 +43,31 @@ public sealed class ClearItemsTests
     }
 
     [Fact]
+    public void AskingPrice_FollowsTheChosenBaseAndPercent()
+    {
+        var sold = new MarketPrice(20000, 15000, 30000, 24000, 9);
+        var ask = new MarketAsk(18000, 3);
+        long? P(ClearRules r, MarketPrice? s, MarketAsk? a, long shop = 500) => ClearPlan.AskOf(r, s, a, shop)?.Price;
+        Assert.Equal(18000, P(Off, sold, ask)); // ค่าเริ่มต้น = เท่าราคาถูกสุดที่วางอยู่
+        Assert.Equal(16200, P(Off with { AskPct = -10 }, sold, ask));
+        Assert.Equal(26400, P(Off with { AskBase = 1, AskPct = 10 }, sold, ask));
+        Assert.Equal(19000, P(Off with { AskBase = 2, AskPct = -5 }, sold, ask));
+        Assert.Equal(18000, P(Off with { AskPct = -10 }, sold, new(0, 0))); // ไม่มีคนวาง: ใช้ราคากลางแทน
+        Assert.Equal(16200, P(Off with { AskBase = 1, AskPct = -10 }, null, ask)); // ไม่เคยขาย: ใช้ราคาที่วางอยู่แทน
+        Assert.Null(P(Off, null, null));
+        Assert.Equal(98, P(Off with { AskPct = -1 }, null, new(99, 1), 1)); // ถูกกว่าต้องถูกกว่าจริง
+        Assert.Equal(500, P(Off with { AskPct = -50 }, null, new(600, 1))); // ไม่ต่ำกว่าลุงโกโก้
+    }
+
+    [Fact]
+    public void AskingPrice_FlagsAListingFarBelowTheUsualPrice()
+    {
+        var sold = new MarketPrice(20000, 15000, 30000, 24000, 9);
+        Assert.True(ClearPlan.AskOf(Off, sold, new(900, 1), 500)!.Value.Low);
+        Assert.False(ClearPlan.AskOf(Off, sold, new(10000, 1), 500)!.Value.Low);
+    }
+
+    [Fact]
     public void KeepsChosenWeaponsElementsAndSets()
     {
         var bow = Gear(1) with { WType = "bow", Element = "fire", SetInfo = ["เซ็ต: ฟักทอง (2/3)", "ชิ้นในเซ็ต: หมวก · เสื้อ"] };

@@ -379,11 +379,11 @@ public sealed class SellList
     public void Add(IEnumerable<SellPick> picks) => Edit(() => { foreach (var p in picks) if (!_ordered.Contains(p.U)) { _picks[p.U] = p; _notes.Remove(p.U); } });
     public void Remove(IEnumerable<long> us) => Edit(() => { foreach (var u in us) { _picks.Remove(u); _notes.Remove(u); _ordered.Remove(u); } });
     public void Clear() => Remove(Picks.Select(p => p.U).ToList());
-    /// <summary>สั่งขายทุกชิ้นที่อยู่ในลิสต์ตอนนี้ · กดซ้ำระหว่างขาย = ขายชิ้นที่เลือกเพิ่มต่อด้วย · NotYet = เลิกขายชิ้นที่ยังไม่ได้ขาย</summary>
-    public void Order(SellWhen when) => Edit(() =>
+    /// <summary>สั่งขายทุกชิ้นที่อยู่ในลิสต์ตอนนี้ (only = เฉพาะเลขชิ้นเหล่านี้ ที่เหลือในลิสต์ยังไม่ขาย) · กดซ้ำระหว่างขาย = ขายชิ้นที่เลือกเพิ่มต่อด้วย · NotYet = เลิกขายชิ้นที่ยังไม่ได้ขาย</summary>
+    public void Order(SellWhen when, IReadOnlyCollection<long>? only = null) => Edit(() =>
     {
         if (when != SellWhen.NotYet) _when = when; // ยังไม่สั่ง: ไม่เหลือใครสั่งค้างไว้แล้ว Edit ตั้งให้เอง
-        var mine = _picks.Values.Where(Mine).Select(p => p.U).ToList();
+        var mine = _picks.Values.Where(p => Mine(p) && only?.Contains(p.U) != false).Select(p => p.U).ToList();
         if (when == SellWhen.NotYet) _ordered.ExceptWith(mine); else _ordered.UnionWith(mine);
     });
 

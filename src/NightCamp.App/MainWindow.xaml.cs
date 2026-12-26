@@ -1622,9 +1622,16 @@ public partial class MainWindow : Window
     {
         if (LstNav.SelectedItem is not ListBoxItem item) return;
         foreach (var p in SettingsContent.Children.OfType<FrameworkElement>())
+        {
             p.Visibility = p.Name == (string)item.Tag ? Visibility.Visible : Visibility.Collapsed;
-        SettingsScroll.ScrollToTop();
+            if (p is Panel { IsVisible: true } on)
+                foreach (var c in on.Children) ScrollTop(c);
+        }
     }
+
+    /// <summary>เลื่อนเนื้อหากลับบนสุด · แท็บย่อยมีตัวเลื่อนอยู่ในเทมเพลต (ก่อนแสดงครั้งแรกยังไม่มี)</summary>
+    static void ScrollTop(object? o) =>
+        ((o is TabControl t ? t.Template?.FindName("Scroll", t) : o) as ScrollViewer)?.ScrollToTop();
 
     /// <summary>ลิงก์ข้ามไปหมวดหรือแท็บย่อยที่เกี่ยวข้อง (Tag = ชื่อหมวดหรือแท็บ)</summary>
     void GoSection_Click(object sender, RoutedEventArgs e) =>
@@ -1645,8 +1652,7 @@ public partial class MainWindow : Window
     void Sub_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (e.OriginalSource != sender) return; // รายการข้างในแท็บก็ส่งเหตุการณ์นี้ขึ้นมาด้วย
-        SettingsScroll?.ScrollToTop();
-        SeasonScroll?.ScrollToTop();
+        ScrollTop(sender);
     }
 
     void ToggleBagFilter_Click(object sender, RoutedEventArgs e)
@@ -2301,7 +2307,8 @@ public partial class MainWindow : Window
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
         CbBossPotion.IsChecked = _settings.BossPotionOn;
         CbBossSet.IsChecked = _settings.BossSetOn;
-        CbBossSetMain.SelectedIndex = Math.Clamp(_settings.BossSetMain, 1, 3) - 1;
+        CbBossSetOrder.SelectedIndex = BossSet.Orders.ToList().IndexOf(_settings.BossSetRank);
+        CbBossSetPay.IsChecked = _settings.BossSetPay;
         CbBossRest.IsChecked = _settings.BossRestOn;
         TbBossRestHours.Text = _settings.BossRestAfterHours.ToString();
         TbBossRestMin.Text = _settings.BossRestMinutes.ToString();
@@ -2322,15 +2329,16 @@ public partial class MainWindow : Window
         int restHours = int.Parse(TbBossRestHours.Text!.Trim()), restMin = int.Parse(TbBossRestMin.Text!.Trim());
         bool restChanged = restOn != s.BossRestOn || restHours != s.BossRestAfterHours || restMin != s.BossRestMinutes;
         bool setOn = CbBossSet.IsChecked == true;
-        int setMain = Math.Max(0, CbBossSetMain.SelectedIndex) + 1;
-        bool setChanged = setOn != s.BossSetOn || setMain != s.BossSetMain;
-        s.BossSetOn = setOn; s.BossSetMain = setMain;
+        bool setPay = CbBossSetPay.IsChecked == true;
+        string setOrder = BossSet.Orders[Math.Max(0, CbBossSetOrder.SelectedIndex)];
+        bool setChanged = setOn != s.BossSetOn || setPay != s.BossSetPay || setOrder != s.BossSetRank;
+        s.BossSetOn = setOn; s.BossSetPay = setPay; s.BossSetOrder = setOrder; s.BossSetMain = setOrder[0] - '0';
         s.BossRestOn = restOn; s.BossRestAfterHours = restHours; s.BossRestMinutes = restMin;
         bool changed = restChanged || setChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
         s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
         TbBossFrom.Text = from; TbBossTo.Text = to;
         if (!changed) return;
-        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_set = setOn ? $"main {setMain}" : "off", boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
+        _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_set = setOn ? $"order {setOrder}" + (setPay ? " pay" : "") : "off", boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
         // เปิดล่า/เข้าช่วงเวลาล่า: อ่านตารางบอสใหม่เลย ไม่รอรอบ 10 นาทีของตอนไม่ได้ล่า
         if (hunt) _engine?.RequestBossRefresh();
         RenderBosses();
@@ -2613,8 +2621,12 @@ public partial class MainWindow : Window
             sp.Children.Add(Tb(map + (note != null ? " · " + note : ""), "Muted", 13));
             if (info?.Element is { } el)
                 sp.Children.Add(Tb($"ธาตุ{el}" + (info.WeakTo is { Count: > 0 } wk ? $" · แพ้ธาตุ {string.Join(", ", wk)}" : ""), "InfoText", 13));
-            if (info != null && _settings.BossSetOn && _weaponSets is { } ws && info.Hits != null && BossSet.Pick(ws, _settings.BossSetMain, info) is { } bs)
+            if (info != null && _settings.BossSetOn && _weaponSets is { } ws && info.Hits != null && BossSet.Pick(ws, _settings.BossSetRank, _settings.BossSetPay, info) is { } bs)
+            {
                 sp.Children.Add(Tb($"จะใช้เซ็ต {bs.No} ({bs.ElementText} ตีได้ {BossSet.Power(info, bs.Element) * 100:0}%)", "GoodText", 13));
+                if (BossSet.Blocked(ws, _settings.BossSetRank, _settings.BossSetPay, info) is { } bl)
+                    sp.Children.Add(Tb($"เซ็ต {bl.No} ({bl.ElementText} ตีได้ {BossSet.Power(info, bl.Element) * 100:0}%) เหมาะกว่า แต่ต้องเสียเหรียญถอดรูน", "Warn", 13));
+            }
             if (info != null && _bossKills != null)
                 sp.Children.Add(BossKillCount(info) is > 0 and var kn ? Tb($"ฆ่าแล้ว {kn:N0} ครั้ง", "GoodText", 13, true) : Tb("ยังไม่เคยฆ่า", "Muted", 13));
             return sp;
@@ -2625,7 +2637,7 @@ public partial class MainWindow : Window
         var q = TbBossFind.Text.Trim();
         BossAll.Children.Clear();
         TxtBossSets.Text = _weaponSets is not { Count: > 0 } wsets ? "ยังไม่ได้อ่านเซ็ตจากเกม (ติ๊กแล้วกดบันทึก จะอ่านให้ตอนฟาร์ม)"
-            : string.Join("  ·  ", wsets.Select(x => $"เซ็ต {x.No} {x.ElementText}" + (x.On ? " (ใส่อยู่)" : x.Why is { } why ? $" ({why})" : "")));
+            : string.Join("  ·  ", wsets.Select(x => $"เซ็ต {x.No} {x.ElementText}" + (x.On ? " (ใส่อยู่)" : x.Why is { } why ? $" ({why})" : BossSet.Cost(wsets, x.No) switch { 0 => " (สลับฟรี)", { } n => $" (สลับเสีย {n:N0} เหรียญ)", _ => " (ไม่รู้ค่าถอดรูน)" })));
         FillBossElements();
         var el0 = (CbBossElement.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var list = _bosses.Where(b => el0.Length == 0 || b.Element == el0).Where(b => q.Length == 0 || b.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || b.MapName.Contains(q, StringComparison.OrdinalIgnoreCase))

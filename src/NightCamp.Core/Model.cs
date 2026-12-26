@@ -320,7 +320,7 @@ public sealed record WarpToFriendCmd(string FriendName, string? TargetChannel, M
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
-public sealed record WearSetCmd(int No) : GameCommand($"ใส่เซ็ต {No}");
+public sealed record WearSetCmd(int No, bool Pay = false) : GameCommand($"ใส่เซ็ต {No}");
 public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
 
 /// <summary>ไปขายเฉพาะของที่ผู้ใช้เลือกไว้ในลิสต์ (หน้ากระเป๋าและคลัง) ไม่ซื้อยา ไม่ขายอย่างอื่น</summary>

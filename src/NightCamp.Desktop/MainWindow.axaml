@@ -281,10 +281,13 @@
             <Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></Setter>
             <Setter Property="Template">
                 <ControlTemplate>
-                    <StackPanel>
-                        <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1"><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/></Border>
-                        <ContentPresenter Name="PART_SelectedContentHost" Content="{TemplateBinding SelectedContent}" ContentTemplate="{TemplateBinding SelectedContentTemplate}"/>
-                    </StackPanel>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1"><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/></Border>
+                        <!-- หัวหมวดกับแถบแท็บอยู่กับที่ เลื่อนเฉพาะเนื้อหาแท็บ -->
+                        <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ContentPresenter Name="PART_SelectedContentHost" Margin="0,0,14,8" VerticalAlignment="Top" Content="{TemplateBinding SelectedContent}" ContentTemplate="{TemplateBinding SelectedContentTemplate}"/>
+                        </ScrollViewer>
+                    </DockPanel>
                 </ControlTemplate>
             </Setter>
         </Style>
@@ -794,19 +797,18 @@
                     <Border>
                         <DockPanel>
                             <!-- เนื้อหาหมวด (เลื่อนเฉพาะส่วนนี้) · การ์ดเรียง 2 คอลัมน์เมื่อกว้างพอ -->
-                            <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <Grid x:Name="SettingsContent" Margin="0,0,14,8" MaxWidth="1480">
+                                <Grid x:Name="SettingsContent" MaxWidth="1480">
 
                                     <!-- ===== เริ่มต้น ===== -->
-                                    <StackPanel x:Name="PanStart">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanStart">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="overview" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="เริ่มต้น" Classes="title"/>
                                                 <TextBlock Text="ตั้ง 3 อย่างนี้ก่อนเริ่มฟาร์มครั้งแรก" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><local:ResponsiveColumns Margin="0,0,14,8" VerticalAlignment="Top" MinColumnWidth="400" MaxColumns="2">
                                             <Border Classes="setcard" local:ResponsiveColumns.Column="0">
                                                 <StackPanel>
                                                     <TextBlock Text="1  ตัวละคร" Classes="cardtitle"/>
@@ -847,18 +849,29 @@
                                                     <Button Content="ไปตั้งว่าจะขายอะไรบ้าง →" Tag="SubCampSell" Click="GoSection_Click" Margin="0" Classes="linkbtn"/>
                                                 </StackPanel>
                                             </Border>
-                                        </local:ResponsiveColumns>
-                                    </StackPanel>
+                                        </local:ResponsiveColumns></ScrollViewer>
+                                    </DockPanel>
 
                                     <!-- ===== แมป ===== -->
-                                    <StackPanel x:Name="PanMap" IsVisible="False">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanMap" IsVisible="False">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="map" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="แมป" Classes="title"/>
                                                 <TextBlock Text="แมปที่จะฟาร์ม แมปสำรอง และการหลบคนอื่น" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
+                                        <!-- ระบบเลือกแมปอัตโนมัติ: ปิดในโหมดพื้นฐาน (เก็บไว้ให้ค่าเดิมยังบันทึกได้) -->
+                                        <StackPanel DockPanel.Dock="Top" IsVisible="False">
+                                            <CheckBox x:Name="CbAutoMap" Content="🤖 เปลี่ยนแมปให้เองเมื่อแมปนี้ให้ EXP น้อยลง"/>
+                                            <TextBox Text="" x:Name="TbMapMin"/>
+                                            <TextBox Text="" x:Name="TbMapTarget"/>
+                                            <TextBox Text="" x:Name="TbMapEvery"/>
+                                            <TextBox Text="" x:Name="TbMaxPotMin"/>
+                                            <TextBox Text="" x:Name="TbLvBelowChar"/>
+                                            <TextBox Text="" x:Name="TbRestMin"/>
+                                            <TextBox Text="" x:Name="TbTrialMin"/>
+                                        </StackPanel>
                                         <TabControl x:Name="SubMap" Classes="subtabs" SelectionChanged="Sub_Changed">
                                             <TabItem x:Name="SubMapMain" Header="แมปหลัก" Classes="subtab">
                                                 <StackPanel Margin="0,16,0,0">
@@ -1094,22 +1107,11 @@
                                                 </StackPanel>
                                             </TabItem>
                                         </TabControl>
-                                        <!-- ระบบเลือกแมปอัตโนมัติ: ปิดในโหมดพื้นฐาน (เก็บไว้ให้ค่าเดิมยังบันทึกได้) -->
-                                        <StackPanel IsVisible="False">
-                                            <CheckBox x:Name="CbAutoMap" Content="🤖 เปลี่ยนแมปให้เองเมื่อแมปนี้ให้ EXP น้อยลง"/>
-                                            <TextBox Text="" x:Name="TbMapMin"/>
-                                            <TextBox Text="" x:Name="TbMapTarget"/>
-                                            <TextBox Text="" x:Name="TbMapEvery"/>
-                                            <TextBox Text="" x:Name="TbMaxPotMin"/>
-                                            <TextBox Text="" x:Name="TbLvBelowChar"/>
-                                            <TextBox Text="" x:Name="TbRestMin"/>
-                                            <TextBox Text="" x:Name="TbTrialMin"/>
-                                        </StackPanel>
-                                    </StackPanel>
+                                    </DockPanel>
 
                                     <!-- ===== ยา ===== -->
-                                    <StackPanel x:Name="PanPotion" IsVisible="False">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanPotion" IsVisible="False">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="potion" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="ยา" Classes="title"/>
@@ -1302,17 +1304,18 @@
                                                 </StackPanel>
                                             </TabItem>
                                         </TabControl>
-                                    </StackPanel>
+                                    </DockPanel>
 
                                     <!-- ===== กลับแคมป์และขายของ ===== -->
-                                    <StackPanel x:Name="PanCamp" IsVisible="False">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanCamp" IsVisible="False">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="shop" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="กลับแคมป์และขายของ" Classes="title"/>
                                                 <TextBlock Text="กลับเมื่อไหร่ พกอะไรไว้ และขายอะไรบ้าง" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
+                                        <TextBox DockPanel.Dock="Top" Text="" x:Name="TbGoldReserve" IsVisible="False"/>
                                         <TabControl x:Name="SubCamp" Classes="subtabs" SelectionChanged="Sub_Changed">
                                             <TabItem x:Name="SubCampGo" Header="กลับเมื่อไหร่" Classes="subtab">
                                                 <StackPanel Margin="0,16,0,0">
@@ -1630,19 +1633,18 @@
                                             </TabItem>
                                         </TabControl>
                                         <!-- เงินสำรองใช้ค่าตั้งต้น ไม่ให้ผู้ใช้ต้องตั้ง -->
-                                        <TextBox Text="" x:Name="TbGoldReserve" IsVisible="False"/>
-                                    </StackPanel>
+                                    </DockPanel>
 
                                     <!-- ===== การต่อสู้ ===== -->
-                                    <StackPanel x:Name="PanFight" IsVisible="False">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanFight" IsVisible="False">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="auto" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="การต่อสู้" Classes="title"/>
                                                 <TextBlock Text="ตัวเลือกเดียวกับหน้าต่างออโต้ฟาร์มของเกม แอปไปตั้งในเกมให้เอง" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Classes="setcard" local:ResponsiveColumns.SpanAll="True">
+                                        <Border DockPanel.Dock="Top" Classes="setcard" local:ResponsiveColumns.SpanAll="True">
                                             <StackPanel>
                                                 <CheckBox x:Name="CbManageAuto" Classes="switch" Margin="0">
                                                     <StackPanel>
@@ -1794,15 +1796,15 @@
                                                 </StackPanel>
                                             </TabItem>
                                         </TabControl>
-                                    </StackPanel>
+                                    </DockPanel>
 
                                     <!-- ===== กันตายซ้ำ ===== -->
-                                    <StackPanel x:Name="PanGuard" IsVisible="False">
-                                        <StackPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanGuard" IsVisible="False">
+                                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <TextBlock Text="กันตายซ้ำ" Classes="title"/>
                                             <TextBlock Text="ตายกี่ครั้งถึงเลิกหรือพัก และยาแดงขั้นต่ำก่อนออกจากแคมป์ · ใช้กับฟาร์ม ล่าบอส ดันเจี้ยน" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        <Border Classes="setcard">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Border Margin="0,0,14,8" VerticalAlignment="Top" Classes="setcard">
                                             <StackPanel>
                                                 <TextBlock Text="💀  กันตายซ้ำ (ใช้กับฟาร์ม ล่าบอส และดันเจี้ยน)" Classes="cardtitle"/>
                                                 <local:ResponsiveColumns MinColumnWidth="200" MaxColumns="2">
@@ -1853,19 +1855,19 @@
                                                     </StackPanel>
                                                 </StackPanel>
                                             </StackPanel>
-                                        </Border>
-                                    </StackPanel>
+                                        </Border></ScrollViewer>
+                                    </DockPanel>
 
                                     <!-- ===== เมื่อมีปัญหา ===== -->
-                                    <StackPanel x:Name="PanTrouble" IsVisible="False">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanTrouble" IsVisible="False">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="advanced" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="เมื่อมีปัญหา" Classes="title"/>
                                                 <TextBlock Text="ให้แอปทำอะไรตอนเกมค้างหรือหลุด" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <StackPanel x:Name="SubTrbStuck">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,14,8" VerticalAlignment="Top" x:Name="SubTrbStuck">
                                             <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
                                                 <Border Classes="setcard" local:ResponsiveColumns.Column="0">
                                                     <StackPanel>
@@ -1945,12 +1947,12 @@
                                                     </StackPanel>
                                                 </Border>
                                             </local:ResponsiveColumns>
-                                        </StackPanel>
-                                    </StackPanel>
+                                        </StackPanel></ScrollViewer>
+                                    </DockPanel>
 
                                     <!-- ===== เบราว์เซอร์และระบบ ===== -->
-                                    <StackPanel x:Name="PanSystem" IsVisible="False">
-                                        <DockPanel Margin="0,0,0,18">
+                                    <DockPanel x:Name="PanSystem" IsVisible="False">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                             <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="advanced" Classes="helpbtn"/>
                                             <StackPanel>
                                                 <TextBlock Text="เบราว์เซอร์และระบบ" Classes="title"/>
@@ -2128,10 +2130,9 @@
                                                 </StackPanel>
                                             </TabItem>
                                         </TabControl>
-                                    </StackPanel>
+                                    </DockPanel>
 
                                 </Grid>
-                            </ScrollViewer>
                         </DockPanel>
                     </Border>
                 </DockPanel>
@@ -2386,6 +2387,22 @@
                                         <TextBlock Text="เหรียญ" Classes="unit" Margin="10,0,0,0"/>
                                     </StackPanel>
                                     <TextBlock Text="ตั้งแต่ราคานี้ขึ้นไป เข้าคิวรอขายในตลาดกลาง · 0 = ไม่ดูราคา ขายลุงโกโก้หมด" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                                    <TextBlock Text="ราคาที่วางขายในตลาดกลาง" Classes="flabel"/>
+                                    <WrapPanel>
+                                        <ComboBox x:Name="CbClearAskWay" Width="112" Margin="0,0,10,6" SelectionChanged="ClearRule_Select" AutomationProperties.Name="วางขายถูกกว่าหรือแพงกว่าตลาด">
+                                            <ComboBoxItem Content="ถูกกว่า"/><ComboBoxItem Content="แพงกว่า"/>
+                                        </ComboBox>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Button Content="−" Tag="TbClearAskPct|-1" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="ลด เปอร์เซ็นต์ราคาวางขาย"/>
+                                            <TextBox Text="" x:Name="TbClearAskPct" Classes="stepbox" Width="56" TextChanged="ClearRule_Text" AutomationProperties.Name="วางขายต่างจากตลาดกี่เปอร์เซ็นต์"/>
+                                            <Button Content="+" Tag="TbClearAskPct|1" Click="Step_Click" Classes="stepbtn" AutomationProperties.Name="เพิ่ม เปอร์เซ็นต์ราคาวางขาย"/>
+                                            <TextBlock Text="%" Classes="unit" Margin="10,0,0,0"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <ComboBox x:Name="CbClearAskBase" Width="250" HorizontalAlignment="Left" Margin="0,0,0,4" SelectionChanged="ClearRule_Select" AutomationProperties.Name="เทียบกับราคาไหน">
+                                        <ComboBoxItem Content="จากราคาถูกสุดที่วางอยู่ตอนนี้"/><ComboBoxItem Content="จากราคาที่ขายได้ล่าสุด"/><ComboBoxItem Content="จากราคากลาง 7 วัน"/>
+                                    </ComboBox>
+                                    <TextBlock Text="0% = เท่ากับราคานั้น · ดูราคาของแต่ละชิ้นได้ในรายการ" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,12"/>
                                     <CheckBox x:Name="CbClearUnpriced" Content="ของที่ไม่มีราคาตลาด ให้ขายลุงโกโก้ด้วย" Click="ClearRule_Click" Margin="0,0,0,8"/>
                                     <CheckBox x:Name="CbClearBook" Content="ใส่สมุดสะสมก่อนจนเต็ม ที่เหลือค่อยขาย" Click="ClearRule_Click" Margin="0,0,0,18"/>
 
@@ -2441,8 +2458,15 @@
                                     <WrapPanel x:Name="PnlClearView"/>
                                 </DockPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,8,0">
-                                    <Button x:Name="BtnClearAdd" DockPanel.Dock="Right" Content="เคลียร์ของ" Click="ClearAdd_Click" Classes="btn" Padding="16,8" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtClearSum" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <Button x:Name="BtnClearAdd" Content="ใส่ลิสต์ไว้ก่อน" Click="ClearAdd_Click" Classes="btn2" Padding="14,8" Margin="0,0,8,0" ToolTip.Tip="ใส่ลิสต์ขายกับคิวตลาดกลางไว้เฉย ๆ ยังไม่ขาย ไปกดขายเองทีหลัง"/>
+                                        <Button x:Name="BtnClearStart" Content="▶ เริ่มเคลียร์" Click="ClearStart_Click" Classes="btn" Padding="16,8" Margin="0" ToolTip.Tip="ตรวจของในเกมใหม่ ถามยืนยัน แล้วพาไปขายและวางขายให้เลย ไม่ต้องเริ่มฟาร์ม"/>
+                                        <Button x:Name="BtnClearStop" Content="■ หยุด" Click="ClearStop_Click" Classes="btn2" Padding="16,8" Margin="0" IsVisible="False"/>
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtClearSum" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtClearRun" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,3,0,0" IsVisible="False"/>
+                                    </StackPanel>
                                 </DockPanel>
                                 <Grid>
                                     <TextBlock x:Name="TxtClearEmpty" Classes="label" FontSize="15" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"/>
@@ -2610,15 +2634,20 @@
                         <DockPanel>
                             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                                 <CheckBox x:Name="CbBossSet" MinWidth="0" Content="เลือกเซ็ตตามธาตุบอส" VerticalAlignment="Center" Margin="0,0,16,0"
-                                          ToolTip.Tip="ดูธาตุอาวุธของเซ็ต 1–3 ในเกม แล้วใส่เซ็ตที่ตีบอสตัวนั้นแรงกว่าเซ็ตหลักชัดเจนก่อนไปตี · ไม่มีเซ็ตที่แรงกว่า = ใช้เซ็ตหลัก · จบแล้วกลับมาใส่เซ็ตหลัก · ไม่สลับถ้าต้องเสียเหรียญถอดรูน"/>
+                                          ToolTip.Tip="ดูธาตุอาวุธของเซ็ต 1–3 ในเกม แล้วใส่เซ็ตที่บอสแพ้ธาตุก่อนไปตี · ตรงหลายเซ็ต = ตามลำดับที่ตั้ง · ไม่มีเซ็ตที่บอสแพ้ = เซ็ตอันดับต้นที่บอสไม่ต้าน · จบแล้วกลับมาใส่เซ็ตอันดับ 1"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
-                                    <TextBlock Text="เซ็ตหลัก (ดีที่สุด)" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox x:Name="CbBossSetMain" Width="140" SelectedIndex="0" IsEnabled="{Binding #CbBossSet.IsChecked}" VerticalAlignment="Center" ToolTip.Tip="เซ็ตที่ดีที่สุดของคุณ ใช้เป็นตัวตั้งต้นตอนไปตีบอส และกลับมาใส่เมื่อล่าจบ" AutomationProperties.Name="เซ็ตหลักที่ดีที่สุด">
-                                        <ComboBoxItem Content="เซ็ต 1 ฟาร์ม"/>
-                                        <ComboBoxItem Content="เซ็ต 2 ตีบอส"/>
-                                        <ComboBoxItem Content="เซ็ต 3 สำรอง"/>
+                                    <TextBlock Text="ลำดับเซ็ต (ดีที่สุดก่อน)" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="CbBossSetOrder" Width="130" SelectedIndex="0" IsEnabled="{Binding #CbBossSet.IsChecked}" VerticalAlignment="Center" ToolTip.Tip="บอสแพ้ธาตุตรงกับหลายเซ็ต = ใช้เซ็ตที่อยู่หน้าสุดในลำดับนี้ · เซ็ตแรกคือเซ็ตที่กลับมาใส่เมื่อล่าจบ" AutomationProperties.Name="ลำดับเซ็ต">
+                                        <ComboBoxItem Content="1 → 2 → 3"/>
+                                        <ComboBoxItem Content="1 → 3 → 2"/>
+                                        <ComboBoxItem Content="2 → 1 → 3"/>
+                                        <ComboBoxItem Content="2 → 3 → 1"/>
+                                        <ComboBoxItem Content="3 → 1 → 2"/>
+                                        <ComboBoxItem Content="3 → 2 → 1"/>
                                     </ComboBox>
                                 </StackPanel>
+                                <CheckBox x:Name="CbBossSetPay" MinWidth="0" Content="ยอมเสียเหรียญถอดรูน" IsEnabled="{Binding #CbBossSet.IsChecked}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                          ToolTip.Tip="เซ็ตที่ใส่รูนต่างกัน เกมคิดค่าถอดรูนทุกครั้งที่สลับ (ขั้น I 500 · II 2,000 · III 8,000 เหรียญต่อเม็ด) และเสียอีกครั้งตอนกลับ · ไม่ติ๊ก = ใช้เฉพาะเซ็ตที่สลับฟรี"/>
                                 <TextBlock x:Name="TxtBossSets" Classes="label" TextWrapping="Wrap" VerticalAlignment="Center"/>
                             </WrapPanel>
                             <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -2801,17 +2830,16 @@
             <!-- ================= SEASON ================= -->
             <TabItem x:Name="TabSeason" Header="Season">
                 <Border>
-                    <ScrollViewer x:Name="SeasonScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid x:Name="SeasonContent" Margin="0,0,14,8" MaxWidth="1480">
+                        <Grid x:Name="SeasonContent" MaxWidth="1480">
                             <!-- ===== Season ===== -->
-                            <StackPanel x:Name="PanSeason">
-                                <DockPanel Margin="0,0,0,18">
+                            <DockPanel x:Name="PanSeason">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                                     <Button DockPanel.Dock="Right" Content="? อธิบาย" Click="Help_Click" Tag="season" Classes="helpbtn"/>
                                     <StackPanel>
                                         <TextBlock Text="ไล่ทำเควส Season Pass ทีละข้อตามลำดับของเกม และฝึกอาชีพเสริม" Classes="label" FontSize="14.5" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <TextBlock x:Name="NavSeason" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap" Margin="0,-6,0,14"/>
+                                <TextBlock DockPanel.Dock="Top" x:Name="NavSeason" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap" Margin="0,-6,0,14"/>
                                 <TabControl x:Name="SubSea" Classes="subtabs" SelectionChanged="Sub_Changed">
                                     <TabItem x:Name="SubSeaAuto" Header="Auto Season" Classes="subtab">
                                         <StackPanel Margin="0,16,0,0">
@@ -2975,9 +3003,8 @@
                                         </StackPanel>
                                     </TabItem>
                                 </TabControl>
-                            </StackPanel>
+                            </DockPanel>
                         </Grid>
-                    </ScrollViewer>
                 </Border>
             </TabItem>
 

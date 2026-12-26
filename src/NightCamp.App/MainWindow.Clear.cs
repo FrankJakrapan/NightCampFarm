@@ -42,6 +42,9 @@ public partial class MainWindow
         _clearUi = true;
         TbClearMarket.Text = r.MarketBelow.ToString();
         CbClearUnpriced.IsChecked = r.SellUnpriced;
+        CbClearAskWay.SelectedIndex = r.AskPct > 0 ? 1 : 0;
+        TbClearAskPct.Text = Math.Abs(r.AskPct).ToString();
+        CbClearAskBase.SelectedIndex = Math.Clamp(r.AskBase, 0, 2);
         TbClearBest.Text = r.KeepBest.ToString();
         CbClearBestPer.SelectedIndex = r.BestPerKind ? 1 : 0;
         CbClearBestUsable.IsChecked = r.BestUsableOnly;
@@ -67,6 +70,8 @@ public partial class MainWindow
         SetClearRules(r with
         {
             MarketBelow = Num(TbClearMarket, r.MarketBelow), SellUnpriced = CbClearUnpriced.IsChecked == true,
+            AskBase = Math.Max(0, CbClearAskBase.SelectedIndex),
+            AskPct = CbClearAskWay.SelectedIndex == 1 ? (int)Math.Min(900, Num(TbClearAskPct, Math.Abs(r.AskPct))) : -(int)Math.Min(90, Num(TbClearAskPct, Math.Abs(r.AskPct))),
             KeepBest = (int)Math.Min(999, Num(TbClearBest, r.KeepBest)), BestPerKind = CbClearBestPer.SelectedIndex == 1, BestUsableOnly = CbClearBestUsable.IsChecked == true,
             OptRows = (int)Math.Min(9, Num(TbClearOptRows, r.OptRows)), OptTier = Math.Max(0, CbClearOptTier.SelectedIndex),
             Luck = CbClearLuck.SelectedIndex > 0 ? ClearRules.LuckWords[CbClearLuck.SelectedIndex - 1] : "",
@@ -145,10 +150,25 @@ public partial class MainWindow
             Kind = string.Join(" · ", new[] { i.WTypeName ?? i.SlotName, i.ElementName, i.RarityName, i.Level > 0 ? $"Lv {i.Level}" : null, i.InStore ? "คลัง" : "กระเป๋า" }.Where(s => !string.IsNullOrEmpty(s))),
             Info = string.Join(" · ", new[] { i.Score is { } s ? $"คะแนน {s}" : "ไม่มีคะแนน", i.Luck is { } l ? "โชค " + l : null }.Where(s => s != null))
                 + (i.Options.Count > 0 ? "\n" + string.Join(" · ", i.Options.Select(o => o.Text + (o.TierName is { } t ? $" ({t})" : ""))) : ""),
-            Price = $"ลุงโกโก้ {i.Price:N0}\nตลาด " + (x.Market is { } m ? m.ToString("N0") : "ไม่มีราคา"),
+            Price = $"ลุงโกโก้ {i.Price:N0}\nตลาด " + (x.Market is { } m ? m.ToString("N0") : "ไม่มีราคา")
+                + (x.To == ClearTo.Market ? $"\nวางขาย {AskFor(x).Price:N0}" + (AskFor(x).Low ? " ⚠" : "") : ""),
             To = x.To switch { ClearTo.Keep => x.Keep!, ClearTo.Book => "ใส่สมุดก่อน", ClearTo.Market => "รอขายตลาดกลาง", _ => "ขายลุงโกโก้" },
             ToBrush = Ui(x.To switch { ClearTo.Keep => "Muted", ClearTo.Book => "InfoText", ClearTo.Market => "GoodText", _ => "BadText" }),
         };
+    }
+
+    /// <summary>ราคาที่จะวางขายชิ้นนี้ตาม % ที่ตั้ง</summary>
+    (long Price, bool Low) AskFor(ClearRow x) =>
+        ClearPlan.AskOf(_settings.ClearRules, _market.GetValueOrDefault(x.Item.MarketKey), _asks.GetValueOrDefault(x.Item.MarketKey), x.Item.Price) ?? (x.Market ?? Math.Max(1, x.Item.Price), false);
+
+    /// <summary>บอกในหน้าถามยืนยันว่าราคามาจากไหน และเตือนชิ้นที่ราคาหลุด</summary>
+    string AskNote(IEnumerable<ClearRow> market)
+    {
+        var r = _settings.ClearRules;
+        int low = market.Count(x => AskFor(x).Low);
+        return (r.AskPct == 0 ? "เท่ากับ" : r.AskPct < 0 ? $"ถูกกว่า {-r.AskPct}% จาก" : $"แพงกว่า {r.AskPct}% จาก")
+            + (r.AskBase switch { 1 => "ราคาที่ขายได้ล่าสุด", 2 => "ราคากลาง 7 วัน", _ => "ราคาถูกสุดที่วางขายอยู่" })
+            + (low > 0 ? $"\n⚠ {low} ชิ้นถูกกว่าครึ่งของราคากลาง 7 วัน ดูก่อนวาง" : "");
     }
 
     List<ClearRow> ClearPicked => [.. _clearPlan.Where(x => x.To != ClearTo.Keep && !_clearSkip.Contains(x.Item.U))];
@@ -161,8 +181,120 @@ public partial class MainWindow
         var picked = ClearPicked;
         int shop = picked.Count(x => x.To == ClearTo.Sell), book = picked.Count(x => x.To == ClearTo.Book), market = picked.Count(x => x.To == ClearTo.Market);
         TxtClearSum.Text = picked.Count == 0 ? "ไม่มีของที่จะเคลียร์" : $"ขายลุงโกโก้ {shop} ชิ้น (ราว {picked.Where(x => x.To == ClearTo.Sell).Sum(x => x.Item.Price):N0} เหรียญ) · ใส่สมุดก่อน {book} ชิ้น · รอขายตลาดกลาง {market} ชิ้น";
-        BtnClearAdd.Content = picked.Count == 0 ? "เคลียร์ของ" : $"เคลียร์ของ {picked.Count} ชิ้น";
-        BtnClearAdd.IsEnabled = picked.Count > 0;
+        BtnClearAdd.IsEnabled = picked.Count > 0 && !_clearing;
+        BtnClearStart.Content = picked.Count == 0 ? "▶ เริ่มเคลียร์" : $"▶ เริ่มเคลียร์ {picked.Count} ชิ้น";
+        ShowClearRun();
+    }
+
+    /// <summary>กำลังเคลียร์อยู่จากปุ่มเริ่มของแท็บนี้ (ไม่ใช่ engine)</summary>
+    bool _clearing, _clearStop;
+    string? _clearNote;
+
+    void ShowClearRun()
+    {
+        BtnClearStart.IsEnabled = !_clearing && !_bagBusy && _errand == null && _sellList.When != SellWhen.Now;
+        BtnClearStart.Visibility = !_clearing ? Visibility.Visible : Visibility.Collapsed;
+        BtnClearStop.Visibility = _clearing ? Visibility.Visible : Visibility.Collapsed;
+        BtnClearStop.IsEnabled = !_clearStop;
+        TxtClearRun.Text = _clearNote ?? (_sellList.When == SellWhen.Now ? "กำลังขายของที่สั่งไว้ · รอให้เสร็จก่อนแล้วค่อยเริ่มเคลียร์" : "");
+        TxtClearRun.Visibility = TxtClearRun.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void ClearSay(string? note) { _clearNote = note; ShowClearRun(); }
+
+    /// <summary>
+    /// เริ่มเคลียร์เลยโดยไม่ต้องเริ่มฟาร์ม: ตรวจของในเกมใหม่ ถามยืนยัน ใส่สมุดและขายลุงโกโก้ แล้ววางขายตลาดกลาง
+    /// กำลังฟาร์มอยู่ = engine พาไปทำแล้วกลับมาฟาร์มต่อ
+    /// </summary>
+    async void ClearStart_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_clearing || _bagBusy || _errand != null || _sellList.When == SellWhen.Now) return;
+        (_clearing, _clearStop) = (true, false);
+        try { await ClearNowAsync(); }
+        catch (Exception ex) { _clearNote = "เคลียร์ไม่สำเร็จ: " + ex.Message; }
+        finally
+        {
+            (_clearing, _clearStop) = (false, false);
+            RenderClear();
+            ShowClearRun();
+        }
+    }
+
+    async Task ClearNowAsync()
+    {
+        const string Stopped = "หยุดแล้ว · ชิ้นที่ยังไม่ได้เคลียร์กลับมาอยู่ในรายการ";
+        ClearSay("กำลังตรวจของในเกม...");
+        var before = _bag;
+        _asksAt = default; // ราคาวางขายต้องเป็นของตอนนี้ ไม่ใช้ที่ถามไว้ก่อนหน้า
+        await ReadBagAsync();
+        if (_clearStop || _closing) { _clearNote = "หยุดแล้ว · ยังไม่ได้ขายอะไร"; return; }
+        if (_bag is not { } bag || ReferenceEquals(before, bag)) { _clearNote = TxtBagState.Text; return; }
+        Tabs.SelectedItem = TabClear; // รายการคิดใหม่เฉพาะตอนแท็บนี้เปิดอยู่
+        RenderClear();
+        var picked = ClearPicked;
+        if (picked.Count == 0) { _clearNote = "ตรวจแล้ว ไม่มีของที่ต้องเคลียร์ตามกฎนี้"; return; }
+        if (!AskClear(picked)) { _clearNote = "ยังไม่ได้เคลียร์"; return; }
+        if (QueueClear(bag, picked) is not { } q) { _clearNote = "ของในเกมเปลี่ยนไประหว่างถาม · กดเริ่มอีกครั้ง"; return; }
+        var (us, refs) = q;
+        if (us.Count + refs.Count == 0) { _clearNote = "ของในเกมเปลี่ยนไประหว่างถาม · กดเริ่มอีกครั้ง"; return; }
+        if (us.Count > 0) _sellList.Order(SellWhen.Now, us);
+        if (Farming)
+        {
+            if (refs.Count > 0) _engine!.RequestMarketNow();
+            _clearNote = "สั่งแล้ว · แอปพากลับแคมป์ไปเคลียร์ แล้วกลับไปฟาร์มต่อ";
+            return;
+        }
+        List<string> said = [];
+        if (us.Count > 0)
+        {
+            ClearSay("กำลังใส่สมุดและขายให้ลุงโกโก้...");
+            bool whole = await SellNowAsync();
+            if (!whole) _clearStop = true;
+            if (_sellNote is { } s) said.Add(s);
+            _sellList.Remove(us); // ที่ยังขายไม่ออกกลับไปอยู่ในรายการเคลียร์ ไม่ค้างในลิสต์ขาย
+        }
+        if (_clearStop || _closing) { _mkQueue.Remove(refs); _clearNote = Stopped; return; }
+        if (refs.Count > 0)
+        {
+            ClearSay("กำลังวางขายในตลาดกลาง...");
+            await PostMarketAsync(refs);
+            if (_clearStop)
+            {
+                _mkQueue.Remove(refs);
+                if (!_closing) await ReadBagAsync(); // บางชิ้นอาจวางไปแล้ว
+                _clearNote = Stopped;
+                return;
+            }
+            int left = refs.Count(_mkQueue.Has);
+            said.Add($"วางขายตลาดกลาง {refs.Count - left} ชิ้น" + (left > 0 ? $" · ค้างในคิว {left} ชิ้น ดูเหตุผลในแท็บตลาดกลาง" : ""));
+            if (_mkPostSaid is { } m) said.Add(m);
+            if (!_closing) await ReadBagAsync();
+        }
+        _clearNote = "เคลียร์จบแล้ว · " + string.Join(" · ", said);
+    }
+
+    /// <summary>ขายและใส่สมุดแล้วเอาคืนไม่ได้: ให้ดูรายชื่อก่อนทุกครั้ง</summary>
+    bool AskClear(List<ClearRow> picked)
+    {
+        string Part(ClearTo to, string head, Func<ClearRow, string> price)
+        {
+            var rows = picked.Where(x => x.To == to).OrderByDescending(x => to == ClearTo.Market && AskFor(x).Low).ToList(); // ราคาหลุดขึ้นก่อนให้เห็น
+            return rows.Count == 0 ? "" : $"{head} {rows.Count} ชิ้น\n" + string.Join("\n", rows.Take(8).Select(x => $"• {x.Item.Name}{(x.Item.Refine > 0 ? $" +{x.Item.Refine}" : "")}{price(x)}"))
+                + (rows.Count > 8 ? $"\nและอีก {rows.Count - 8} ชิ้น" : "") + "\n\n";
+        }
+        var body = Part(ClearTo.Sell, $"ขายลุงโกโก้ (ราว {picked.Where(x => x.To == ClearTo.Sell).Sum(x => x.Item.Price):N0} เหรียญ)", x => $"  {x.Item.Price:N0}")
+            + Part(ClearTo.Book, "ใส่สมุดสะสม ใส่ไม่ได้ค่อยขาย", _ => "")
+            + Part(ClearTo.Market, $"วางขายตลาดกลาง {AskNote(picked.Where(x => x.To == ClearTo.Market))}\nเสียมัดจำตอนวาง ·", x => $"  {AskFor(x).Price:N0}{(AskFor(x).Low ? " ⚠" : "")}")
+            + "ตัวละครจะกลับแคมป์แล้วเดินไปหาลุงโกโก้" + (Farming ? " เสร็จแล้วกลับไปฟาร์มต่อ" : " เสร็จแล้วยืนอยู่ที่แคมป์ ไม่เริ่มฟาร์ม")
+            + "\n\nขายหรือใส่สมุดแล้วเอาคืนไม่ได้ เริ่มเลยไหม?";
+        return AppDialog.Show(this, body, "เริ่มเคลียร์ของ", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    void ClearStop_Click(object? sender, RoutedEventArgs e)
+    {
+        _clearStop = true;
+        ClearSay("กำลังหยุด...");
+        if (_errand != null) SellCancel_Click(BtnClearStop, e);
     }
 
     void TickClear(ClearLine l, bool on)
@@ -197,21 +329,27 @@ public partial class MainWindow
     {
         var picked = ClearPicked;
         if (_bag is not { } bag || picked.Count == 0) return;
-        var market = picked.Where(x => x.To == ClearTo.Market).ToList();
+        var market = picked.Where(x => x.To == ClearTo.Market).OrderByDescending(x => AskFor(x).Low).ToList();
         var shop = picked.Where(x => x.To != ClearTo.Market).ToList();
         int book = shop.Count(x => x.To == ClearTo.Book);
         var body = (shop.Count > 0 ? $"เข้ารายการขายลุงโกโก้ {shop.Count} ชิ้น" + (book > 0 ? $"\nในนี้ {book} ชิ้นใส่สมุดสะสมก่อน (ชิ้นที่ใส่จะหายไป) ใส่ไม่ได้ค่อยขาย" : "") + "\nยังไม่ขายจนกว่าจะกดขายในหน้ากระเป๋าและคลัง\n\n" : "")
-            + (market.Count > 0 ? $"เข้าคิววางขายตลาดกลาง {market.Count} ชิ้น ตั้งราคาตามราคาตลาด:\n" + string.Join("\n", market.Take(10).Select(x => $"• {x.Item.Name}  {x.Market:N0}"))
+            + (market.Count > 0 ? $"เข้าคิววางขายตลาดกลาง {market.Count} ชิ้น ราคา{AskNote(market)}\n" + string.Join("\n", market.Take(10).Select(x => $"• {x.Item.Name}  {AskFor(x).Price:N0}{(AskFor(x).Low ? " ⚠" : "")}"))
                 + (market.Count > 10 ? $"\nและอีก {market.Count - 10} ชิ้น" : "") + "\nแอปวางขายให้เองตอนตัวละครอยู่แคมป์ และเสียมัดจำตอนวาง · แก้ราคาหรือเอาออกได้ในแท็บตลาดกลาง\n\n" : "") + "เพิ่มเลยไหม?";
         if (AppDialog.Show(this, body, "เคลียร์ของ", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        // ระหว่างที่ถาม ของอาจเปลี่ยนไปแล้ว: เอาเฉพาะชิ้นที่ยังอยู่และยังแตะได้
-        if (_bag is not { } now || now.Character != bag.Character) return;
+        if (QueueClear(bag, picked) is not { } q) return;
+        if (q.Sell.Count > 0) ShowSellPicks(); else RenderClear();
+    }
+
+    /// <summary>ใส่ลิสต์ขายและคิวตลาดกลาง · ระหว่างที่ถาม ของอาจเปลี่ยนไปแล้ว: เอาเฉพาะชิ้นที่ยังอยู่และยังแตะได้ · null = เปลี่ยนตัวละครไปแล้ว</summary>
+    (List<long> Sell, List<string> Market)? QueueClear(BagSnapshot bag, List<ClearRow> picked)
+    {
+        if (_bag is not { } now || now.Character != bag.Character) return null;
         var ok = now.Items.Where(i => i.Blocked == null && ClearHeld(i) == null).Select(i => i.U).ToHashSet();
-        foreach (var x in market.Where(x => ok.Contains(x.Item.U)))
-            _mkQueue.Put(new MarketOrder($"item:{x.Item.Id}:{x.Item.U}", "item", x.Item.Id, x.Item.U, x.Item.Name + (x.Item.Refine > 0 ? $" +{x.Item.Refine}" : ""), now.Character, x.Market!.Value, 1, DateTimeOffset.UtcNow));
-        var sell = shop.Where(x => ok.Contains(x.Item.U)).Select(x => Pick(x.Item) with { Book = x.To == ClearTo.Book }).ToList();
+        var orders = picked.Where(x => x.To == ClearTo.Market && ok.Contains(x.Item.U)).Select(x => new MarketOrder($"item:{x.Item.Id}:{x.Item.U}", "item", x.Item.Id, x.Item.U, x.Item.Name + (x.Item.Refine > 0 ? $" +{x.Item.Refine}" : ""), now.Character, AskFor(x).Price, 1, DateTimeOffset.UtcNow)).ToList();
+        foreach (var o in orders) _mkQueue.Put(o);
+        var sell = picked.Where(x => x.To != ClearTo.Market && ok.Contains(x.Item.U)).Select(x => Pick(x.Item) with { Book = x.To == ClearTo.Book }).ToList();
         _sellList.Add(sell);
-        if (sell.Count > 0) ShowSellPicks(); else RenderClear();
+        return ([.. sell.Select(p => p.U)], [.. orders.Select(o => o.Ref)]);
     }
 
     /// <summary>เปิดหน้ากระเป๋าและคลังที่ลิสต์ที่จะขาย โดยไม่มีตัวกรองอื่นค้าง</summary>
