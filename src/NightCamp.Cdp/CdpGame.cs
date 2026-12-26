@@ -601,6 +601,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),
                 ChangeChannelCmd c => await ChangeChannel(c, ct),
                 WarpToFriendCmd c => await WarpToFriend(c, ct),
+                VaultDepositCmd c => await DepositVaultCoins(c, ct),
+                TradeGoldCmd c => await TradeGold(c, ct),
                 UseBoostCmd c => await UseBoost(c, ct),
                 WalkToCampCmd c => await WalkToCamp(c, ct),
                 WarpToCampCmd c => await Travel(new TravelCmd(c.Camp, true, null, null), ct, warpOnly: true),
@@ -1754,9 +1756,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             return CommandResult.Fail($"กดปุ่ม \"วาร์ป\" ของ {c.FriendName} ไม่สำเร็จ");
         }
         string? curMap = null, curCh = null;
-        for (int i = 0; i < 40; i++)
+        for (int i = 0; i < 80; i++)
         {
-            await Wait(250, ct);
+            await Wait(120, ct);
             curMap = await Zone(ct);
             curCh = await EvalAsync<string>("(window.NC && NC.OnlineChannels && NC.OnlineChannels.current()) || ''", ct);
             bool leftStart = !string.IsNullOrEmpty(curMap) && !string.Equals(curMap, startMap, StringComparison.Ordinal);
@@ -1764,6 +1766,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             bool chOk = string.IsNullOrEmpty(c.TargetChannel) || string.Equals(curCh, c.TargetChannel, StringComparison.Ordinal);
             if ((mapOk || leftStart && c.TargetMap != null && !_s.CampNames.Contains(curMap!)) && chOk) break;
         }
+        bool landedField = !string.IsNullOrEmpty(curMap) && !_s.CampNames.Contains(curMap);
+        if (landedField) await PressAutoAsync(true, ct);
         await CloseWindows(ct);
         if (!string.IsNullOrEmpty(c.TargetChannel) && !string.Equals(curCh, c.TargetChannel, StringComparison.Ordinal))
             return CommandResult.Fail($"วาร์ปหน้าเพื่อนแล้วแต่ยังอยู่ CH {curCh} (หัวตี้อยู่ CH {c.TargetChannel})");

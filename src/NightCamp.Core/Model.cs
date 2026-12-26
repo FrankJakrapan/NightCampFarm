@@ -316,6 +316,12 @@ public sealed record ChangeChannelCmd(MapRef FarmMap, MapRef Camp, int WaitSecon
 /// <summary>ลูกตี้กด P → เพื่อน → วาร์ป เพื่อตามไปหาหัวตี้</summary>
 public sealed record WarpToFriendCmd(string FriendName, string? TargetChannel, MapRef? TargetMap)
     : GameCommand($"วาร์ปตามหัวตี้ {FriendName} (หน้า เพื่อน)");
+
+public sealed record VaultDepositCmd(long Amount, MapRef Camp)
+    : GameCommand($"ฝากเงินเข้าคลังร่วม {Amount:N0} เหรียญ");
+
+public sealed record TradeGoldCmd(string PartnerName, long GiveCoins, bool IsSender, MapRef Camp)
+    : GameCommand(IsSender ? $"เทรดส่งเงิน {GiveCoins:N0} เหรียญให้ {PartnerName}" : $"รับเทรดเงินจาก {PartnerName}");
 public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ปกลับแคมป์ (ระหว่างนี้ AUTO ยังสู้อยู่)");
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
@@ -551,6 +557,12 @@ public interface IGame
     Task<IReadOnlyList<LifeSpot>?> ReadLifeSpotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<LifeSpot>?>(null);
     /// <summary>สถานะราคาตลาดขายวัสดุและจำนวนในคลังของวันปัจจุบัน · null = อ่านไม่ได้</summary>
     Task<MatEconomySnapshot?> ReadMatEconomyAsync(CancellationToken ct) => Task.FromResult<MatEconomySnapshot?>(null);
+    /// <summary>อ่านสถานะปาร์ตี้ กติกา สมาชิก เพื่อน และคำเชิญที่ค้างอยู่</summary>
+    Task<PartySnapshot?> ReadPartyAsync(CancellationToken ct) => Task.FromResult<PartySnapshot?>(null);
+    /// <summary>หัวตี้ปรับกติกาปาร์ตี้</summary>
+    Task<CommandResult> SetPartyRulesAsync(string? loot, string? exp, string? group, int? waitSeconds, CancellationToken ct) => Task.FromResult(CommandResult.Fail("ไม่รองรับ"));
+    /// <summary>ชวน / รับคำเชิญ / จัดการสมาชิกปาร์ตี้</summary>
+    Task<CommandResult> PartyActionAsync(string kind, string? targetId, string? targetName, CancellationToken ct) => Task.FromResult(CommandResult.Fail("ไม่รองรับ"));
     /// <summary>ดาเมจที่ทำได้ตั้งแต่เรียกครั้งก่อน (มากับ ObserveAsync) · เรียกแล้วเริ่มก้อนใหม่ · null = ไม่ได้ตีเลย</summary>
     DpsStats? TakeDps() => null;
 }

@@ -811,42 +811,54 @@ public sealed partial class CdpGame
         using var doc = JsonDocument.Parse(listJs);
         var items = doc.RootElement.EnumerateArray().ToList();
         if (items.Count == 0) return null;
-        int kinds = 0, totalSold = 0;
-        foreach (var item in items)
+        var pending = items.Select(item => (
+            Id: item.GetProperty("id").GetString()!,
+            Remaining: item.GetProperty("allow").GetInt32(),
+            Unit: item.GetProperty("unit").GetInt32())).ToList();
+        var soldKinds = new HashSet<string>(StringComparer.Ordinal);
+        int totalSold = 0;
+        for (int pass = 0; pass < 3 && pending.Count > 0; pass++)
         {
-            string id = item.GetProperty("id").GetString()!;
-            int remaining = item.GetProperty("allow").GetInt32();
-            int unit = item.GetProperty("unit").GetInt32();
-            string key = JsonSerializer.Serialize(id);
-            bool anyForKind = false;
-            for (int round = 0; round < 12 && remaining > 0; round++)
+            if (pass > 0) await Wait(350, ct);
+            var nextPending = new List<(string Id, int Remaining, int Unit)>();
+            foreach (var item in pending)
             {
-                int freeWt = (int)(await EvalAsync<double?>("(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, w = p && window.NC && NC.Weight && NC.Weight.of ? NC.Weight.of(p) : null; return w ? Math.max(0, w.cap - w.w - 200) : 500; })()", ct) ?? 0);
-                int chunk = Math.Min(remaining, Math.Max(1, freeWt / Math.Max(1, unit)));
-                if (freeWt < unit) break;
-                int beforeBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? 0);
-                if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('take', {key}, {chunk}))", ct))
-                    break;
-                int nowBag = beforeBag;
-                for (int i = 0; i < 12 && nowBag <= beforeBag; i++)
+                string id = item.Id;
+                int remaining = item.Remaining;
+                int unit = item.Unit;
+                string key = JsonSerializer.Serialize(id);
+                for (int round = 0; round < 12 && remaining > 0; round++)
                 {
-                    await Wait(180, ct);
-                    nowBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? beforeBag);
+                    int freeWt = (int)(await EvalAsync<double?>("(() => { const p = window.__nc && window.__nc.game && window.__nc.game.player, w = p && window.NC && NC.Weight && NC.Weight.of ? NC.Weight.of(p) : null; return w ? Math.max(0, w.cap - w.w - 200) : 500; })()", ct) ?? 0);
+                    int chunk = Math.Min(remaining, Math.Max(1, freeWt / Math.Max(1, unit)));
+                    if (freeWt < unit) break;
+                    int beforeBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? 0);
+                    if (!await EvalAsync<bool>($"!!(window.NC && NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('take', {key}, {chunk}))", ct))
+                        break;
+                    int nowBag = beforeBag;
+                    for (int i = 0; i < 14 && nowBag <= beforeBag; i++)
+                    {
+                        await Wait(180, ct);
+                        nowBag = (int)(await EvalAsync<double?>($"(() => {{ const p = window.__nc?.game?.player; return (p?.mats?.[{key}]) || 0; }})()", ct) ?? beforeBag);
+                    }
+                    int got = Math.Max(0, nowBag - beforeBag);
+                    if (got <= 0) break;
+                    if (await SellPartialMaterial(id, got, ct))
+                    {
+                        soldKinds.Add(id);
+                        totalSold += got;
+                        remaining -= got;
+                        await Wait(150, ct);
+                    }
+                    else break;
                 }
-                int got = Math.Max(0, nowBag - beforeBag);
-                if (got <= 0) break;
-                if (await SellPartialMaterial(id, got, ct))
-                {
-                    anyForKind = true;
-                    totalSold += got;
-                    remaining -= got;
-                    await Wait(150, ct);
-                }
-                else break;
+                if (remaining > 0) nextPending.Add((id, remaining, unit));
             }
-            if (anyForKind) kinds++;
+            if (nextPending.Count == pending.Count && nextPending.Select(x => x.Remaining).SequenceEqual(pending.Select(x => x.Remaining)))
+                break; // รอบนี้ไม่คืบหน้าเลย ไม่ต้องวนฟรี
+            pending = nextPending;
         }
-        return totalSold > 0 ? $"เบิกคลังขาย {kinds} ชนิด {totalSold:N0} ชิ้น" : null;
+        return totalSold > 0 ? $"เบิกคลังขาย {soldKinds.Count} ชนิด {totalSold:N0} ชิ้น" : null;
     }
 
     /// <summary>เบิกอาวุธเหล่านี้จากคลังมาขายให้ลุงโกโก้ (ยืนข้างลุงอยู่แล้ว) · เบิกมาแล้วขายไม่ออก ฝากคืนคลัง · คืนจำนวนที่ขายได้</summary>

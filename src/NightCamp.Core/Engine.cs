@@ -364,6 +364,7 @@ public sealed partial class Engine
         UpdateBoss(now);
         UpdateAvoid(obs, now);
         SyncPartyState(obs, now);
+        await MaybeMaintainPartyAsync(obs, now, ct);
 
         // พักแอป (ดูอย่างเดียว): ปล่อยตัวทำอาชีพเสริมในเกม ไม่ให้ทำต่อเองระหว่างผู้ใช้เล่นเอง
         if (ObserveOnly && State.LifeJob != null && obs.Screen == GameScreen.InGame) await StopLifeAsync("พักแอป", ct);
@@ -664,6 +665,39 @@ public sealed partial class Engine
                 State.Attempts.Remove(key);
                 return Report(obs, $"{plan} · {warpWhy} จะเดินกลับแคมป์แทน", cmd);
             }
+        }
+        if (cmd is TradeGoldCmd tgc)
+        {
+            State.Attempts.Remove(key);
+            if (res.Ok)
+            {
+                _goldTradeRetryAt = now + TimeSpan.FromMinutes(1);
+                if (tgc.IsSender) PartySync?.ClearTradeRequest(obs.CharName ?? State.Character ?? _s.CharacterName);
+                else PartySync?.ClearTradeRequest(tgc.PartnerName);
+                _log.Write("gold_trade", new { ok = true, sender = tgc.IsSender, partner = tgc.PartnerName, amount = tgc.GiveCoins, detail = res.Detail });
+            }
+            else
+            {
+                _goldTradeRetryAt = now + TimeSpan.FromMinutes(3);
+                if (tgc.IsSender) PartySync?.ClearTradeRequest(obs.CharName ?? State.Character ?? _s.CharacterName);
+                _log.Problem("gold-trade", $"เทรดเงินไม่สำเร็จ: {res.Detail} · พักลองใหม่ 3 นาที");
+            }
+            return Report(obs, $"{plan} · {res.Detail}", cmd);
+        }
+        if (cmd is VaultDepositCmd vdc)
+        {
+            State.Attempts.Remove(key);
+            if (res.Ok)
+            {
+                _vaultDepositRetryAt = now + TimeSpan.FromMinutes(1);
+                _log.Write("vault_deposit", new { ok = true, amount = vdc.Amount, detail = res.Detail });
+            }
+            else
+            {
+                _vaultDepositRetryAt = now + TimeSpan.FromMinutes(3);
+                _log.Problem("vault-deposit", $"ฝากเงินคลังร่วมไม่สำเร็จ: {res.Detail} · พักลองใหม่ 3 นาที");
+            }
+            return Report(obs, $"{plan} · {res.Detail}", cmd);
         }
         if (!res.Ok && cmd is WarpToFriendCmd wtf)
         {
@@ -1043,6 +1077,7 @@ public sealed partial class Engine
             return ($"กระเป๋าหนัก {heavyPct}% · รอที่แคมป์ ลองไปขายใหม่ {retry}", null, null);
         }
 
+        if (!huntFight && GoldTradeAndVaultStep(o, now) is { } tv) return tv;
         if (FollowWaitStep(o, now) is { } fwait) return fwait;
 
         var target = Target;

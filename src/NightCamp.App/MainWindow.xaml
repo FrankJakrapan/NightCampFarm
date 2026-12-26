@@ -3296,6 +3296,66 @@
 
                                         <Border Style="{StaticResource SetCard}">
                                             <StackPanel>
+                                                <TextBlock Text="🔄  พรีเซ็ทปาร์ตี้ &amp; ชวน/รับอัตโนมัติ" Style="{StaticResource CardTitle}"/>
+                                                <CheckBox x:Name="CbPartyAutoRejoin" Content="เปิดใช้พรีเซ็ทและชวน/รับเข้าตี้อัตโนมัติเมื่อหลุด" Margin="0,0,0,8"/>
+                                                <TextBlock Text="รายชื่อลูกตี้ที่จะชวนกลับอัตโนมัติ (ฝั่งหัวตี้ · คั่นด้วย ,)" Style="{StaticResource FLabel}"/>
+                                                <TextBox x:Name="TbPartyInviteNames" Margin="0,0,0,8" AutomationProperties.Name="รายชื่อลูกตี้ที่จะชวนกลับอัตโนมัติ"/>
+                                                <DockPanel Margin="0,2,0,0">
+                                                    <Button x:Name="BtnSavePartyPreset" DockPanel.Dock="Right" Content="บันทึกพรีเซ็ท &amp; ชวน/รับ" Click="SavePartyPreset_Click" Style="{StaticResource Btn}" Padding="10,4"/>
+                                                    <TextBlock x:Name="TxtPartyPresetInfo" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="💰  ฝากคลังร่วม &amp; เทรดเงินส่วนเกินข้ามจอ" Style="{StaticResource CardTitle}"/>
+                                                <TextBlock Text="ปิดเป็นค่าเริ่มต้น · หมายเหตุ: โปรดตรวจสอบกติกาเกมเรื่องการโอนเงินข้ามไอดีก่อนเปิดใช้งานเทรด" Style="{StaticResource Label}" FontSize="12" Margin="0,0,0,8"/>
+
+                                                <CheckBox x:Name="CbVaultDepositOn" Content="ฝากเงินส่วนเกินเข้าคลังร่วมไอดี (เฉพาะไอดีที่ปลดล็อกคลังแล้ว)" Margin="0,0,0,6"/>
+                                                <Grid Margin="0,0,0,10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="10"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="เงินถึงเท่าไรถึงฝาก" Style="{StaticResource FLabel}"/>
+                                                        <TextBox x:Name="TbVaultTriggerAt" AutomationProperties.Name="เงินถึงเท่าไรถึงฝาก"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="เหลือติดตัวไว้" Style="{StaticResource FLabel}"/>
+                                                        <TextBox x:Name="TbVaultKeep" AutomationProperties.Name="เหลือติดตัวไว้หลังฝาก"/>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <CheckBox x:Name="CbGoldTradeOn" Content="เทรดเงินส่วนเกินให้ตัวละครปลายทางที่ลานตลาด" Margin="0,0,0,6"/>
+                                                <TextBlock Text="ชื่อตัวละครผู้รับเงิน (ตรงตัวเป๊ะ)" Style="{StaticResource FLabel}"/>
+                                                <TextBox x:Name="TbGoldTradeTarget" Margin="0,0,0,6" AutomationProperties.Name="ชื่อตัวละครผู้รับเงิน"/>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="10"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="เงินถึงเท่าไรถึงส่งเทรด" Style="{StaticResource FLabel}"/>
+                                                        <TextBox x:Name="TbGoldTradeTriggerAt" AutomationProperties.Name="เงินถึงเท่าไรถึงส่งเทรด"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="เหลือติดตัวไว้" Style="{StaticResource FLabel}"/>
+                                                        <TextBox x:Name="TbGoldTradeKeep" AutomationProperties.Name="เหลือติดตัวไว้หลังเทรด"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <DockPanel>
+                                                    <Button x:Name="BtnSaveGoldSettings" DockPanel.Dock="Right" Content="บันทึกตั้งค่าเงิน" Click="SaveGoldSettings_Click" Style="{StaticResource Btn}" Padding="10,4"/>
+                                                    <TextBlock x:Name="TxtGoldSettingsInfo" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SetCard}">
+                                            <StackPanel>
                                                 <DockPanel Margin="0,0,0,10">
                                                     <Button x:Name="BtnPartyLeave" DockPanel.Dock="Right" Content="🏃 ออกจากปาร์ตี้" Click="PartyLeave_Click" Style="{StaticResource Btn2}" Padding="10,4" Visibility="Collapsed"/>
                                                     <TextBlock x:Name="TxtPartyMembersHead" Text="👥  สมาชิกในปาร์ตี้" Style="{StaticResource CardTitle}" Margin="0"/>

@@ -5,6 +5,9 @@ public sealed partial class Engine
     PartyLeaderState? _followLeader;
     string? _followPrevMap;
     DateTimeOffset _friendWarpCooldownUntil;
+    DateTimeOffset _partyMaintainAt;
+    DateTimeOffset _goldTradeRetryAt;
+    DateTimeOffset _vaultDepositRetryAt;
 
     /// <summary>ไฟล์สื่อสารกลางระหว่าง 2 จอ (null = ไม่ได้เปิดใช้)</summary>
     public PartySyncStore? PartySync { get; set; }
@@ -113,5 +116,119 @@ public sealed partial class Engine
         var cmd = Travel(o, target);
         if (fromField) cmd = cmd with { FromField = true };
         return (text, cmd, ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+    }
+
+    /// <summary>รักษาพรีเซ็ทกติกาปาร์ตี้ + ชวน/รับตี้กลับอัตโนมัติทุก ~25 วินาที</summary>
+    async Task MaybeMaintainPartyAsync(Observation obs, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!_s.PartyAutoRejoin || ObserveOnly || obs.Screen != GameScreen.InGame || obs.IsDead) return;
+        if (now < _partyMaintainAt) return;
+        _partyMaintainAt = now + TimeSpan.FromSeconds(25);
+
+        PartySnapshot? snap;
+        try { snap = await _game.ReadPartyAsync(ct); }
+        catch { return; }
+        if (snap == null || !snap.Online) return;
+
+        var wantedNames = (_s.PartyInviteNames ?? "")
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // ฝั่งหัวตี้ (หรือเมื่อตั้ง PartySync=Leader): บังคับกติกาพรีเซ็ท + ชวนรายชื่อที่หลุดกลับเข้าตี้
+        if (_s.PartySync == PartySyncMode.Leader || (snap.InParty && snap.IsLeader && wantedNames.Count > 0))
+        {
+            if (snap.InParty && snap.IsLeader)
+            {
+                bool lootDiff = !string.Equals(snap.Loot, _s.PartyLootPreset, StringComparison.OrdinalIgnoreCase);
+                bool expDiff = !string.Equals(snap.Exp, _s.PartyExpPreset, StringComparison.OrdinalIgnoreCase);
+                bool grpDiff = !string.Equals(snap.Group, _s.PartyGroupPreset, StringComparison.OrdinalIgnoreCase);
+                bool waitDiff = _s.PartyWaitPreset > 0 && snap.WaitSeconds != _s.PartyWaitPreset;
+                if (lootDiff || expDiff || grpDiff || waitDiff)
+                {
+                    var rr = await _game.SetPartyRulesAsync(_s.PartyLootPreset, _s.PartyExpPreset, _s.PartyGroupPreset, _s.PartyWaitPreset, ct);
+                    _log.Write("party_preset", new { ok = rr.Ok, detail = rr.Detail });
+                }
+            }
+
+            if ((!snap.InParty || snap.IsLeader) && snap.Members.Count < 5 && wantedNames.Count > 0)
+            {
+                foreach (var name in wantedNames)
+                {
+                    if (snap.Members.Any(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    var cand = snap.Candidates.FirstOrDefault(c =>
+                        string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase) && c.Online && c.CanInvite);
+                    if (cand == null) continue;
+                    var ir = await _game.PartyActionAsync("invite", cand.Id, cand.Name, ct);
+                    _log.Write("party_auto_invite", new { name = cand.Name, ok = ir.Ok, detail = ir.Detail });
+                    if (ir.Ok) break; // ชวนทีละคนเพื่อไม่ให้สแปม
+                }
+            }
+            return;
+        }
+
+        // ฝั่งลูกตี้: กดรับคำเชิญอัตโนมัติถ้าชื่อคนชวนตรงกับหัวตี้ที่ตั้งไว้
+        if (!snap.InParty && snap.Incoming is { Kind: "invite" } inc)
+        {
+            var leaderName = !string.IsNullOrWhiteSpace(_s.PartyLeaderName)
+                ? _s.PartyLeaderName.Trim()
+                : _followLeader?.Character;
+            if (!string.IsNullOrWhiteSpace(leaderName) && string.Equals(inc.FromName, leaderName, StringComparison.OrdinalIgnoreCase))
+            {
+                var ar = await _game.PartyActionAsync("accept", null, inc.FromName, ct);
+                _log.Write("party_auto_accept", new { from = inc.FromName, ok = ar.Ok, detail = ar.Detail });
+            }
+        }
+    }
+
+    /// <summary>ขั้นตอนเทรดเงินส่วนเกินข้ามจอ (ผู้ส่ง→ผู้รับ) และฝากเงินส่วนเกินเข้าคลังร่วมไอดี (vault)</summary>
+    (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? GoldTradeAndVaultStep(Observation o, DateTimeOffset now)
+    {
+        if (o.Screen != GameScreen.InGame || o.IsDead || o.Gold is not { } gold) return null;
+        var self = o.CharName is { Length: > 0 } cn ? cn : State.Character ?? _s.CharacterName;
+        var camp = _s.CampMap;
+
+        // 1) ฝั่งรับเทรดเงิน: มีคำขอที่ยังไม่หมดอายุส่งมาถึงเรา
+        if (PartySync != null && now >= _goldTradeRetryAt && PartySync.GetTradeRequest(self, now) is { } req
+            && !string.Equals(req.FromName, self, StringComparison.OrdinalIgnoreCase))
+        {
+            return ($"รับเทรดเงินส่วนเกิน {req.Amount:N0} จาก {req.FromName} ที่ {camp.Name}",
+                new TradeGoldCmd(req.FromName, 0, IsSender: false, camp),
+                ("gold-trade", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(90)));
+        }
+
+        // 2) ฝั่งส่งเทรดเงิน: เงินในตัวถึงเป้าที่ตั้งไว้ และตั้งชื่อคู่เทรดแล้ว
+        if (_s.GoldTradeOn && !string.IsNullOrWhiteSpace(_s.GoldTradeTargetName)
+            && now >= _goldTradeRetryAt
+            && _s.GoldTradeTriggerAt > 0
+            && gold >= _s.GoldTradeTriggerAt)
+        {
+            var sendAmt = gold - Math.Max(0, _s.GoldTradeKeep);
+            if (sendAmt > 0 && !string.IsNullOrWhiteSpace(self))
+            {
+                var targetName = _s.GoldTradeTargetName.Trim();
+                PartySync?.PublishTradeRequest(new GoldTradeRequest(self, targetName, sendAmt, o.Channel, IsCamp(o.MapName), now));
+                return ($"เงินถึง {gold:N0} · เทรดส่วนเกิน {sendAmt:N0} ให้ {targetName} ที่ {camp.Name}",
+                    new TradeGoldCmd(targetName, sendAmt, IsSender: true, camp),
+                    ("gold-trade", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(90)));
+            }
+        }
+
+        // 3) ฝากเงินส่วนเกินเข้าคลังร่วมไอดี (เฉพาะไอดีที่ปลดล็อกคลังแล้ว)
+        if (_s.VaultDepositOn && now >= _vaultDepositRetryAt
+            && _s.VaultDepositTriggerAt > 0
+            && gold >= _s.VaultDepositTriggerAt)
+        {
+            var depAmt = gold - Math.Max(0, _s.VaultDepositKeep);
+            if (depAmt > 0)
+            {
+                return ($"เงินถึง {gold:N0} · ฝากส่วนเกิน {depAmt:N0} เข้าคลังร่วมไอดี",
+                    new VaultDepositCmd(depAmt, camp),
+                    ("vault-deposit", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(45)));
+            }
+        }
+
+        return null;
     }
 }

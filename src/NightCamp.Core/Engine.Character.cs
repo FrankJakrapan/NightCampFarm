@@ -114,5 +114,6 @@ public sealed partial class Engine
         _lifeSpotSkip.Clear();
         _avoidBad.Clear(); _avoidNone = null;
         _followLeader = null; _followPrevMap = null; _friendWarpCooldownUntil = default;
+        _partyMaintainAt = default; _goldTradeRetryAt = default; _vaultDepositRetryAt = default;
     }
 }

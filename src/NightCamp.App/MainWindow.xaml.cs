@@ -518,6 +518,7 @@ public partial class MainWindow : Window
         TbPartyLeader.Text = s.PartyLeaderName;
         CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
         CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
+        LoadPartyExtras();
         TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
         TbHopWait.Text = s.HopWaitAtCampSeconds.ToString();

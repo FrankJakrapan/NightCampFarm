@@ -201,4 +201,37 @@ public sealed class PartySyncTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void GoldTradeRequest_PersistsExpiresAndClearsProperly()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ncm-gt-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "party-sync.json");
+            var store = new PartySyncStore(path);
+            var req = new GoldTradeRequest("Z3ez", "Rush Bullet", 150_000, "81", true, T0);
+            store.PublishTradeRequest(req);
+
+            var reader = new PartySyncStore(path);
+            Assert.NotNull(reader.GetTradeRequest("Rush Bullet", T0 + TimeSpan.FromSeconds(30)));
+            Assert.Null(reader.GetTradeRequest("OtherChar", T0 + TimeSpan.FromSeconds(30)));
+            Assert.Null(reader.GetTradeRequest("Rush Bullet", T0 + TimeSpan.FromMinutes(3)));
+
+            reader.ClearTradeRequest("Z3ez");
+            var reader2 = new PartySyncStore(path);
+            Assert.Null(reader2.GetTradeRequest("Rush Bullet", T0 + TimeSpan.FromSeconds(30)));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void NewAutomationFeatures_AreOffByDefault()
+    {
+        var s = new AppSettings();
+        Assert.False(s.PartyAutoRejoin);
+        Assert.False(s.GoldTradeOn);
+        Assert.False(s.VaultDepositOn);
+    }
 }

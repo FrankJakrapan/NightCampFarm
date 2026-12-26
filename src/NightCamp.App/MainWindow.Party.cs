@@ -318,4 +318,61 @@ public partial class MainWindow
     }
 
     void PartyCandFind_Changed(object sender, TextChangedEventArgs e) => RenderPartyCandidates();
+
+    void LoadPartyExtras()
+    {
+        if (CbPartyAutoRejoin == null) return;
+        CbPartyAutoRejoin.IsChecked = _settings.PartyAutoRejoin;
+        TbPartyInviteNames.Text = _settings.PartyInviteNames;
+        UpdatePartyPresetSummary();
+
+        CbVaultDepositOn.IsChecked = _settings.VaultDepositOn;
+        TbVaultTriggerAt.Text = _settings.VaultDepositTriggerAt.ToString();
+        TbVaultKeep.Text = _settings.VaultDepositKeep.ToString();
+        CbGoldTradeOn.IsChecked = _settings.GoldTradeOn;
+        TbGoldTradeTarget.Text = _settings.GoldTradeTargetName;
+        TbGoldTradeTriggerAt.Text = _settings.GoldTradeTriggerAt.ToString();
+        TbGoldTradeKeep.Text = _settings.GoldTradeKeep.ToString();
+        TxtGoldSettingsInfo.Text = "กดบันทึกเพื่อใช้งานทันที";
+    }
+
+    void UpdatePartyPresetSummary()
+    {
+        if (TxtPartyPresetInfo == null) return;
+        TxtPartyPresetInfo.Text = $"พรีเซ็ท: {PartyRules.LootLabel(_settings.PartyLootPreset)} · {PartyRules.ExpLabel(_settings.PartyExpPreset)} · {PartyRules.GroupLabel(_settings.PartyGroupPreset)} · รอ {_settings.PartyWaitPreset} วิ";
+    }
+
+    void SavePartyPreset_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.PartyAutoRejoin = CbPartyAutoRejoin.IsChecked == true;
+        _settings.PartyInviteNames = TbPartyInviteNames.Text.Trim();
+        if (ChipTag(ChipPartyLoot) is { Length: > 0 } loot) _settings.PartyLootPreset = loot;
+        if (ChipTag(ChipPartyExp) is { Length: > 0 } exp) _settings.PartyExpPreset = exp;
+        if (ChipTag(ChipPartyGrp) is { Length: > 0 } grp) _settings.PartyGroupPreset = grp;
+        if (int.TryParse(ChipTag(ChipPartyWait), out int wait) && wait > 0) _settings.PartyWaitPreset = wait;
+        _settings.Save(SettingsPath);
+        UpdatePartyPresetSummary();
+        TxtPartyState.Text = "✅ บันทึกพรีเซ็ทปาร์ตี้ & ชวน/รับอัตโนมัติแล้ว";
+    }
+
+    void SaveGoldSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!long.TryParse(TbVaultTriggerAt.Text.Replace(",", "").Trim(), out long vt) || vt < 0
+            || !long.TryParse(TbVaultKeep.Text.Replace(",", "").Trim(), out long vk) || vk < 0
+            || !long.TryParse(TbGoldTradeTriggerAt.Text.Replace(",", "").Trim(), out long gt) || gt < 0
+            || !long.TryParse(TbGoldTradeKeep.Text.Replace(",", "").Trim(), out long gk) || gk < 0)
+        {
+            TxtGoldSettingsInfo.Text = "⚠ กรุณากรอกตัวเลขจำนวนเงินให้ถูกต้อง";
+            return;
+        }
+        _settings.VaultDepositOn = CbVaultDepositOn.IsChecked == true;
+        _settings.VaultDepositTriggerAt = vt;
+        _settings.VaultDepositKeep = vk;
+        _settings.GoldTradeOn = CbGoldTradeOn.IsChecked == true;
+        _settings.GoldTradeTargetName = TbGoldTradeTarget.Text.Trim();
+        _settings.GoldTradeTriggerAt = gt;
+        _settings.GoldTradeKeep = gk;
+        _settings.Save(SettingsPath);
+        TxtGoldSettingsInfo.Text = "✅ บันทึกตั้งค่าฝากคลัง & เทรดเงินแล้ว";
+    }
 }
