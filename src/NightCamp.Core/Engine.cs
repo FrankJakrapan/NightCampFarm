@@ -671,6 +671,28 @@ public sealed partial class Engine
             _friendWarpCooldownUntil = now + TimeSpan.FromSeconds(90);
             State.Attempts.Remove(key);
             _log.Write("friend_warp_fallback", new { friend = wtf.FriendName, detail = res.Detail });
+            if (wtf.TargetMap is { Name.Length: > 0 } ft && obs.Channel != null && (string.IsNullOrEmpty(wtf.TargetChannel) || obs.Channel == wtf.TargetChannel))
+            {
+                var fbCmd = Travel(obs, ft);
+                if (!IsCamp(obs.MapName)) fbCmd = fbCmd with { FromField = true };
+                var fbRes = await _game.ExecuteAsync(fbCmd, ct);
+                _log.Write("friend_warp_instant_travel", new { to = ft.Name, ok = fbRes.Ok, detail = fbRes.Detail });
+                if (fbRes.Ok)
+                {
+                    if (fbRes.LandedMap is { Length: > 0 } lm && lm != ft.Name) State.WarpLanding[ft.Name] = lm;
+                    State.Pending = new PendingStep
+                    {
+                        Key = "travel",
+                        Title = $"เดินทางไป {ft.Name}",
+                        Expect = ExpectKind.MapIs,
+                        Arg = ft.Name,
+                        IssuedUtc = now,
+                        ExpectByUtc = _clock.UtcNow + (fbRes.Walking ? TimeSpan.FromMinutes(8) : TimeSpan.FromSeconds(60)),
+                        Attempt = 1,
+                    };
+                    return Report(obs, $"วาร์ปหน้าเพื่อนไม่พร้อม → วาร์ปแมปไป {ft.Name} ทันที", fbCmd);
+                }
+            }
             return Report(obs, $"{plan} · วาร์ปหน้าเพื่อนไม่ได้ ({res.Detail}) · ใช้วาร์ปแมป/ย้าย CH แทน", cmd);
         }
         if (!res.Ok)
