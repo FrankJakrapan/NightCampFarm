@@ -2596,6 +2596,22 @@
                                         <TextBlock Text="เหรียญ" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
                                     </StackPanel>
                                     <TextBlock Text="ตั้งแต่ราคานี้ขึ้นไป เข้าคิวรอขายในตลาดกลาง · 0 = ไม่ดูราคา ขายลุงโกโก้หมด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                                    <TextBlock Text="ราคาที่วางขายในตลาดกลาง" Style="{StaticResource FLabel}"/>
+                                    <WrapPanel>
+                                        <ComboBox x:Name="CbClearAskWay" Width="112" Margin="0,0,10,6" SelectionChanged="ClearRule_Select" AutomationProperties.Name="วางขายถูกกว่าหรือแพงกว่าตลาด">
+                                            <ComboBoxItem Content="ถูกกว่า"/><ComboBoxItem Content="แพงกว่า"/>
+                                        </ComboBox>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Button Content="−" Tag="TbClearAskPct|-1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด เปอร์เซ็นต์ราคาวางขาย"/>
+                                            <TextBox x:Name="TbClearAskPct" Style="{StaticResource StepBox}" Width="56" TextChanged="ClearRule_Text" AutomationProperties.Name="วางขายต่างจากตลาดกี่เปอร์เซ็นต์"/>
+                                            <Button Content="+" Tag="TbClearAskPct|1" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม เปอร์เซ็นต์ราคาวางขาย"/>
+                                            <TextBlock Text="%" Style="{StaticResource Unit}" Margin="10,0,0,0"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <ComboBox x:Name="CbClearAskBase" Width="250" HorizontalAlignment="Left" Margin="0,0,0,4" SelectionChanged="ClearRule_Select" AutomationProperties.Name="เทียบกับราคาไหน">
+                                        <ComboBoxItem Content="จากราคาถูกสุดที่วางอยู่ตอนนี้"/><ComboBoxItem Content="จากราคาที่ขายได้ล่าสุด"/><ComboBoxItem Content="จากราคากลาง 7 วัน"/>
+                                    </ComboBox>
+                                    <TextBlock Text="0% = เท่ากับราคานั้น · ดูราคาของแต่ละชิ้นได้ในรายการ" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,12"/>
                                     <CheckBox x:Name="CbClearUnpriced" Content="ของที่ไม่มีราคาตลาด ให้ขายลุงโกโก้ด้วย" Click="ClearRule_Click" Margin="0,0,0,8"/>
                                     <CheckBox x:Name="CbClearBook" Content="ใส่สมุดสะสมก่อนจนเต็ม ที่เหลือค่อยขาย" Click="ClearRule_Click" Margin="0,0,0,18"/>
 

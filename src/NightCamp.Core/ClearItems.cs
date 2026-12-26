@@ -7,6 +7,10 @@ public sealed record ClearRules
 {
     /// <summary>ราคาตลาดกลางต่ำกว่านี้ = ขายลุงโกโก้ · ถึงราคานี้ = ไปรอขายในตลาดกลาง · 0 = ไม่ดูราคา ขายลุงโกโก้หมด</summary>
     public long MarketBelow { get; init; } = 15000;
+    /// <summary>ตั้งราคาวางขายเทียบกับอะไร: 0 ราคาถูกสุดที่วางขายอยู่ตอนนี้ · 1 ราคาที่ขายได้ล่าสุด · 2 ราคากลาง 7 วัน</summary>
+    public int AskBase { get; init; }
+    /// <summary>วางขายต่างจากราคาที่เทียบกี่ % · ติดลบ = ถูกกว่า · บวก = แพงกว่า</summary>
+    public int AskPct { get; init; }
     /// <summary>ชิ้นที่ไม่มีทั้งราคาซื้อขายและคนวางขาย นับว่าราคาต่ำ · false = เก็บไว้</summary>
     public bool SellUnpriced { get; init; }
     /// <summary>เก็บชิ้นที่ดีที่สุดไว้กี่ชิ้นต่อกลุ่ม</summary>
@@ -48,6 +52,20 @@ public static class ClearPlan
 {
     /// <summary>ราคาตลาดของชื่อนี้: ราคากลางที่ซื้อขายจริง ไม่มีใช้ราคาถูกสุดที่วางอยู่ · null = ไม่มีราคาเลย</summary>
     public static long? PriceOf(MarketPrice? sold, MarketAsk? ask) => sold is { Median: > 0 } ? sold.Median : ask is { Cheapest: > 0 } ? ask.Cheapest : null;
+
+    /// <summary>
+    /// ราคาที่จะวางขาย: ราคาที่เลือกเทียบ ± % · ราคานั้นไม่มีใช้ PriceOf แทน · ไม่ต่ำกว่าที่ลุงโกโก้ให้
+    /// Low = ต่ำกว่าครึ่งของราคากลาง 7 วัน (มักเพราะมีคนวางขายราคาหลุด) ให้ผู้ใช้ดูก่อน
+    /// </summary>
+    public static (long Price, bool Low)? AskOf(ClearRules r, MarketPrice? sold, MarketAsk? ask, long shop)
+    {
+        long want = r.AskBase switch { 1 => sold?.Last ?? 0, 2 => sold?.Median ?? 0, _ => ask?.Cheapest ?? 0 };
+        if ((want > 0 ? want : PriceOf(sold, ask)) is not { } from) return null;
+        var raw = from * (100m + Math.Clamp(r.AskPct, -90, 900)) / 100m;
+        // ปัดไปทางที่ผู้ใช้เลือก: ถูกกว่า 1% ต้องถูกกว่าจริงแม้ราคาน้อย
+        long price = Math.Max(Math.Max(1, shop), (long)(r.AskPct < 0 ? Math.Floor(raw) : Math.Ceiling(raw)));
+        return (price, sold is { Median: > 0 } && price * 2 < sold.Median);
+    }
 
     /// <summary>อุปกรณ์ที่ไม่ได้สวมทุกชิ้นในกระเป๋าและคลัง · held = เหตุผลที่ห้ามแตะจากนอกกฎ (ของที่เก็บไว้ คิววางขาย เลือกฝากไว้)</summary>
     public static List<ClearRow> Make(BagSnapshot bag, ClearRules r, Func<BagItem, long?> price, Func<BagItem, string?>? held = null)
