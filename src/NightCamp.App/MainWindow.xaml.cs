@@ -102,6 +102,7 @@ public partial class MainWindow : Window
             await StopAsync("ปิดแอป");
             Close();
         };
+        RefreshDash(); // เพิ่งเปิดแอป: แท็บยังไม่ถูกนับว่าเปิดอยู่ ไม่งั้นว่างจนถึงนาทีแรก
         ShowSummary();
         LoadBossesFromState();
         SetupBag();
@@ -325,10 +326,12 @@ public partial class MainWindow : Window
     void ShowLive(Observation o)
     {
         bool camp = o.MapName != null && _settings.CampNames.Contains(o.MapName);
-        DashWho.Text = o.CharName is { Length: > 0 } c ? $"{c} · ตอนนี้" : "ตอนนี้";
+        DashWho.Text = (o.CharName is { Length: > 0 } c ? c : "ตอนนี้") + (o.Level is { } lv ? $" · Lv {lv}" : "") + (o.Channel is { Length: > 0 } ch ? $" · CH {ch}" : "")
+            + (_engine != null && _dash?.Summary is { FarmTotal.TotalMinutes: >= 1 } sum ? $" · ฟาร์มมา {Dur(sum.FarmTotal)}" : "");
         DashHeadline.Text = o.Screen switch
         {
             GameScreen.InGame when camp => $"อยู่แคมป์ {o.MapName}",
+            GameScreen.InGame when _engine?.CurrentBoss is { } hunt => $"กำลังล่าบอส {hunt.Name} Lv {hunt.Lv}",
             GameScreen.InGame when o.AutoOn => $"กำลังฟาร์มที่ {o.MapName}",
             GameScreen.InGame => $"อยู่ที่ {o.MapName}",
             GameScreen.Dead => "ตัวละครหมดแรง",
@@ -348,12 +351,13 @@ public partial class MainWindow : Window
         bool heavy = o.Weight is { } w2 && o.WeightMax is > 0 && 100.0 * w2 / o.WeightMax.Value >= _settings.ShopWeightPercent;
         DashBagBar.SetResourceReference(Border.BackgroundProperty, heavy ? "Warn" : "Coal");
 
-        DashLvLabel.Text = o.Level is { } lv ? $"เลเวล {lv}" : "เลเวล";
-        DashExp.Text = o.ExpMax ? "MAX" : o.ExpPercent is { } xp ? $"{xp:0.00}%" : "–";
-        DashGold.Text = o.Gold is { } g ? g.ToString("#,0") : "–";
-        DashRed.Text = o.RedPotions?.ToString("#,0") ?? "–";
-        DashRed.SetResourceReference(TextBlock.ForegroundProperty, o.RedPotions is { } rp && rp < _settings.MinRedPotions ? "BadText" : "Ink");
-        DashBlue.Text = o.BluePotions?.ToString("#,0") ?? "–";
+        var hour = TimeSpan.FromHours(1);
+        DashExpBarText.Text = o.ExpMax ? "MAX" : o.ExpPercent is { } xp ? $"{xp:0.00}%" : "–";
+        Fill(DashExpBarGrid.ColumnDefinitions[0], DashExpBarGrid.ColumnDefinitions[1], o.ExpMax ? 100 : o.ExpPercent, 100);
+        DashJobBarText.Text = o.JobLevel is not { } jl ? "–" : $"Job Lv {jl} · " + (o.JobMax ? "MAX" : o.JobPercent is { } jp ? $"{jp:0.00}%" : "–")
+            + (!o.JobMax && _engine?.Economy.JobPerHour(hour) is { } jh ? $" · {jh:+0.0;-0.0;0}%/ชม." : "");
+        Fill(DashJobBarGrid.ColumnDefinitions[0], DashJobBarGrid.ColumnDefinitions[1], o.JobMax ? 100 : o.JobPercent, 100);
+        ShowDashNumbers(o);
         ShowBoosts(o);
     }
 
@@ -388,11 +392,7 @@ public partial class MainWindow : Window
             }
             else if (en.LatestCatalog is { } cat) SaveCatalog(cat);
             TxtEconomy.Text = en.Economy.Describe();
-            var hour = TimeSpan.FromHours(1);
-            DashExpRate.Text = en.Economy.ExpPerHour(hour) is { } eh ? $"EXP {eh:+0.0;-0.0;0.0}% ต่อชั่วโมง" : "EXP ต่อชั่วโมง: ฟาร์มอีกสักพัก";
-            DashGoldRate.Text = en.Economy.GoldPerHour(hour) is { } gh ? $"{gh:+#,0;-#,0;0} ต่อชั่วโมง" : "ต่อชั่วโมง: ฟาร์มอีกสักพัก";
-            DashRedRate.Text = en.Economy.UsedPerHour(hour, false) is { } rh ? $"ใช้ {rh:0} ขวด/ชม." : "ขวด";
-            DashBlueRate.Text = en.Economy.UsedPerHour(hour, true) is { } bh ? $"ใช้ {bh:0} ขวด/ชม." : "ขวด";
+            if (!ReferenceEquals(_dashEngine, en)) { _dashEngine = en; _dash = null; RefreshDash(); } // เริ่มรอบใหม่: ไม่โชว์ผลรอบก่อนค้างไว้
             BtnExpTest.Content = en.ExpTestRunning ? "⏹ ยกเลิกการทดสอบ EXP" : "🧪 ทดสอบ EXP: ลองฟาร์มหลายแมป แล้วเลือกแมปที่ดีที่สุด";
             if (s.TestResults.Count > 0 || s.TestQueue != null)
             {
@@ -1590,17 +1590,18 @@ public partial class MainWindow : Window
 
     void ShowBoosts(Observation o)
     {
-        foreach (var (kind, tb) in new[] { ("exp", TxtBoostExp), ("job", TxtBoostJob), ("drop", TxtBoostDrop) })
+        if (o.Boosts is not { } bs)
         {
-            if (o.Boosts is not { } bs || !bs.TryGetValue(kind, out var b))
-            {
-                if (o.Screen == GameScreen.InGame) tb.Text = "อ่านจากเกมไม่ได้";
-                continue;
-            }
-            int keep = _settings.BoostKeepOf(kind);
-            tb.Text = $"มี {b.Have:#,0} ใบ · " + (b.LeftSeconds > 0 ? $"ได้ผลอีก {(b.LeftSeconds + 59) / 60} นาที" : b.Have > 0 ? "ยังไม่ได้ใช้" : "หมดแล้ว")
-                + (keep <= 0 ? "" : b.Have > keep ? $" · ใช้ได้อีก {b.Have - keep:#,0} ใบ" : " · เหลือเท่าที่เก็บไว้แล้ว ไม่ใช้ต่อ");
+            if (o.Screen == GameScreen.InGame) TxtBoosts.Text = "อ่านจากเกมไม่ได้";
+            return;
         }
+        TxtBoosts.Text = string.Join(" · ", new[] { ("exp", "EXP"), ("job", "Job"), ("drop", "Drop") }.Where(k => bs.ContainsKey(k.Item1)).Select(k =>
+        {
+            var b = bs[k.Item1];
+            int keep = _settings.BoostKeepOf(k.Item1);
+            return $"{k.Item2} มี {b.Have:#,0} ใบ" + (b.LeftSeconds > 0 ? $" ได้ผลอีก {(b.LeftSeconds + 59) / 60} นาที" : "")
+                + (keep > 0 && b.Have <= keep ? " (เหลือเท่าที่เก็บไว้)" : "");
+        }));
     }
 
     void AutoMapLive_Click(object sender, RoutedEventArgs e)
@@ -1680,7 +1681,7 @@ public partial class MainWindow : Window
         ShowSaveBar();
         if (IsLoaded)
         {
-            RefreshSummaryIfShown();
+            RefreshDashIfShown(); RefreshSummaryIfShown();
             if (Tabs.SelectedItem == TabDps) RenderDps();
             if (Tabs.SelectedItem == TabClear) OpenClear();
         }
@@ -1970,8 +1971,9 @@ public partial class MainWindow : Window
     async void ShowSummary()
     {
         _sumClock ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMinutes(1), System.Windows.Threading.DispatcherPriority.Background,
-            (_, _) => RefreshSummaryIfShown(), Dispatcher);
+            (_, _) => { RefreshSummaryIfShown(); RefreshDashIfShown(); }, Dispatcher);
         // อ่าน log ทั้งโฟลเดอร์นอกเธรดหน้าจอ (ทำทุกนาที หน้าจอจะได้ไม่กระตุก) · กดซ้ำระหว่างอ่าน = ใช้ผลของครั้งล่าสุด
+        RefreshDashIfShown();
         int ask = ++_sumAsk;
         var since = _settings.SummarySinceUtc;
         try

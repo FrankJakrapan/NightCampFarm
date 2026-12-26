@@ -6,7 +6,8 @@ namespace NightCamp.Core;
 /// </summary>
 public sealed class Economy
 {
-    sealed record Sample(DateTimeOffset T, long Gold, int Level, double Exp, int? Red, int? Blue);
+    sealed record Sample(DateTimeOffset T, long Gold, int Level, double Exp, int? Red, int? Blue,
+        long? Kills = null, int? Weight = null, double? Job = null);
 
     readonly List<Sample> _s = [];
     static readonly TimeSpan Keep = TimeSpan.FromHours(3);
@@ -16,7 +17,8 @@ public sealed class Economy
     {
         if (o.Screen != GameScreen.InGame || o.Gold is not { } g || o.Level is not { } lv || o.ExpPercent is not { } xp) return;
         if (_s.Count > 0 && now - _s[^1].T < Every) return;
-        _s.Add(new Sample(now, g, lv, xp, o.RedPotions, o.BluePotions));
+        _s.Add(new Sample(now, g, lv, xp, o.RedPotions, o.BluePotions, o.Kills, o.Weight,
+            o.JobLevel is { } jl && !o.JobMax && o.JobPercent is { } jp ? jl * 100 + jp : null));
         _s.RemoveAll(x => now - x.T > Keep);
     }
 
@@ -42,6 +44,41 @@ public sealed class Economy
     {
         var h = Hours(window, out var a, out var b);
         return h >= 1.0 / 6 ? ((b!.Level - a!.Level) * 100 + b.Exp - a.Exp) / h : null;
+    }
+
+    /// <summary>ผลรวมส่วนที่เพิ่มขึ้นระหว่างจุดเก็บตัวอย่าง ต่อชั่วโมง · ส่วนที่ลดไม่นับ</summary>
+    double? GainPerHour(TimeSpan window, Func<Sample, double?> value)
+    {
+        var h = Hours(window, out var a, out _);
+        if (h < 1.0 / 6) return null;
+        double sum = 0;
+        double? prev = null;
+        bool any = false;
+        foreach (var x in _s.Where(x => x.T >= a!.T))
+        {
+            if (value(x) is not { } v) continue;
+            if (prev is { } p) { any = true; if (v > p) sum += v - p; }
+            prev = v;
+        }
+        return any ? sum / h : null;
+    }
+
+    public double? KillsPerHour(TimeSpan window) => GainPerHour(window, x => x.Kills);
+
+    /// <summary>EXP อาชีพ เป็น % ของเลเวลอาชีพ ต่อชั่วโมง</summary>
+    public double? JobPerHour(TimeSpan window) => GainPerHour(window, x => x.Job);
+
+    /// <summary>น้ำหนักที่เพิ่มจากของดรอป (หักน้ำหนักยาที่กินไป) · ตอนขาย/ฝากของน้ำหนักลดฮวบ ไม่นับ</summary>
+    public double? WeightPerHour(TimeSpan window)
+    {
+        var h = Hours(window, out var a, out _);
+        if (h < 1.0 / 6) return null;
+        var w = _s.Where(x => x.T >= a!.T && x.Weight != null).Select(x => (double)x.Weight!.Value).ToList();
+        if (w.Count < 2) return null;
+        double sum = 0;
+        for (int i = 1; i < w.Count; i++)
+            if (w[i] - w[i - 1] is var d && d > -Math.Max(20, w[i - 1] * 0.1)) sum += d;
+        return sum / h;
     }
 
     public double? UsedPerHour(TimeSpan window, bool blue)
