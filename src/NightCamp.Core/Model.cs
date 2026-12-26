@@ -85,6 +85,10 @@ public sealed record Observation
     /// <summary>บอสที่ตัวละครกำลังตีอยู่ตอนนี้ (เป้าที่ล็อกไว้ ยังไม่ตาย) รหัส/ชื่อ · null = ไม่ได้ตีบอส</summary>
     public string? FightingBoss { get; init; }
     public string? FightingBossName { get; init; }
+    /// <summary>มีซานต้าต้องสาปที่ยังไม่ตายในแมปที่ยืนอยู่ (ช่วงกิจกรรม และกล่องของวันนี้ยังไม่ครบ)</summary>
+    public bool SantaSeen { get; init; }
+    /// <summary>AUTO กำลังตี/เดินไปตีซานต้าต้องสาป</summary>
+    public bool SantaFight { get; init; }
     /// <summary>ตัวที่ตีเราตาย (อ่านเฉพาะตอนตายอยู่) · null = ไม่ได้ตาย หรือเกมไม่ได้บอก</summary>
     public KillerInfo? KilledBy { get; init; }
     public bool InParty { get; init; }
@@ -287,7 +291,7 @@ public sealed record SelectAllMonstersCmd() : GameCommand("ตั้ง AUTO ใ
 public sealed record GameAutoConfig(
     bool AllMonsters, string Skills, IReadOnlyList<string> SkillOff, string Range, int Radius,
     bool Share, bool Group, bool Flee, bool Retaliate, bool Quest, bool Rise, bool WarpOut, bool Stand, bool Rest, string Loot, bool Boss = false,
-    bool BossOnly = false, bool KeepBuffs = true);
+    bool BossOnly = false, bool KeepBuffs = true, bool Santa = true, bool SantaChase = false);
 
 /// <summary>ตัวที่ตีเราตาย · Kind: "boss" = บอส · "elite" = มอนพิเศษ · null = มอนธรรมดา</summary>
 public sealed record KillerInfo(string Name, int? Lv = null, string? Kind = null);

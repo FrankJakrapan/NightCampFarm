@@ -570,6 +570,7 @@ public partial class MainWindow : Window
         CbAutoFlee.IsChecked = s.AutoFlee;
         CbTravelFightBack.IsChecked = s.TravelFightBack;
         CbAutoRetaliate.IsChecked = s.AutoRetaliate;
+        CbAutoSanta.IsChecked = s.AutoSanta;
         CbAutoQuest.IsChecked = s.AutoQuest;
         CbAutoRise.IsChecked = s.AutoRise;
         CbAutoWarpOut.IsChecked = s.AutoWarpOut;
@@ -975,6 +976,7 @@ public partial class MainWindow : Window
             s.AutoFlee = CbAutoFlee.IsChecked == true;
             s.TravelFightBack = CbTravelFightBack.IsChecked == true;
             s.AutoRetaliate = CbAutoRetaliate.IsChecked == true;
+            s.AutoSanta = CbAutoSanta.IsChecked == true;
             s.AutoQuest = CbAutoQuest.IsChecked == true;
             s.AutoRise = CbAutoRise.IsChecked == true;
             s.AutoWarpOut = CbAutoWarpOut.IsChecked == true;

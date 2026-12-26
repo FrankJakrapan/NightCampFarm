@@ -1764,6 +1764,7 @@
                                                                 <CheckBox x:Name="CbAutoNoSteal" Classes="switch" Content="ไม่แย่งมอนคนอื่น" Margin="0,0,0,12"/>
                                                                 <CheckBox x:Name="CbAutoGroup" Classes="switch" Content="เกาะกลุ่มตี" Margin="0,0,0,12"/>
                                                                 <CheckBox x:Name="CbAutoRetaliate" Classes="switch" Content="ตีสวนมอนที่รุม" Margin="0,0,0,12"/>
+                                                                <CheckBox x:Name="CbAutoSanta" Classes="switch" Content="ฆ่าซานต้าต้องสาปที่เจอในแมป" Margin="0,0,0,12"/>
                                                                 <CheckBox x:Name="CbAutoStand" Classes="switch" Content="ยืนตีอยู่กับที่ (ไม่เดินไล่มอน)" Margin="0"/>
                                                             </StackPanel>
                                                         </Border>

@@ -37,10 +37,10 @@ public sealed class NightSummary
     /// <summary>บอสที่ล้มในรอบนี้ ทีละครั้งที่เลขขึ้น (N = ขึ้นกี่ครั้ง ปกติ 1)</summary>
     public List<(DateTimeOffset At, string Name, string? Map, int N)> BossKills { get; init; } = [];
     public int BossKillTotal => BossKills.Sum(k => k.N);
-    /// <summary>รวมตามบอส มากสุดก่อน</summary>
+    /// <summary>รวมตามบอส ตัวที่เพิ่งฆ่าล่าสุดก่อน · Times ในกลุ่มเรียงเก่าไปใหม่</summary>
     public IReadOnlyList<(string Name, int Count, IReadOnlyList<(DateTimeOffset At, string? Map)> Times)> BossKillsByName => BossKills
         .GroupBy(k => k.Name).Select(g => (g.Key, g.Sum(k => k.N), (IReadOnlyList<(DateTimeOffset, string?)>)g.Select(k => (k.At, k.Map)).ToList()))
-        .OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
+        .OrderByDescending(x => x.Item3.Max(t => t.Item1)).ThenByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
     /// <summary>ตายเพราะตัวไหนกี่ครั้ง มากสุดก่อน · ครั้งที่ไม่รู้ว่าโดนตัวอะไร (log เก่า หรือเกมไม่ได้บอก) รวมไว้ท้ายสุด</summary>
     public IReadOnlyList<(string Killer, bool Known, IReadOnlyList<DeathNote> Notes)> DeathsByKiller => DeathNotes
         .GroupBy(d => d.By).Select(g => (Killer: g.Last().Killer, Known: g.Key != null, Notes: (IReadOnlyList<DeathNote>)g.ToList()))

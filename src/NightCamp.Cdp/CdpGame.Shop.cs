@@ -67,7 +67,7 @@ public sealed partial class CdpGame
             (() => { const w = document.querySelector('{{AutoWin}}'); if (!w || w.closest('[hidden]')) return '';
               const q = s => [...w.querySelectorAll(s)].filter(e => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0);
               const on = e => e.classList.contains('on'), ck = e => !!e.querySelector('.ck.on');
-              const sw = {}; for (const k of ['share', 'group', 'flee', 'back', 'quest', 'rise', 'warpout', 'stand', 'rest']) { const e = q('span.sw[data-af][data-' + k + ']')[0]; if (e) sw[k] = on(e); }
+              const sw = {}; for (const k of ['share', 'group', 'flee', 'back', 'quest', 'rise', 'warpout', 'stand', 'rest', 'santa']) { const e = q('span.sw[data-af][data-' + k + ']')[0]; if (e) sw[k] = on(e); }
               const pick = a => { const e = q('[data-af][data-' + a + ']').find(on); return e ? e.dataset[a] : null; };
               const so = q('span.sw[data-p3=skillonly]')[0], rad = q('input[type=range][data-radius]')[0], boss = q('label.mo[data-boss]');
               return JSON.stringify({ sw, loot: pick('lootw'), range: pick('range'), hp: pick('hp'), sp: pick('sp'),
@@ -165,6 +165,8 @@ public sealed partial class CdpGame
                     if (n > 0) ch.Add("คืนรายการมอนหลังล่าบอส");
                 }
             }
+            // เลือกตีเฉพาะบางมอนไว้ แต่มีซานต้าในแมป: ติ๊กซานต้าให้ด้วย
+            if (c.SantaChase && s.Mons.Any(m => m.Type == "santa_hunt" && !m.On) && await ClickAuto("label.mo[data-mon=\"santa_hunt\"]", ct)) ch.Add("ตีซานต้า");
             // ตีบอส: ช่องบอสมีเฉพาะแมปที่มีบอส (แมปอื่นตั้งไม่ได้ ไว้ตั้งตอนถึงแมปที่มี)
             if (s.Boss is { } boss && boss != c.Boss && await ClickAuto("label.mo[data-boss]", ct))
             {
@@ -177,6 +179,7 @@ public sealed partial class CdpGame
                 ("share", c.Share, "ไม่แย่งมอนคนอื่น"), ("group", c.Group, "เกาะกลุ่มตี้"), ("flee", c.Flee, "ถอยเมื่อเลือดน้อย"),
                 ("back", c.Retaliate, "ตีสวนมอนที่รุม"), ("quest", c.Quest, "ส่งเควสเมื่อครบ"), ("rise", c.Rise, "ตายแล้วใช้ใบเกิดที่เดิม"),
                 ("warpout", c.WarpOut, "HP ต่ำใช้ใบวาปกลับค่าย"), ("stand", c.Stand, "ยืนตีอยู่กับที่"), ("rest", c.Rest, "นั่งพักเมื่อยาหมด"),
+                ("santa", c.Santa, "ตีซานต้าต้องสาปก่อน"),
             ];
             foreach (var (key, want, name) in switches)
                 if (s.Sw.TryGetValue(key, out var on) && on != want && await ClickAuto($"span.sw[data-af][data-{key}]", ct))

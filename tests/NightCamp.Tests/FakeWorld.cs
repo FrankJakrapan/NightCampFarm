@@ -210,6 +210,8 @@ public sealed partial class FakeWorld : IGame
     public string? BossOnMap { get; set; }
     /// <summary>AUTO กำลังตีบอสตัวนี้อยู่ (รหัส, ชื่อ)</summary>
     public (string Id, string Name)? FightingBoss { get; set; }
+    public bool SantaSeen { get; set; }
+    public bool SantaFight { get; set; }
     /// <summary>หนีบอส: บอสที่เห็นใกล้ตัว · ประกาศว่าบอสย่านอยู่แมปไหน</summary>
     public List<string> BossesNear { get; set; } = [];
     public List<BossSpotNews> BossNews { get; set; } = [];
@@ -310,6 +312,8 @@ public sealed partial class FakeWorld : IGame
                 BossesNear = BossesNear,
                 FightingBoss = FightingBoss?.Id,
                 FightingBossName = FightingBoss?.Name,
+                SantaSeen = SantaSeen,
+                SantaFight = SantaFight,
                 BossNews = BossNews,
                 Channel = Channel.ToString(),
                 Boosts = BoostHave?.ToDictionary(kv => kv.Key, kv => new BoostInfo(kv.Value,

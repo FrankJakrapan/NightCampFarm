@@ -82,6 +82,15 @@ public class DeathAndDpsTests : IDisposable
     }
 
     [Fact]
+    public void BossKills_LatestKilledBossComesFirst()
+    {
+        var t = new DateTimeOffset(2026, 12, 26, 1, 0, 0, TimeSpan.Zero);
+        var sum = new NightSummary { BossKills = [(t, "ก", null, 1), (t.AddMinutes(1), "ก", null, 1), (t.AddMinutes(2), "ข", null, 1), (t.AddMinutes(3), "ค", null, 1), (t.AddMinutes(4), "ข", null, 1)] };
+        Assert.Equal([("ข", 2), ("ค", 1), ("ก", 2)], sum.BossKillsByName.Select(k => (k.Name, k.Count)));
+        Assert.Equal([t.AddMinutes(2), t.AddMinutes(4)], sum.BossKillsByName[0].Times.Select(x => x.At));
+    }
+
+    [Fact]
     public async Task BossKills_OnlyNewOnesCountForTheRun_TotalsAreKept()
     {
         var me = _w.BossKills[FakeWorld.Characters[_w.Selected]] = new() { ["ราชาเห็ด"] = 7, ["มังกร"] = 2 };
