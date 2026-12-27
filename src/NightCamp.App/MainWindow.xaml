@@ -479,6 +479,9 @@
                     <ListBoxItem AutomationProperties.Name="ตลาดกลาง">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏪" FontSize="16" Width="30"/><TextBlock Text="ตลาดกลาง" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="จดหมาย">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="✉" FontSize="16" Width="30"/><TextBlock Text="จดหมาย" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
                     <ListBoxItem Tag="กิจกรรม" AutomationProperties.Name="ล่าบอส">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="👑" FontSize="16" Width="30"/><TextBlock Text="ล่าบอส" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
@@ -1673,6 +1676,12 @@
                                                                         <TextBlock Text="อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <CheckBox x:Name="CbKeepCraft" Style="{StaticResource Switch}" AutomationProperties.Name="ไม่ขายวัสดุคราฟผ้าคลุม" Margin="0,14,0,0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ไม่ขายวัสดุคราฟผ้าคลุม" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="เช่น เศษเกราะอัศวินดาว ขนกริฟฟิน · ไม่เอาไปต้มยาด้วย" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                                 <StackPanel Visibility="{Binding IsChecked, ElementName=CbSellMats, Converter={StaticResource BoolVis}}" Margin="0,14,0,0">
                                                                     <CheckBox x:Name="CbMatQuotaOn" Style="{StaticResource Switch}" Checked="MatQuotaUi_Changed" Unchecked="MatQuotaUi_Changed" AutomationProperties.Name="คุมราคาขายตาม % และตุนคลัง" Margin="0">
                                                                         <StackPanel>
@@ -2635,7 +2644,7 @@
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="? อธิบาย" Click="Help_Click" Tag="clear" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
+                            <Button Content="📖 วิธีใช้" Click="Help_Click" Tag="clear" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
                             <Button Content="📦 ตรวจคลัง" Click="StoreRead_Click" Style="{StaticResource Btn2}" Padding="14,6" Margin="0,0,8,0" ToolTip="พาตัวละครไปหาลุงโกโก้ แล้วอ่านของในคลังด้วย"/>
                             <Button Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0" ToolTip="เปิดกระเป๋าในเกม อ่านของทุกชิ้น แล้วถามราคาตลาดกลาง"/>
                         </StackPanel>
@@ -2730,7 +2739,7 @@
                                 </DockPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,8,0">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                        <Button x:Name="BtnClearAdd" Content="ใส่ลิสต์ไว้ก่อน" Click="ClearAdd_Click" Style="{StaticResource Btn2}" Padding="14,8" Margin="0,0,8,0" ToolTip="ใส่ลิสต์ขายกับคิวตลาดกลางไว้เฉย ๆ ยังไม่ขาย ไปกดขายเองทีหลัง"/>
+                                        <Button x:Name="BtnClearAdd" Content="ใส่ลิสต์ไว้ก่อน" Click="ClearAdd_Click" Style="{StaticResource Btn2}" Padding="14,8" Margin="0,0,8,0" ToolTip="ของที่จะขายลุงโกโก้รอให้กดขายเองในหน้ากระเป๋าและคลัง · ของในคิวตลาดกลาง แอปวางขายให้เองตอนอยู่ที่แคมป์"/>
                                         <Button x:Name="BtnClearStart" Content="▶ เริ่มเคลียร์" Click="ClearStart_Click" Style="{StaticResource Btn}" Padding="16,8" Margin="0" ToolTip="ตรวจของในเกมใหม่ ถามยืนยัน แล้วพาไปขายและวางขายให้เลย ไม่ต้องเริ่มฟาร์ม"/>
                                         <Button x:Name="BtnClearStop" Content="■ หยุด" Click="ClearStop_Click" Style="{StaticResource Btn2}" Padding="16,8" Margin="0" Visibility="Collapsed"/>
                                     </StackPanel>
@@ -2918,6 +2927,66 @@
                         </Grid>
                     </Border>
                 </Grid>
+            </TabItem>
+
+            <!-- ================= จดหมาย ================= -->
+            <TabItem x:Name="TabMail" Header="จดหมาย">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="mail" Style="{StaticResource HelpBtn}" Margin="0,0,8,0"/>
+                            <Button x:Name="BtnMailRead" Content="🔍 ตรวจจดหมาย" Click="MailRead_Click" Style="{StaticResource Btn}" Padding="14,6" Margin="0" ToolTip="เปิดกล่องจดหมายในเกมแล้วอ่านทุกฉบับ ยังไม่รับอะไร"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="จดหมายจากอะไร และได้อะไรบ้าง" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtMailState" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,14,0">
+                            <Border x:Name="BoxMailEmpty" Style="{StaticResource Card}" Padding="28">
+                                <StackPanel>
+                                    <TextBlock Text="ยังไม่ได้ตรวจจดหมาย" Style="{StaticResource Title}"/>
+                                    <TextBlock Text="เข้าเกมแล้วกด &quot;ตรวจจดหมาย&quot; แอปจะสรุปให้ว่ามีจดหมายจากอะไร กี่ฉบับ และรับแล้วจะได้อะไร" Style="{StaticResource Label}" FontSize="14" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="BoxMail" Visibility="Collapsed">
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="20,16,20,12">
+                                    <StackPanel>
+                                        <TextBlock x:Name="TxtMailSum" Foreground="{DynamicResource Ink}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtMailRewards" Foreground="{DynamicResource Ink}" FontSize="14.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock x:Name="TxtMailNote" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <WrapPanel Margin="0,12,0,4">
+                                            <Button x:Name="BtnMailAll" Content="รับทั้งหมด" Click="MailAll_Click" Style="{StaticResource Btn}" Padding="16,8" Margin="0,0,8,6" ToolTip="กดรับทั้งหมดในหน้าจดหมายของเกม"/>
+                                            <Button x:Name="BtnMailDelete" Content="ลบที่อ่านและรับแล้ว" Click="MailDelete_Click" Style="{StaticResource Btn2}" Padding="14,8" Margin="0,0,0,6" ToolTip="ลบฉบับที่รับของแล้ว หรืออ่านแล้วและไม่มีของแนบ · ถามยืนยันก่อน"/>
+                                        </WrapPanel>
+                                        <StackPanel x:Name="PnlMailGroups"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="20,14">
+                                <StackPanel>
+                                    <CheckBox x:Name="CbMailAuto" Style="{StaticResource Switch}" Content="รับเองเมื่อจดหมายใกล้เต็ม" Click="MailRule_Click"/>
+                                    <WrapPanel Margin="0,6,0,2">
+                                        <TextBlock Text="รับเมื่อในกล่องมีถึง" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <Button Content="−" Tag="TbMailAt|-10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="ลด จำนวนฉบับ"/>
+                                        <TextBox x:Name="TbMailAt" Text="180" Width="64" TextAlignment="Center" TextChanged="MailRule_Text" AutomationProperties.Name="รับเมื่อในกล่องมีถึงกี่ฉบับ"/>
+                                        <Button Content="+" Tag="TbMailAt|10" Click="Step_Click" Style="{StaticResource StepBtn}" AutomationProperties.Name="เพิ่ม จำนวนฉบับ"/>
+                                        <TextBlock Text="ฉบับ (เต็ม 200)" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                    </WrapPanel>
+                                    <CheckBox x:Name="CbMailDelete" Content="รับเสร็จแล้วลบฉบับที่อ่านและรับแล้วด้วย" Click="MailRule_Click" Margin="0,8,0,4"/>
+                                    <TextBlock x:Name="TxtMailAuto" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="BoxMailList" Style="{StaticResource Card}" Margin="0" Padding="20,14">
+                                <StackPanel>
+                                    <WrapPanel x:Name="PnlMailView" Margin="0,0,0,6"/>
+                                    <StackPanel x:Name="PnlMail"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
 
             <!-- ================= BOSS HUNT ================= -->

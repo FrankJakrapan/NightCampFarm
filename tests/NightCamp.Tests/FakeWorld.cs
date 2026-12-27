@@ -211,6 +211,7 @@ public sealed partial class FakeWorld : IGame
     /// <summary>AUTO กำลังตีบอสตัวนี้อยู่ (รหัส, ชื่อ)</summary>
     public (string Id, string Name)? FightingBoss { get; set; }
     public bool SantaSeen { get; set; }
+    public int? MailOpen { get; set; }
     public bool SantaFight { get; set; }
     /// <summary>หนีบอส: บอสที่เห็นใกล้ตัว · ประกาศว่าบอสย่านอยู่แมปไหน</summary>
     public List<string> BossesNear { get; set; } = [];
@@ -313,6 +314,7 @@ public sealed partial class FakeWorld : IGame
                 FightingBoss = FightingBoss?.Id,
                 FightingBossName = FightingBoss?.Name,
                 SantaSeen = SantaSeen,
+                MailOpen = MailOpen,
                 SantaFight = SantaFight,
                 BossNews = BossNews,
                 Channel = Channel.ToString(),
@@ -422,6 +424,7 @@ public sealed partial class FakeWorld : IGame
                 AutoOn = true;
             }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
+            MailCmd when Screen == GameScreen.InGame => CommandResult.Success() with { Mail = new(new(now, null, []), [], 0, [], null) },
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with
             {

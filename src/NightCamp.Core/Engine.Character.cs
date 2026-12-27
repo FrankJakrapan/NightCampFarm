@@ -112,6 +112,7 @@ public sealed partial class Engine
         _prevHopBeforeAttempt = null; _noBetterChUntil = null; _noBetterChStrangers = 0;
         _seenVaultMoves.Clear();
         _seenMailClaims.Clear();
+        _mailAt = null;
         _lifeSpotSkip.Clear();
         _avoidBad.Clear(); _avoidNone = null;
         _followLeader = null; _followPrevMap = null; _friendWarpCooldownUntil = default;

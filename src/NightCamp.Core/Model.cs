@@ -91,6 +91,8 @@ public sealed record Observation
     public string? FightingBossName { get; init; }
     /// <summary>มีซานต้าต้องสาปที่ยังไม่ตายในแมปที่ยืนอยู่ (ช่วงกิจกรรม และกล่องของวันนี้ยังไม่ครบ)</summary>
     public bool SantaSeen { get; init; }
+    /// <summary>จดหมายที่ยังไม่รับของ (ตัวเลขที่ปุ่มจดหมายของเกม) · null = อ่านไม่ได้</summary>
+    public int? MailOpen { get; init; }
     /// <summary>AUTO กำลังตี/เดินไปตีซานต้าต้องสาป</summary>
     public bool SantaFight { get; init; }
     /// <summary>ตัวที่ตีเราตาย (อ่านเฉพาะตอนตายอยู่) · null = ไม่ได้ตาย หรือเกมไม่ได้บอก</summary>
@@ -387,6 +389,7 @@ public sealed class ShopPlan
     public bool DepositKeptGear { get; init; }
     public bool DepositCards { get; init; }
     public bool KeepBossItems { get; init; } = true;
+    public bool KeepCraftMats { get; init; } = true;
     /// <summary>ใบชุบให้มีในตัวเท่านี้: เกินขายที่ร้าน (ล็อกไว้ในกระเป๋า = ฝากคลังแทน) ขาดเบิกจากคลังมาเติม · 0 = ไม่ยุ่ง</summary>
     public int KeepReviveLeaves { get; init; }
     /// <summary>ขนนกไออุ่นให้มีในตัวเท่านี้: ขาดซื้อเพิ่มที่ร้าน · 0 = ไม่ซื้อ</summary>
@@ -409,7 +412,8 @@ public sealed record MatEconomySnapshot(
     IReadOnlyDictionary<string, int> MatBases,
     IReadOnlyDictionary<string, int> BagCounts,
     IReadOnlyDictionary<string, int> StoreCounts,
-    IReadOnlySet<string>? BossMatIds = null)
+    IReadOnlySet<string>? BossMatIds = null,
+    IReadOnlySet<string>? CraftMatIds = null)
 {
     public int SoldCount(string id) => EconDay == MarketDay && SoldToday.TryGetValue(id, out var n) ? n : 0;
 
@@ -489,6 +493,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public PickSale? PickSale { get; init; }
     /// <summary>ผลการวางขายในตลาดกลาง</summary>
     public MarketPostResult? MarketPost { get; init; }
+    /// <summary>ผลการเปิดกล่องจดหมาย</summary>
+    public MailResult? Mail { get; init; }
     /// <summary>ของที่อ่านได้ตอนยืนตรวจคลัง</summary>
     public BagSnapshot? Bag { get; init; }
     /// <summary>ผลการฝากของที่ผู้ใช้เลือก</summary>
@@ -521,6 +527,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public long? WarpCost { get; init; }
     /// <summary>สรุปยอดเงินของรอบกลับร้านลุงโกโก้แยกหมวด (เหรียญ)</summary>
     public long? ShopSold { get; init; }
+    /// <summary>ชื่อและจำนวนของที่ขายให้ลุงโกโก้ในรอบนี้ เช่น "หางหนูคลอง ×120"</summary>
+    public IReadOnlyList<string>? ShopSoldItems { get; init; }
     public long? ShopBrewPaid { get; init; }
     public long? ShopBuyPaid { get; init; }
     public long? ShopFeathersPaid { get; init; }

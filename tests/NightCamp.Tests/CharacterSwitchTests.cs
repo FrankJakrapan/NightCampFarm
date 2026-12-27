@@ -166,7 +166,7 @@ public sealed class CharacterSwitchTests : IDisposable
     /// <summary>ช่องในหน่วยความจำของ Engine ที่ใช้ร่วมกันทุกตัวได้ · นอกนั้นต้องถูกล้างใน ForgetCharacter</summary>
     static readonly string[] Shared =
     [
-        "_game", "_clock", "_s", "_store", "_log", "<State>k__BackingField", "<ObserveOnly>k__BackingField", "<SellList>k__BackingField", "<MarketQueue>k__BackingField", "StoreChecked",
+        "_game", "_clock", "_s", "_store", "_log", "<State>k__BackingField", "<ObserveOnly>k__BackingField", "<SellList>k__BackingField", "<MarketQueue>k__BackingField", "StoreChecked", "MailRead",
         "_storeCheck", "_testRequest", "_testRequestMoney", "_testOther", "_obsMapId", "_obsLevel", "<MapsAppliedAt>k__BackingField",
         "_pageBadSince", "_pageFixAt", "_pageFixes", "_browserRestartAt", "_deafAt", "_deafFixAt", "_deafFixes", "_reloadAfterReopen", // หน้าเกม ไม่ใช่ของตัวละคร
         "_wikiTriedAt", "_wikiLoaded", "_wikiRefresh", "_monLoaded", "_monRefresh", "_monTriedAt", "<MonBook>k__BackingField",

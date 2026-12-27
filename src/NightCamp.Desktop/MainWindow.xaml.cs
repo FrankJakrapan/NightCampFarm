@@ -207,6 +207,7 @@ public partial class MainWindow : Window
             _log.Written += line => Dispatcher.UIThread.Post(() => AddLogLine(line));
             _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.UIThread.Post(() => StoreChecked(r));
+            _engine.MailRead += m => Dispatcher.UIThread.Post(() => TakeMail(m));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
             _runner.Ticked += r => Dispatcher.UIThread.Post(() => ShowTick(r));
@@ -435,6 +436,7 @@ public partial class MainWindow : Window
         if (_engine is { } en)
         {
             var s = en.State;
+            if (_mail?.Character is { } mailOf && s.Character is { } playing && mailOf != playing) ForgetMail();
             var tz = Tz();
             var main = en.MainTarget;
             TxtGoal.Text = s.Goal == FarmGoal.Main
@@ -652,6 +654,7 @@ public partial class MainWindow : Window
         TbTravelPotionHp.Text = s.TravelPotionHpPercent.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
         CbKeepBoss.IsChecked = s.KeepBossItems;
+        CbKeepCraft.IsChecked = s.KeepCraftMats;
         CbMatQuotaOn.IsChecked = s.MatQuotaOn;
         TbMatQuotaMinPct.Text = Math.Clamp(s.MatQuotaMinPercent, 40, 100).ToString();
         CbMatQuotaAutoStore.IsChecked = s.MatQuotaStoreAuto;
@@ -1011,6 +1014,7 @@ public partial class MainWindow : Window
             var beforeQuota = (s.KeepBestWeaponOnly, s.KeepBestWeaponCount, s.MatQuotaOn, s.MatQuotaMinPercent, s.MatQuotaStoreAuto, s.MatQuotaStoreCap, s.MatQuotaSellFromStore, s.MatQuotaRotateMap, s.MatQuotaAutoFindMap, s.MatQuotaMinMonsterLv);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
             s.KeepBossItems = CbKeepBoss.IsChecked == true;
+            s.KeepCraftMats = CbKeepCraft.IsChecked == true;
             s.MatQuotaOn = CbMatQuotaOn.IsChecked == true;
             s.MatQuotaMinPercent = I(TbMatQuotaMinPct.Text, 40, 100);
             s.MatQuotaStoreAuto = CbMatQuotaAutoStore.IsChecked == true;
@@ -1667,7 +1671,7 @@ public partial class MainWindow : Window
         BtnToggleBagEvery.Content = (show ? "▴" : "▾") + " ทำกับทุกชิ้น";
     }
 
-    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshDashIfShown(); RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); if (Tabs.SelectedItem == TabClear) OpenClear(); } } }
+    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshDashIfShown(); RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); if (Tabs.SelectedItem == TabClear) OpenClear(); if (Tabs.SelectedItem == TabMail) OpenMail(); } } }
 
     /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
     void ShowSaveBar()
@@ -1911,7 +1915,7 @@ public partial class MainWindow : Window
     {
         var key = (sender as Control)?.Tag as string ?? "overview";
         var (title, body) = HelpText.Get(key, _engine?.PotionPlan);
-        new HelpWindow(title, body).Show(this);
+        new HelpWindow(title, body, key == "clear" ? ClearGuide.Steps : null).Show(this);
     }
 
     // ---------- summary ----------

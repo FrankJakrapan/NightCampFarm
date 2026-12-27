@@ -142,6 +142,7 @@ public partial class MainWindow : Window
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
             _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.BeginInvoke(() => StoreChecked(r));
+            _engine.MailRead += m => Dispatcher.BeginInvoke(() => TakeMail(m));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
             _runner.Ticked += r => Dispatcher.BeginInvoke(() => ShowTick(r));
@@ -597,6 +598,7 @@ public partial class MainWindow : Window
         TbTravelPotionHp.Text = s.TravelPotionHpPercent.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
         CbKeepBoss.IsChecked = s.KeepBossItems;
+        CbKeepCraft.IsChecked = s.KeepCraftMats;
         CbMatQuotaOn.IsChecked = s.MatQuotaOn;
         TbMatQuotaMinPct.Text = Math.Clamp(s.MatQuotaMinPercent, 40, 100).ToString();
         CbMatQuotaAutoStore.IsChecked = s.MatQuotaStoreAuto;
@@ -1008,6 +1010,7 @@ public partial class MainWindow : Window
             var beforeQuota = (s.KeepBestWeaponOnly, s.KeepBestWeaponCount, s.MatQuotaOn, s.MatQuotaMinPercent, s.MatQuotaStoreAuto, s.MatQuotaStoreCap, s.MatQuotaSellFromStore, s.MatQuotaRotateMap, s.MatQuotaAutoFindMap, s.MatQuotaMinMonsterLv);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
             s.KeepBossItems = CbKeepBoss.IsChecked == true;
+            s.KeepCraftMats = CbKeepCraft.IsChecked == true;
             s.MatQuotaOn = CbMatQuotaOn.IsChecked == true;
             s.MatQuotaMinPercent = I(TbMatQuotaMinPct.Text, 40, 100);
             s.MatQuotaStoreAuto = CbMatQuotaAutoStore.IsChecked == true;
@@ -1687,6 +1690,7 @@ public partial class MainWindow : Window
             RefreshDashIfShown(); RefreshSummaryIfShown();
             if (Tabs.SelectedItem == TabDps) RenderDps();
             if (Tabs.SelectedItem == TabClear) OpenClear();
+            if (Tabs.SelectedItem == TabMail) OpenMail();
         }
         if (TabParty?.IsSelected == true && _partySnap == null && !_partyBusy)
             _ = ReadPartyTabAsync();
@@ -1942,7 +1946,7 @@ public partial class MainWindow : Window
     {
         var key = (sender as FrameworkElement)?.Tag as string ?? "overview";
         var (title, body) = HelpText.Get(key, _engine?.PotionPlan);
-        new HelpWindow(title, body) { Owner = this }.ShowDialog();
+        new HelpWindow(title, body, key == "clear" ? ClearGuide.Steps : null) { Owner = this }.ShowDialog();
     }
 
     // ---------- summary ----------

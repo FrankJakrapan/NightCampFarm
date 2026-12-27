@@ -235,6 +235,8 @@ public sealed class AppSettings
     public bool SellMonsterMaterials { get; set; } = true;
     /// <summary>ไม่ขายของจากบอส (อุปกรณ์/ชุด/หมวกบอส และวัสดุที่ดรอปจากบอสเท่านั้น) · ของที่เหลือฝากคลังตามปกติ</summary>
     public bool KeepBossItems { get; set; } = true;
+    /// <summary>ไม่ขายวัสดุที่ใช้คราฟผ้าคลุม (อ่านสูตรจากเกม) ทั้งในกระเป๋าและคลัง และไม่เอาไปต้มยา</summary>
+    public bool KeepCraftMats { get; set; } = true;
 
     // ---------- คุมราคาขายวัสดุ + ตุนคลัง + ย้ายแมปอัตโนมัติ ----------
     /// <summary>เปิดระบบขายวัสดุตาม % ราคาที่ตั้งไว้ แล้วเก็บส่วนเกินเข้าคลังจนครบจำนวน ก่อนสลับไปแมปอื่น (ปิด = ฟาร์มและขายตามปกติ)</summary>
@@ -284,6 +286,11 @@ public sealed class AppSettings
     public List<KeptItem> KeepItems { get; set; } = [];
     /// <summary>กฎของแท็บเคลียร์ของ (เลือกของเข้าลิสต์ขายเอง ไม่เกี่ยวกับการขายอัตโนมัติตอนกลับแคมป์) · บันทึกทันทีที่แก้</summary>
     public ClearRules ClearRules { get; set; } = new();
+    /// <summary>รับจดหมายเองเมื่อในกล่องมีถึง MailAutoAt ฉบับ (เต็มที่ 200)</summary>
+    public bool MailAuto { get; set; }
+    public int MailAutoAt { get; set; } = 180;
+    /// <summary>รับอัตโนมัติแล้วลบฉบับที่อ่านและรับแล้วด้วย (ฉบับที่รับแล้วยังนับอยู่ในกล่อง)</summary>
+    public bool MailAutoDelete { get; set; } = true;
 
     /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
     public static readonly (string Id, string Name)[] WeaponTypes =

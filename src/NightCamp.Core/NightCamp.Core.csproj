@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Guide\*.png" LogicalName="guide.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

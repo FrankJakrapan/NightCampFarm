@@ -623,7 +623,7 @@ public sealed partial class CdpGame
                     // ขายของในกระเป๋าก่อน กระเป๋าจะได้มีที่ให้เบิก
                     inStore.RemoveAll(u => !Wanted(u));
                     if (inStore.Count == 0) break;
-                    var got = await Withdraw(inStore, ct);
+                    var got = await WithdrawOnScreen(inStore, ct);
                     if (got.Count == 0) { foreach (var u in inStore) Fail(u, "เบิกจากคลังไม่ได้"); break; }
                     taken.AddRange(got);
                     inStore.RemoveAll(got.Contains);
@@ -631,86 +631,46 @@ public sealed partial class CdpGame
                     await Wait(400, ct);
                 }
                 // ชิ้นที่เลือกให้ใส่สมุดสะสมก่อน: ใส่ได้ก็ไม่ขาย · ใส่ไม่ได้ (เต็มแล้ว) ขายต่อตามปกติ
-                foreach (var u in inBag.Where(u => byU[u].Book).ToList())
+                var toBook = new Queue<long>(inBag.Where(u => byU[u].Book));
+                while (toBook.TryDequeue(out var u))
                 {
-                    if (!Wanted(u)) continue;
-                    // เกมไม่ตอบ: ชิ้นนั้นอาจเข้าสมุดทีหลัง จึงไม่ขายต่อรอบนี้ ค้างในลิสต์ไว้ · เงียบสองครั้งติดกันก็ไม่ลองที่เหลือ
-                    bool? r = null;
-                    if (bookFails < 2) { SellProgress?.Invoke(new(Now: byU[u])); r = await ToBook(byU[u], ct); }
-                    if (r is not { } ok) { bookFails++; Fail(u, "ใส่สมุดสะสมแล้วเกมไม่ตอบ"); inBag.Remove(u); continue; }
-                    if (!ok) continue;
+                    if (!inBag.Contains(u) || !Wanted(u)) continue;
+                    // เกมไม่ตอบ: ชิ้นนั้นอาจเข้าสมุดทีหลัง จึงไม่ขายต่อรอบนี้ ค้างในลิสต์ไว้ · เงียบสองครั้งติดกันก็ไม่ลองต่อ
+                    long? went = 0;
+                    if (bookFails < 2)
+                    {
+                        SellProgress?.Invoke(new(Now: byU[u]));
+                        // ปุ่มในสมุดของเกมเลือกชิ้นเอง: ให้กดได้เฉพาะเมื่อเป็นชิ้นที่สั่งไว้
+                        went = await BookOnScreen(byU[u], [.. inBag.Where(x => byU[x].Book && byU[x].Id == byU[u].Id && Wanted(x))], ct)
+                            ?? await ToBook(byU[u], ct) switch { true => u, false => null, _ => 0L };
+                    }
+                    if (went == 0) { bookFails++; Fail(u, "ใส่สมุดสะสมแล้วเกมไม่ตอบ"); inBag.Remove(u); continue; }
+                    if (went is not { } gone1) continue;
                     bookFails = 0;
-                    booked.Add(u);
-                    inBag.Remove(u);
-                    SellProgress?.Invoke(new(Done: byU[u], Booked: true));
+                    booked.Add(gone1);
+                    inBag.Remove(gone1);
+                    SellProgress?.Invoke(new(Done: byU[gone1], Booked: true));
+                    if (gone1 != u) toBook.Enqueue(u); // เกมใช้อีกชิ้นที่ชื่อเดียวกันไปก่อน ชิ้นนี้ยังต้องใส่
                 }
+                if (await WindowShown("journal", ct)) await CloseWindows(ct);
                 if (!inBag.Any(Wanted)) { inBag = []; continue; }
                 if (!await OpenSellTab(ct)) { stop = NoShop; break; }
-                // ขายทีละชุด (สูงสุด 12 ชิ้น) ผ่าน NC.QUIBag.sellGoods เร็วกว่าคลิกทีละแถว ~10–15 เท่าและไม่เสี่ยงกดผิดแถว
-                foreach (var chunk in inBag.Chunk(12))
+                // กดปุ่ม ขาย ในร้านทีละชิ้น
+                foreach (var u in inBag)
                 {
-                    var todo = chunk.Where(Wanted).ToList();
-                    if (todo.Count == 0) continue;
-                    foreach (var u in todo) SellProgress?.Invoke(new(Now: byU[u]));
-                    if (await BagUids(ct) is not { } before) { stop = "อ่านกระเป๋าไม่ได้"; break; }
-                    const string BatchJs = """
-                        ((us) => {
-                          const Q = window.NC && NC.QUIBag, p = window.__nc && window.__nc.game && window.__nc.game.player;
-                          if (!Q || !Q.sellGoods || !NC.invEntryAt || !p || !(NC.Shop && NC.Shop.canTrade && NC.Shop.canTrade(NC.game))) return '';
-                          const guard = GUARD;
-                          const ens = [], sent = [], blocked = [];
-                          for (const u of us) {
-                            const c = NC.GEAR && NC.GEAR.bag(p).find(x => x.u === u);
-                            if (!c || guard(c)) { blocked.push(u); continue; }
-                            const en = NC.invEntryAt('g:' + u) || NC.invEntryAt(String(u));
-                            if (!en || en.locked || (NC.GearKeep && NC.GearKeep.is && NC.GearKeep.is(en))) { blocked.push(u); continue; }
-                            en.sell = 1; ens.push(en); sent.push(u);
-                          }
-                          if (ens.length) Q.sellGoods(ens);
-                          return JSON.stringify({ sent, blocked });
-                        })
-                        """;
-                    var sentJson = await EvalAsync<string>($"{BatchJs.Replace("GUARD", GuardFnJs)}({JsonSerializer.Serialize(todo)})", ct);
-                    if (string.IsNullOrEmpty(sentJson))
-                    {
-                        // หน้าเกมรุ่นเก่า/จำลองไม่มี sellGoods: ตกกลับมาใช้วิธีคลิกทีละชิ้นเดิม
-                        foreach (var u in todo)
-                        {
-                            if (!Wanted(u)) continue;
-                            SellProgress?.Invoke(new(Now: byU[u]));
-                            await SellPause(ct);
-                            if (!Wanted(u)) continue;
-                            if (await BagUids(ct) is not { } bf) { stop = "อ่านกระเป๋าไม่ได้"; break; }
-                            if (!await ClickScroll($"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]", ct)) { Fail(u, "ไม่มีในรายการขายของร้าน"); continue; }
-                            var af = bf;
-                            for (int i = 0; i < 8 && af.Contains(u); i++) { await Wait(300, ct); af = await BagUids(ct) ?? af; }
-                            if (bf.Except(af).Any(x => x != u)) { stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน"; if (af.Contains(u)) break; }
-                            if (af.Contains(u)) Fail(u, "กดขายแล้วไม่ออก"); else Sold(u);
-                            if (stop != null) break;
-                        }
-                        if (stop != null) break;
-                        continue;
-                    }
-                    using var doc = JsonDocument.Parse(sentJson);
-                    var sent = doc.RootElement.GetProperty("sent").EnumerateArray().Select(e => e.GetInt64()).ToList();
-                    var blocked = doc.RootElement.GetProperty("blocked").EnumerateArray().Select(e => e.GetInt64()).ToList();
-                    foreach (var u in blocked) Fail(u, "เกมไม่ให้ขาย หรือล็อกอยู่");
-                    if (sent.Count == 0) continue;
+                    if (!Wanted(u)) continue;
+                    SellProgress?.Invoke(new(Now: byU[u]));
+                    await Wait(Random.Shared.Next(400, 900), ct);
+                    if (!Wanted(u)) continue;
+                    // ผู้เล่นอาจเพิ่งใส่หรือล็อกชิ้นนี้ระหว่างที่ขายชิ้นอื่นอยู่
+                    if (await PickState([byU[u]], ct) is not { } nowState || await BagUids(ct) is not { } before) { stop = "อ่านกระเป๋าไม่ได้"; break; }
+                    if (nowState[u] == "gone") { Gone(u); continue; }
+                    if (nowState[u] != "bag") { Fail(u, nowState[u] == "store" ? "ถูกฝากเข้าคลังไปแล้ว" : nowState[u]); continue; }
+                    if (!await ClickScroll($"#sq .win[data-sq=shop] [data-sellg=\"{u}\"]", ct)) { Fail(u, "ไม่มีในรายการขายของร้าน"); continue; }
                     var after = before;
-                    var sentSet = sent.ToHashSet();
-                    for (int i = 0; i < 12; i++)
-                    {
-                        await Wait(250, ct);
-                        after = await BagUids(ct) ?? after;
-                        if (sent.All(u => !after.Contains(u))) break;
-                    }
-                    if (before.Except(after).Any(x => !sentSet.Contains(x)))
-                    {
-                        stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน";
-                        foreach (var u in sent) if (!after.Contains(u)) Sold(u);
-                        break;
-                    }
-                    foreach (var u in sent) if (after.Contains(u)) Fail(u, "กดขายแล้วไม่ออก"); else Sold(u);
+                    for (int i = 0; i < 12 && after.Contains(u); i++) { await Wait(250, ct); after = await BagUids(ct) ?? after; }
+                    if (after.Contains(u)) Fail(u, "กดขายแล้วไม่ออก"); else Sold(u);
+                    if (before.Except(after).Any(x => x != u)) { stop = "ชิ้นอื่นหายจากกระเป๋าระหว่างขาย หยุดขายไว้ก่อน"; break; }
                 }
                 inBag = [];
                 await CloseWindows(ct);
