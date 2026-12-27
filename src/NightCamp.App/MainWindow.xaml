@@ -3926,22 +3926,22 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Style="{StaticResource Btn2}"/>
-                            <Button x:Name="BtnDpsLive" Content="กลับไปดูค่าตอนนี้" Click="DpsLive_Click" Style="{StaticResource Btn2}" Visibility="Collapsed"/>
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="dps" Style="{StaticResource HelpBtn}"/>
+                            <TextBlock Text="เซ็ต" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="6,0,8,0"/>
+                            <StackPanel x:Name="PnlDpsSets" Orientation="Horizontal"/>
                         </StackPanel>
                         <TextBlock x:Name="TxtDpsSince" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
                     </DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,14,12">
+                        <StackPanel x:Name="PnlDpsView" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                            <Button x:Name="BtnDpsOver" Content="เซฟทับ" Click="DpsOver_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
+                            <Button Content="ลบ" Click="DpsDelete_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtDpsSets" Style="{StaticResource Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="0,0,14,0">
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="20,16,12,10">
-                            <StackPanel>
-                                <TextBlock Text="เซฟผลไว้เทียบ" Style="{StaticResource H}"/>
-                                <TextBlock Text="กดเซฟลงช่องไหนก็ได้ แล้วกด เริ่มนับใหม่ ก่อนเปลี่ยนชุดของ · ตัวเลขใหญ่ = DPS เฉลี่ย" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                                <UniformGrid x:Name="PnlDpsSets" Columns="5"/>
-                            </StackPanel>
-                        </Border>
-                        <Grid>
+                        <Grid Margin="0,0,14,0">
                             <Border x:Name="BoxDpsEmpty" Style="{StaticResource Card}" Padding="28">
                                 <StackPanel>
                                     <TextBlock Text="ยังไม่มีข้อมูลดาเมจ" Style="{StaticResource Title}"/>
@@ -4021,7 +4021,6 @@
                                 </Grid>
                             </StackPanel>
                         </Grid>
-                        </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </TabItem>

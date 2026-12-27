@@ -2,13 +2,11 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using NightCamp.Core;
 
 namespace NightCamp.Desktop;
 
-/// <summary>แท็บ DPS: ช่องเซฟผล 1–10 ไว้เทียบชุดของ · กดดูแล้วทั้งหน้าโชว์ผลของช่องนั้นแทนค่าที่กำลังนับ</summary>
+/// <summary>แท็บ DPS: เลขเซ็ต 1–10 เซฟผลไว้เทียบชุดของ · กดดูแล้วทั้งหน้าโชว์ผลของช่องนั้นแทนค่าที่กำลังนับ</summary>
 public partial class MainWindow
 {
     List<DpsSet> _dpsSets = [];
@@ -18,11 +16,10 @@ public partial class MainWindow
 
     static string DpsSetsPath => DpsSets.PathNextTo(StatePath!);
 
-    /// <summary>วาดช่องเซฟใหม่เมื่อไฟล์เปลี่ยน (เซฟ ลบ หรือเปลี่ยนตัวละคร) หรือเริ่มมีดาเมจให้เซฟ</summary>
+    /// <summary>วาดเลข 1–10 ใหม่เมื่อไฟล์เปลี่ยน (เซฟ ลบ หรือเปลี่ยนตัวละคร) หรือเริ่มมีดาเมจให้เซฟ</summary>
     void RenderDpsSets(bool canSave)
     {
-        var stamp = File.Exists(DpsSetsPath) ? File.GetLastWriteTimeUtc(DpsSetsPath).Ticks : 0;
-        var file = $"{stamp}";
+        var file = $"{(File.Exists(DpsSetsPath) ? File.GetLastWriteTimeUtc(DpsSetsPath).Ticks : 0)}";
         if (_dpsSetSig?.Split('|')[0] != file)
         {
             _dpsSets = DpsSets.Load(DpsSetsPath);
@@ -31,54 +28,40 @@ public partial class MainWindow
         var sig = $"{file}|{_dpsView}|{canSave}";
         if (sig == _dpsSetSig) return;
         _dpsSetSig = sig;
-        BtnDpsLive.IsVisible = _dpsView != null;
         PnlDpsSets.Children.Clear();
-        var top = _dpsSets.Count > 1 ? _dpsSets.MaxBy(x => x.Stats.Average) : null;
-        for (int n = 1; n <= DpsSets.Max; n++) PnlDpsSets.Children.Add(DpsSetTile(n, _dpsSets.Find(x => x.Slot == n), top, canSave));
+        PnlDpsSets.Children.Add(DpsSetButton(null, null, true));
+        for (int n = 1; n <= DpsSets.Max; n++) PnlDpsSets.Children.Add(DpsSetButton(n, _dpsSets.Find(x => x.Slot == n), canSave));
+        PnlDpsView.IsVisible = _dpsView != null;
+        BtnDpsOver.IsEnabled = canSave;
+        TxtDpsSets.Text = DpsSetsText();
     }
 
-    Border DpsSetTile(int n, DpsSet? set, DpsSet? top, bool canSave)
+    /// <summary>ยังไม่เซฟ = วิธีใช้ · ดูอยู่ = เซ็ตนี้เทียบกับเซ็ตที่แรงสุด · ไม่งั้น = DPS เฉลี่ยของทุกเซ็ต</summary>
+    string DpsSetsText()
     {
-        var body = new StackPanel();
-        var head = new DockPanel();
-        if (set != null)
-        {
-            var del = DpsSetButton("✕", $"ลบเซ็ต {n}", () => DeleteDpsSet(n));
-            DockPanel.SetDock(del, Dock.Right);
-            head.Children.Add(del);
-        }
-        var name = Text($"เซ็ต {n}", "Ink", 14, weight: FontWeight.SemiBold);
-        name.VerticalAlignment = VerticalAlignment.Center;
-        name.MinHeight = 26;
-        head.Children.Add(name);
-        body.Children.Add(head);
-        body.Children.Add(Text(set == null ? "ว่าง" : set.Stats.Average.ToString("N0"), set == null ? "Muted" : set == top ? "Ember" : "Ink", 22, data: true, weight: FontWeight.Bold));
-        var note = set == null ? "\n" : $"สูงสุด {set.Stats.Best10:N0}\n" + (top == null ? $"คริ {set.Stats.CritPercent:0.#}%"
-            : set == top ? "แรงที่สุด" : $"น้อยกว่าเซ็ต {top.Slot} {100 * (1 - set.Stats.Average / Math.Max(1, top.Stats.Average)):0.#}%");
-        body.Children.Add(Text(note, "Muted", 12.5));
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        var save = DpsSetButton("เซฟ", $"เซฟผลตอนนี้ลงเซ็ต {n}", () => SaveDpsSet(n));
-        save.IsEnabled = canSave;
-        buttons.Children.Add(save);
-        if (set != null)
-        {
-            var see = DpsSetButton(_dpsView == n ? "กำลังดู" : "ดู", $"ดูผลของเซ็ต {n}", () => ViewDpsSet(_dpsView == n ? null : n));
-            see.Margin = new Thickness(6, 0, 0, 0);
-            buttons.Children.Add(see);
-        }
-        body.Children.Add(buttons);
-        var box = new Border { Child = body, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 8, 10), Margin = new Thickness(0, 0, 8, 8) };
-        box.SetResourceReference(Border.BorderBrushProperty, _dpsView == n ? "Ember" : "CardBorder");
-        return box;
+        if (_dpsSets.Count == 0) return "กดเลขเพื่อเซฟผลตอนนี้ลงเซ็ตนั้น ไว้เทียบชุดของ";
+        var top = _dpsSets.MaxBy(x => x.Stats.Average)!;
+        if (_dpsSets.Find(x => x.Slot == _dpsView) is { } set)
+            return $"เซ็ต {set.Slot} · DPS เฉลี่ย {set.Stats.Average:N0}" + (_dpsSets.Count == 1 ? "" : set == top ? " · แรงที่สุด"
+                : $" · น้อยกว่าเซ็ต {top.Slot} {100 * (1 - set.Stats.Average / Math.Max(1, top.Stats.Average)):0.#}%");
+        return "DPS เฉลี่ย: " + string.Join(" · ", _dpsSets.OrderByDescending(x => x.Stats.Average).Select(x => $"เซ็ต {x.Slot} = {x.Stats.Average:N0}"));
     }
 
-    static Button DpsSetButton(string text, string name, Action run)
+    /// <summary>n null = ช่อง "ตอนนี้" (ค่าที่กำลังนับ ยังไม่ได้เซฟ) · เลขว่าง = กดเซฟ · เลขที่เซฟแล้ว (สีส้ม) = กดดู</summary>
+    Button DpsSetButton(int? n, DpsSet? set, bool canSave)
     {
-        var b = new Button { Content = text, Classes = { "btn2" }, FontSize = 13, MinWidth = 0, Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0) };
-        AutomationProperties.SetName(b, name);
-        b.Click += (_, _) => run();
+        bool on = _dpsView == n;
+        var b = new Button { Content = n is { } no ? $"{no}" : "ตอนนี้", Classes = { on ? "btn" : "btn2" }, FontSize = 14, MinWidth = 32, Padding = n == null ? new Thickness(12, 7, 12, 7) : new Thickness(6, 7, 6, 7), Margin = new Thickness(0, 0, 4, 0), IsEnabled = set != null || canSave };
+        if (!on) b.SetResourceReference(ForegroundProperty, n == null ? "Ink" : set != null ? "Ember" : "Muted");
+        var tip = n == null ? "ค่าที่กำลังนับอยู่ ยังไม่ได้เซฟ" : set == null ? $"เซ็ต {n} ว่าง · กดเพื่อเซฟผลตอนนี้" : $"ดูเซ็ต {n} · DPS เฉลี่ย {set.Stats.Average:N0}";
+        ToolTip.SetTip(b, tip);
+        AutomationProperties.SetName(b, tip);
+        b.Click += (_, _) => { if (n is { } slot && set == null) SaveDpsSet(slot); else ViewDpsSet(n); };
         return b;
     }
+
+    void DpsOver_Click(object sender, RoutedEventArgs e) { if (_dpsView is { } n) SaveDpsSet(n); }
+    void DpsDelete_Click(object sender, RoutedEventArgs e) { if (_dpsView is { } n) DeleteDpsSet(n); }
 
     void SaveDpsSet(int n)
     {
@@ -102,8 +85,6 @@ public partial class MainWindow
         _dpsSetSig = null;
         ViewDpsSet(_dpsView);
     }
-
-    void DpsLive_Click(object sender, RoutedEventArgs e) => ViewDpsSet(null);
 
     void ViewDpsSet(int? n)
     {
