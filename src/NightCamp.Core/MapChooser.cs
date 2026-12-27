@@ -88,10 +88,34 @@ public static class ExpTestPlan
     /// แมปที่จะลอง ExpTestMaps แมป: แมปที่ติ๊กไว้ก่อนตามลำดับที่ติ๊ก (ข้ามแมปที่ไม่มีในเกม/เข้าไม่ได้) แล้วแอปเลือกที่เหลือจนครบ
     /// (ไม่ติ๊กเลย = แอปเลือกเองทั้งหมด · ติ๊กครบ/เกินจำนวน = ทดสอบแค่ที่ติ๊ก) ·
     /// แอปเลือก: แมปที่เข้าได้และเลเวลมอนตัวสูงสุดอยู่ในช่วง เรียงจาก EXP ที่นี่ % ของเกม แล้วผลฟาร์มจริงที่เคยวัด
-    /// แล้วเลเวลมอนใกล้ตัว · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป (ได้ลองหลายระดับความยาก)
+    /// แล้วเลเวลมอนใกล้ตัว · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป (ได้ลองหลายระดับความยาก) ·
+    /// แล้วเพิ่มแมปที่เกมแนะนำ (Recommended) ให้นอกเหนือจาก ExpTestMaps ต่อจากแมปที่ติ๊ก · ติ๊กครบจำนวนแล้ว = ไม่เพิ่ม
     /// </summary>
     public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null) =>
-        Pick(book, s, ExpSpec(s, charLv), charLv, stats, []);
+        WithRecommended(book, s, charLv, stats, []);
+
+    /// <summary>เอาแมปที่เกมแนะนำมากี่อันดับแรก (เท่าที่แผนที่ในเกมโชว์)</summary>
+    public const int RecommendedMax = 5;
+
+    /// <summary>แมปแนะนำของเกม ("แมพที่เหมาะกับเรา") อันดับแรก ๆ ที่เข้าได้ · ตั้งช่วงเลเวลมอนเอง = เฉพาะที่อยู่ในช่วง</summary>
+    public static List<MapInfo> Recommended(IReadOnlyList<MapInfo> book, AppSettings s)
+    {
+        var (lo, hi) = s.ExpTestLvOn ? LvWindow(s, 0) : (int.MinValue, int.MaxValue);
+        return [.. book.Where(m => m.Rank != null && Open(m, s) && m.LvMax >= lo && m.LvMax <= hi).OrderBy(m => m.Rank).DistinctBy(m => m.Name).Take(RecommendedMax)];
+    }
+
+    static bool Open(MapInfo m, AppSettings s) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name) && s.ExcludedMobElementOf(m) == null;
+
+    /// <summary>แมปที่ติ๊ก → แมปแนะนำของเกม → แมปที่แอปเลือก (เลือกเหมือนไม่มีแมปแนะนำ) · ไม่รวม kept (ทดสอบไปแล้ว/กำลังทดสอบ)</summary>
+    static List<MapInfo> WithRecommended(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats, List<MapInfo> kept)
+    {
+        bool Ticked(MapInfo m) => s.ExpTestList.Contains(m.Name);
+        bool full = book.Where(m => Ticked(m) && Open(m, s)).DistinctBy(m => m.Name).Count() >= Math.Clamp(s.ExpTestMaps, 1, 30);
+        var rec = full ? [] : Recommended(book, s).Where(m => !Ticked(m)).ToList();
+        // แมปแนะนำที่ทดสอบไปแล้วไม่กินจำนวนของแมปที่แอปเลือก
+        var own = Pick(book, s, ExpSpec(s, charLv), charLv, stats, [.. kept.Where(k => !rec.Any(r => r.Name == k.Name))]);
+        return [.. own.Where(Ticked).Concat(rec).Concat(own).DistinctBy(m => m.Name).Where(m => !kept.Any(k => k.Name == m.Name))];
+    }
 
     /// <summary>
     /// แก้รายการแมประหว่างทดสอบ: แมปที่ทดสอบแล้วกับแมปที่กำลังทดสอบ (ถึงลำดับ index) คงเดิม ที่เหลือเลือกใหม่ตามตั้งค่าตอนนี้
@@ -100,19 +124,18 @@ public static class ExpTestPlan
     public static List<MapInfo> Replan(IReadOnlyList<MapInfo> queue, int index, IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null)
     {
         var kept = queue.Take(index + 1).ToList();
-        return [.. kept, .. Pick(book, s, ExpSpec(s, charLv), charLv, stats, kept)];
+        return [.. kept, .. WithRecommended(book, s, charLv, stats, kept)];
     }
 
     internal static List<MapInfo> Pick(IReadOnlyList<MapInfo> all, AppSettings s, Spec spec, int charLv, IReadOnlyDictionary<string, MapStat>? stats, List<MapInfo> kept)
     {
         var book = all.Where(m => !kept.Any(k => k.Name == m.Name)).ToList();
-        bool Open(MapInfo m) => m.Blocked == null && m.LvMax > 0 && !s.CampNames.Contains(m.Name) && s.ExcludedMobElementOf(m) == null;
-        var listed = spec.List.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(Open).DistinctBy(m => m.Name).ToList();
+        var listed = spec.List.Select(n => book.FirstOrDefault(m => m.Name == n)).OfType<MapInfo>().Where(m => Open(m, s)).DistinctBy(m => m.Name).ToList();
         int want = Math.Max(0, Math.Clamp(spec.Maps, 1, 30) - kept.Count);
         if (listed.Count >= want) return listed;
         var (lo, hi) = spec.Window;
         double Measured(MapInfo m) => stats != null && stats.TryGetValue(m.Name, out var st) && st.Minutes >= 3 ? spec.Measured(st) : -1;
-        var auto = book.Where(m => Open(m) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name))
+        var auto = book.Where(m => Open(m, s) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
             .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2 - kept.Count(k => (k.LvMin, k.LvMax) == g.Key)))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))

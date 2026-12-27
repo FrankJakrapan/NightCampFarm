@@ -58,6 +58,43 @@ public sealed class ExpTestMenuTests : IDisposable
         Assert.Equal(["พอดี B"], ExpTestPlan.Pick(book, s, 90, null).Select(m => m.Name));
     }
 
+    /// <summary>แนะนำ 1–7 อยู่ช่วงเลเวลเดียวกัน (2 เข้าไม่ได้) · แอป A–C คือที่แอปเลือกเอง</summary>
+    static List<MapInfo> RankedBook() =>
+    [
+        .. Enumerable.Range(1, 7).Select(i => M($"แนะนำ {i}", 70, 81, 50 - i, i == 2 ? "ต้องขุดแร่" : null) with { Rank = i }),
+        M("แอป A", 84, 92, 99), M("แอป B", 80, 90, 98), M("แอป C", 82, 91, 97), M("ติ๊ก", 75, 85, 10),
+    ];
+
+    [Fact]
+    public void Pick_AddsTopFiveGameMaps_AndKeepsTheAppsOwnPicks()
+    {
+        var s = new AppSettings { EasierMapMaxLevelBelow = 10, ExpTestMaps = 4, ExpTestList = ["ติ๊ก"] };
+        var book = RankedBook();
+        string[] Names() => [.. ExpTestPlan.Pick(book, s, 90).Select(m => m.Name)];
+        string[] app = [.. ExpTestPlan.Pick([.. book.Select(m => m with { Rank = null })], s, 90).Select(m => m.Name)];
+        Assert.Equal(["ติ๊ก", "แอป A", "แอป B", "แอป C"], app);
+        Assert.Equal(["ติ๊ก", "แนะนำ 1", "แนะนำ 3", "แนะนำ 4", "แนะนำ 5", "แนะนำ 6", "แอป A", "แอป B", "แอป C"], Names());
+        s.ExpTestMaps = 5; // แอปเลือก แนะนำ 1 ด้วย = แมปเดียว ไม่ซ้ำ
+        Assert.Equal(9, Names().Length);
+        s.ExpTestMaps = 1; // ติ๊กครบจำนวน = ทดสอบแค่ที่ติ๊ก
+        Assert.Equal(["ติ๊ก"], Names());
+        (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax) = (4, true, 85, 95); // ตั้งช่วงเอง = แมปแนะนำต้องอยู่ในช่วงด้วย
+        Assert.Equal(app, Names());
+        s.MoneyTestMaps = 1; // ทดสอบแมปเงินไม่เปลี่ยน
+        Assert.Equal(["แอป A"], MoneyTestPlan.Pick(book, s, 90).Select(m => m.Name));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)] // แอปเลือกซ้ำกับแมปแนะนำ
+    public void Replan_WithGameMaps_LeavesTheQueueAlone_AtEveryStep(int maps)
+    {
+        var s = new AppSettings { EasierMapMaxLevelBelow = 10, ExpTestMaps = maps };
+        var book = RankedBook();
+        var q = ExpTestPlan.Pick(book, s, 90);
+        for (int at = 0; at < q.Count; at++) Assert.Equal(q.Select(m => m.Name), ExpTestPlan.Replan(q, at, book, s, 90).Select(m => m.Name));
+    }
+
     [Fact]
     public void Rank_And_Apply_SetsMainAndBackups_SkipsCostlyAndFailed()
     {
