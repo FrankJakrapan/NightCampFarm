@@ -569,6 +569,21 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task KeepCraftMats_GoesIntoTheShopPlan(bool on)
+    {
+        _s.AutoPickMap = false;
+        _s.KeepCraftMats = on;
+        _w.Weight = _w.WeightMax; // กระเป๋าเต็ม = กลับไปขาย
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(2));
+        log.Dispose();
+        Assert.Equal(on, _w.Commands.Select(c => c.cmd).OfType<ShopTripCmd>().First().Plan.KeepCraftMats);
+    }
+
+    [Theory]
     [InlineData(false, 20, 0)]  // ปิดไว้ = ไม่ต้ม
     [InlineData(true, 20, 20)]
     [InlineData(true, 0, 5)]    // ไฟล์ตั้งค่าแก้มือ: อย่างน้อยหนึ่งหม้อ

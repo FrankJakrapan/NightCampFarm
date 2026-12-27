@@ -235,6 +235,8 @@ public sealed class AppSettings
     public bool SellMonsterMaterials { get; set; } = true;
     /// <summary>ไม่ขายของจากบอส (อุปกรณ์/ชุด/หมวกบอส และวัสดุที่ดรอปจากบอสเท่านั้น) · ของที่เหลือฝากคลังตามปกติ</summary>
     public bool KeepBossItems { get; set; } = true;
+    /// <summary>ไม่ขายวัสดุที่ใช้คราฟผ้าคลุม (อ่านสูตรจากเกม) ทั้งในกระเป๋าและคลัง และไม่เอาไปต้มยา</summary>
+    public bool KeepCraftMats { get; set; } = true;
 
     // ---------- คุมราคาขายวัสดุ + ตุนคลัง + ย้ายแมปอัตโนมัติ ----------
     /// <summary>เปิดระบบขายวัสดุตาม % ราคาที่ตั้งไว้ แล้วเก็บส่วนเกินเข้าคลังจนครบจำนวน ก่อนสลับไปแมปอื่น (ปิด = ฟาร์มและขายตามปกติ)</summary>

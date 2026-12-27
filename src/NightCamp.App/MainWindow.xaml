@@ -1670,6 +1670,12 @@
                                                                         <TextBlock Text="อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน" Style="{StaticResource Label}" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <CheckBox x:Name="CbKeepCraft" Style="{StaticResource Switch}" AutomationProperties.Name="ไม่ขายวัสดุคราฟผ้าคลุม" Margin="0,14,0,0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ไม่ขายวัสดุคราฟผ้าคลุม" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="เช่น เศษเกราะอัศวินดาว ขนกริฟฟิน · ไม่เอาไปต้มยาด้วย" Style="{StaticResource Label}" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                                 <StackPanel Visibility="{Binding IsChecked, ElementName=CbSellMats, Converter={StaticResource BoolVis}}" Margin="0,14,0,0">
                                                                     <CheckBox x:Name="CbMatQuotaOn" Style="{StaticResource Switch}" Checked="MatQuotaUi_Changed" Unchecked="MatQuotaUi_Changed" AutomationProperties.Name="คุมราคาขายตาม % และตุนคลัง" Margin="0">
                                                                         <StackPanel>

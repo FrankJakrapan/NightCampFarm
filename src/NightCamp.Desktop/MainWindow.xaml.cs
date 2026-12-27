@@ -650,6 +650,7 @@ public partial class MainWindow : Window
         TbTravelPotionHp.Text = s.TravelPotionHpPercent.ToString();
         CbSellMats.IsChecked = s.SellMonsterMaterials;
         CbKeepBoss.IsChecked = s.KeepBossItems;
+        CbKeepCraft.IsChecked = s.KeepCraftMats;
         CbMatQuotaOn.IsChecked = s.MatQuotaOn;
         TbMatQuotaMinPct.Text = Math.Clamp(s.MatQuotaMinPercent, 40, 100).ToString();
         CbMatQuotaAutoStore.IsChecked = s.MatQuotaStoreAuto;
@@ -1008,6 +1009,7 @@ public partial class MainWindow : Window
             var beforeQuota = (s.KeepBestWeaponOnly, s.KeepBestWeaponCount, s.MatQuotaOn, s.MatQuotaMinPercent, s.MatQuotaStoreAuto, s.MatQuotaStoreCap, s.MatQuotaSellFromStore, s.MatQuotaRotateMap, s.MatQuotaAutoFindMap, s.MatQuotaMinMonsterLv);
             s.SellMonsterMaterials = CbSellMats.IsChecked == true;
             s.KeepBossItems = CbKeepBoss.IsChecked == true;
+            s.KeepCraftMats = CbKeepCraft.IsChecked == true;
             s.MatQuotaOn = CbMatQuotaOn.IsChecked == true;
             s.MatQuotaMinPercent = I(TbMatQuotaMinPct.Text, 40, 100);
             s.MatQuotaStoreAuto = CbMatQuotaAutoStore.IsChecked == true;

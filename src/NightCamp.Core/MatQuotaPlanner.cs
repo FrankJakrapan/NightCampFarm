@@ -20,11 +20,15 @@ public static class MatQuotaPlanner
     public static int StoreCap(AppSettings s) =>
         s.MatQuotaStoreAuto ? DailyQuota(s.MatQuotaMinPercent) : Math.Clamp(s.MatQuotaStoreCap, 0, 100_000);
 
+    /// <summary>วัสดุที่ผู้ใช้ตั้งไม่ขาย: ลิสต์ที่เก็บไว้ หรือวัสดุคราฟผ้าคลุม (ถ้าเปิดไว้)</summary>
+    public static bool IsKept(string id, AppSettings s, MatEconomySnapshot? econ) =>
+        s.KeepMaterialIds.Contains(id) || s.KeepCraftMats && econ?.CraftMatIds?.Contains(id) == true;
+
     /// <summary>วัตถุดิบหลักที่ใช้วัดความอิ่มตัวของแมป (ไม่รวมชนิดที่ตั้งไม่ขาย · เน้นของดรอปหลักระดับบนของแมป เพื่อไม่ให้ของรองดรอปช้าดึงจนของหลักล้นคลัง)</summary>
-    public static IReadOnlyList<MapMatDrop> TrackedDrops(MapInfo info, AppSettings s)
+    public static IReadOnlyList<MapMatDrop> TrackedDrops(MapInfo info, AppSettings s, MatEconomySnapshot? econ = null)
     {
         if (info.MatDrops is not { Count: > 0 } drops) return [];
-        var list = drops.Where(d => !s.KeepMaterialIds.Contains(d.Id)).ToList();
+        var list = drops.Where(d => !IsKept(d.Id, s, econ)).ToList();
         var core = list.Where(d => d.Core).ToList();
         var pool = core.Count > 0 ? core : list;
         if (pool.Count <= 1) return pool;
@@ -58,7 +62,7 @@ public static class MatQuotaPlanner
     public static bool IsMapSaturated(MapInfo? info, AppSettings s, MatEconomySnapshot econ)
     {
         if (info == null) return false;
-        var tracked = TrackedDrops(info, s);
+        var tracked = TrackedDrops(info, s, econ);
         if (tracked.Count == 0) return false;
         return tracked.All(d => IsDropSaturated(d, s, econ))
             || tracked.Any(d => IsDropOverflowing(d, s, econ));
@@ -68,7 +72,7 @@ public static class MatQuotaPlanner
     public static string? ProgressSummary(MapInfo? info, AppSettings s, MatEconomySnapshot econ)
     {
         if (info == null) return null;
-        var tracked = TrackedDrops(info, s);
+        var tracked = TrackedDrops(info, s, econ);
         if (tracked.Count == 0) return null;
         int daily = DailyQuota(s.MatQuotaMinPercent);
         int cap = StoreCap(s);
@@ -97,7 +101,7 @@ public static class MatQuotaPlanner
         double evPerKill = 0;
         foreach (var d in info.MatDrops)
         {
-            if (s.KeepMaterialIds.Contains(d.Id)) continue;
+            if (IsKept(d.Id, s, econ)) continue;
             int sold = econ.SoldCount(d.Id);
             int have = econ.BagCounts.GetValueOrDefault(d.Id) + econ.StoreCounts.GetValueOrDefault(d.Id);
             double weight;
@@ -152,7 +156,7 @@ public static class MatQuotaPlanner
         int total = 0;
         foreach (var (id, cnt) in econ.StoreCounts)
         {
-            if (cnt <= 0 || s.KeepMaterialIds.Contains(id)) continue;
+            if (cnt <= 0 || IsKept(id, s, econ)) continue;
             if (s.KeepBossItems && econ.BossMatIds?.Contains(id) == true) continue;
             if (IsFilteredOutMaterial(id)) continue;
             if (!econ.IsDayReset(id)) continue;
@@ -169,7 +173,7 @@ public static class MatQuotaPlanner
         int total = 0;
         foreach (var (id, cnt) in econ.StoreCounts)
         {
-            if (cnt <= 0 || s.KeepMaterialIds.Contains(id)) continue;
+            if (cnt <= 0 || IsKept(id, s, econ)) continue;
             if (s.KeepBossItems && econ.BossMatIds?.Contains(id) == true) continue;
             if (IsFilteredOutMaterial(id)) continue;
             if (!econ.CanSellFromStore(id, s.MatQuotaMinPercent, daily)) continue;

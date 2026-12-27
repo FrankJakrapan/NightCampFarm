@@ -91,7 +91,7 @@ public sealed partial class Engine
 
         if (_s.MatQuotaSellFromStore && _s.SellMonsterMaterials && State.QuotaSoldDay != econ.MarketDay && _matQuotaWaitDay != econ.MarketDay)
         {
-            int waiting = econ.StoreCounts.Count(kv => kv.Value > 0 && !_s.KeepMaterialIds.Contains(kv.Key)
+            int waiting = econ.StoreCounts.Count(kv => kv.Value > 0 && !MatQuotaPlanner.IsKept(kv.Key, _s, econ)
                 && !(_s.KeepBossItems && econ.BossMatIds?.Contains(kv.Key) == true)
                 && !MatQuotaPlanner.IsFilteredOutMaterial(kv.Key)
                 && econ.SoldCount(kv.Key) == 0 && !econ.IsDayReset(kv.Key));

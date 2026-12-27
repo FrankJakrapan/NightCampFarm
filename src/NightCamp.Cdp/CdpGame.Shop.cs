@@ -316,6 +316,7 @@ public sealed partial class CdpGame
         if (!await OpenShop(ct)) return CommandResult.Fail("เปิดร้านลุงโกโก้ไม่ได้ (กด B)") with { PickSale = picked, ShopBrewPaid = brewCost, ShopRepairPaid = repairCost };
 
         long gold0 = await Gold(ct);
+        var own0 = await OwnedCounts(ct);
         var (gear, mats, unsold, quotaNote) = await SellByFilter(plan, ct);
         // ขายของในกระเป๋าให้โล่งก่อน แล้วค่อยเบิกวัสดุจากคลังมาขายต่อตามโควต้า (เดิมเบิกก่อนตอนกระเป๋าเต็ม 90% เลยเบิกไม่พอ)
         var storeSoldNote = plan.MatQuotaMinPercent > 0 && plan.MatQuotaSellFromStore
@@ -328,6 +329,7 @@ public sealed partial class CdpGame
         bool didSell = gear > 0 || mats > 0 || leafSale != null || storeSoldNote != null;
         long gold1 = didSell ? await SettledGold(ct) : await Gold(ct);
         long sold = Math.Max(0, gold1 - gold0);
+        var soldItems = didSell && own0 != null && await OwnedCounts(ct) is { } own1 ? SoldItems.Diff(own0, own1) : null;
         var bought = await BuyPotions(plan, ct);
         bool didBuyPotions = bought.Contains('+');
         long gBuy1 = didBuyPotions ? await SettledGold(ct) : gold1;
@@ -359,6 +361,7 @@ public sealed partial class CdpGame
         {
             PickSale = picked,
             ShopSold = sold,
+            ShopSoldItems = soldItems,
             ShopBrewPaid = brewCost,
             ShopBuyPaid = buyCost,
             ShopFeathersPaid = featherCost,
@@ -472,6 +475,27 @@ public sealed partial class CdpGame
         return await ClickAt(pt, ct);
     }
 
+    /// <summary>id วัสดุที่ใช้คราฟผ้าคลุม อ่านจากสูตรของเกม (NC.ELITE_CAPE_RECIPES · เกมเพิ่มผืนใหม่ก็ตามเอง)</summary>
+    const string CraftMatsJs = "[...new Set(Object.values((window.NC && NC.ELITE_CAPE_RECIPES) || {}).flatMap(r => Object.keys((r && r.craft) || {})))]";
+
+    /// <summary>จำนวนของทุกอย่างในกระเป๋ารวมคลัง นับตามชื่อ (เทียบก่อน/หลังขาย = รู้ว่าขายอะไรไป)</summary>
+    const string OwnedJs = """
+        (() => { const N = window.NC, g = window.__nc && window.__nc.game, p = g && g.player, out = {};
+          if (!p || !N) return '{}';
+          const add = (name, n) => { if (n > 0) out[name] = (out[name] || 0) + n; };
+          for (const src of [p.mats, p.matStore]) for (const [id, n] of Object.entries(src || {})) add(((N.MATERIALS || {})[id] || {}).name || id, n | 0);
+          const W = N.GEAR;
+          if (W && W.bag && W.store) for (const c of [...W.bag(p), ...W.store(p)]) add(((N.ITEMS || {})[c.id] || {}).name || c.id, 1);
+          return JSON.stringify(out); })()
+        """;
+
+    /// <summary>อ่านไม่ได้ = null (ไม่รู้ว่าขายอะไรไป รอบร้านไปต่อตามปกติ)</summary>
+    async Task<Dictionary<string, int>?> OwnedCounts(CancellationToken ct)
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, int>>(await EvalAsync<string>(OwnedJs, ct) ?? "null"); }
+        catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
+    }
+
     const string SellPlanJs = """
         ((cfg) => {
           const N = window.NC, pl = window.__nc.game.player, I = N.ITEMS;
@@ -484,6 +508,7 @@ public sealed partial class CdpGame
           if (cfg.boss) { const common = new Set();
             for (const sp in (N.MAT_DROPS || {})) for (const x of N.MAT_DROPS[sp] || []) (bossSp.has(sp) ? bossMat : common).add(x[0]);
             for (const m of common) bossMat.delete(m); }
+          const craft = new Set(cfg.craft ? CRAFT_MATS : []);
           // อุปกรณ์ของบอส = บอสดรอปเท่านั้น และมอนธรรมดาไม่ดรอป (LD.world เป็นพูลมอนทั่วไปในโลก ไม่ใช่ของบอส)
           // BOSS_GEAR_NEW = { ของมอนธรรมดา: ของบอสที่คู่กัน } (เช่น คัมภีร์จันทร์เพ็ญของผลึกดาวมีชีวิต) = ของบอสคือฝั่งค่า
           const LD = N.LOOT_DATA || {}, normalGear = new Set(), bossDrop = new Set();
@@ -539,7 +564,7 @@ public sealed partial class CdpGame
             const k = b.dataset.sellm; if (!k.startsWith('m:mat_') || /rune|card|box|chest/i.test(k)) continue;
             const id = k.slice(2);
             if (/^mat_(opt_stone|drill_stone|polish)(_|$)/.test(id) || bossMat.has(id)) continue;
-            if (cfg.keep.includes(id)) continue;
+            if (cfg.keep.includes(id) || craft.has(id)) continue;
             if (cfg.matQuota > 0) {
               const MM = (N.MATERIALS || {})[id] || {}, base = +(MM.base || MM.price || 0);
               const sn = N.Online && N.Online.snap ? (typeof N.Online.snap === 'function' ? N.Online.snap() : N.Online.snap) : null;
@@ -581,11 +606,11 @@ public sealed partial class CdpGame
             offClass = plan.SellOffClassWeapons, wrongElem = plan.SellWrongElementWeapons, elem = plan.KeepWeaponElement,
             armorRows = plan.KeepArmorMinRows, keepLuck = plan.KeepLuckTop, keepKinds = plan.KeepGearKinds,
             keepWtypes = plan.KeepWeaponTypes, keepIds = plan.KeepItemIds, keepUs = plan.KeepUids.Select(x => x.ToString()).ToList(),
-            mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems,
+            mats = plan.SellMaterials, keep = plan.KeepMaterialIds, boss = plan.KeepBossItems, craft = plan.KeepCraftMats,
             bestW = plan.KeepBestWeaponOnly, bestWCount = Math.Max(1, plan.KeepBestWeaponCount), fromStore = plan.SellWeaponsFromStore,
             matQuota = quota,
         });
-        var js = await EvalAsync<string>($"{SellPlanJs.Replace("GUARD", GuardFnJs)}({cfg})", ct);
+        var js = await EvalAsync<string>($"{SellPlanJs.Replace("GUARD", GuardFnJs).Replace("CRAFT_MATS", CraftMatsJs)}({cfg})", ct);
         if (string.IsNullOrEmpty(js)) return (0, 0, [], null);
         var doc = JsonDocument.Parse(js).RootElement;
         int quotaSkip = doc.TryGetProperty("quotaSkip", out var qs) ? qs.GetInt32() : 0;
@@ -779,6 +804,7 @@ public sealed partial class CdpGame
             (() => { const N = window.NC, g = window.__nc && window.__nc.game, pl = g && g.player;
               if (!pl || !N || !N.MATERIALS || !N.MatStore || !N.Weight || !N.QUIBag) return '';
               const keep = new Set({{JsonSerializer.Serialize(plan.KeepMaterialIds)}});
+              if ({{(plan.KeepCraftMats ? "true" : "false")}}) for (const id of {{CraftMatsJs}}) keep.add(id);
               const bossSp = new Set([...Object.keys(N.BOSSES || {}), ...Object.keys(N.DUNGEON_BOSSES || {}), ...Object.keys(N.STORY_BOSSES || {})]);
               const bossMat = new Set(), common = new Set();
               if ({{(plan.KeepBossItems ? "true" : "false")}}) {
@@ -991,15 +1017,18 @@ public sealed partial class CdpGame
                       if (!g || !B || !B.plan || !B.brew) return '!เกมไม่มีระบบต้มยา';
                       const st = NC.CraftGo && NC.CraftGo.state ? NC.CraftGo.state(g) : { ok: true };
                       if (!st.ok) return '!' + (st.why || 'ต้มยาตอนนี้ไม่ได้');
-                      let last = null;
+                      let last = null, craftOnly = false;
+                      const craft = new Set({{(plan.KeepCraftMats ? CraftMatsJs : "[]")}});
                       // ปุ่มในเกมมี 3 ขนาด (10/50/100 ขวด = 1/5/10 หม้อ): เลือกปุ่มใหญ่สุดที่ไม่เกินที่ขาดและวัสดุ/เงินพอ
                       for (const n of [10, 5, 1].filter(n => n <= Math.max(1, want))) {
                         const P = B.plan(p, id, n); last = P;
                         if (!P) return '!ไม่รู้จักยา ' + id;
                         if (P.save < 0 && !P.R.tonic) return '!ขายวัสดุแล้วซื้อคุ้มกว่า'; // (ยาว่องไวไม่มีขาย เทียบราคาซื้อไม่ได้)
+                        // วัสดุถูกหมดแล้ว เกมจะหยิบวัสดุคราฟผ้าคลุมไปต้ม = ไม่ต้มหม้อขนาดนี้
+                        if (P.ok && (P.take || []).some(t => craft.has(t[0]))) { craftOnly = true; continue; }
                         if (P.ok && (p.coins ?? p.gold ?? 0) - P.coins >= reserve) return String(n);
                       }
-                      return '!' + (last && last.short > 0 ? 'วัสดุมอนไม่พอ' : 'เงินไม่พอ');
+                      return '!' + (craftOnly ? 'เก็บวัสดุคราฟผ้าคลุมไว้' : last && last.short > 0 ? 'วัสดุมอนไม่พอ' : 'เงินไม่พอ');
                     })({{JsonSerializer.Serialize(id)}}, {{batches}}, {{reserve}})
                     """;
                 var r = await EvalAsync<string>(js, ct) ?? "!";
