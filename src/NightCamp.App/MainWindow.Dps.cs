@@ -24,26 +24,29 @@ public partial class MainWindow
     {
         if (_engine is { } en) en.ResetDps(); else DpsStore.Save(DpsPath, null);
         _dpsFile = null;
-        RenderDps();
+        ViewDpsSet(null);
     }
 
     void RenderDps()
     {
-        var d = DpsNow();
+        var live = DpsNow();
+        RenderDpsSets(live != null);
+        var view = _dpsSets.Find(x => x.Slot == _dpsView);
+        var d = view?.Stats ?? live;
         if (_dpsDrawn && ReferenceEquals(d, _dpsShown)) return;
         _dpsDrawn = true;
         _dpsShown = d;
         BoxDpsEmpty.Visibility = d == null ? Visibility.Visible : Visibility.Collapsed;
         BoxDpsBody.Visibility = d != null ? Visibility.Visible : Visibility.Collapsed;
-        BtnDpsReset.IsEnabled = d != null;
+        BtnDpsReset.IsEnabled = live != null;
         if (d == null) { TxtDpsSince.Text = ""; return; }
 
         var tz = Tz();
         string At(DateTimeOffset? t) => t is { } x ? TimeZoneInfo.ConvertTime(x, tz).ToString("d/M HH:mm") : "-";
         string N(double x) => x.ToString("N0");
         string Peak(DpsPeak? p) => p == null ? "ยังไม่มี" : p.What + (p.Target != null ? $" ใส่ {p.Target}" : "") + $" · {At(p.At)}";
-        TxtDpsSince.Text = $"นับตั้งแต่ {At(d.Since)} · ล่าสุด {At(d.Last)}";
-        DpsLive.Text = N(d.Now);
+        TxtDpsSince.Text = view != null ? $"กำลังดูเซ็ต {view.Slot} · เซฟเมื่อ {At(view.At)}" : $"นับตั้งแต่ {At(d.Since)} · ล่าสุด {At(d.Last)}";
+        DpsLive.Text = view != null ? "–" : N(d.Now);
         DpsAvg.Text = N(d.Average);
         DpsAvgFrom.Text = $"ตีจริง {(d.ActiveSeconds < 60 ? $"{d.ActiveSeconds:0} วิ" : Dur(TimeSpan.FromSeconds(d.ActiveSeconds)))}";
         DpsBest.Text = N(d.Best10);
