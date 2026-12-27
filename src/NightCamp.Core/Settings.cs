@@ -443,6 +443,17 @@ public sealed class AppSettings
     public int SeasonBossTries { get; set; } = 10;
     public int SeasonBossGiveUpHp { get; set; } = 50;
 
+    // ---------- สมุดวิชามอน ----------
+    /// <summary>สลับการ์ดในปุ่ม 7 / 8 เก็บแต้มจากการกดใช้ให้ครบทุกใบในแต่ละวัน แล้วใส่การ์ดประจำ</summary>
+    public bool ArtRotateOn { get; set; }
+    /// <summary>การ์ดประจำของปุ่ม 7 และ 8 (รหัสการ์ด) · ว่าง = ไม่ได้ตั้ง</summary>
+    public string ArtMain7 { get; set; } = "";
+    public string ArtMain8 { get; set; } = "";
+    /// <summary>การ์ดที่ไม่ต้องเก็บแต้ม</summary>
+    public List<string> ArtSkip { get; set; } = [];
+    /// <summary>ตอนล่าบอสใช้การ์ดประจำ แม้ยังเก็บแต้มไม่ครบ</summary>
+    public bool ArtBossMain { get; set; } = true;
+
     // ---------- ดันเจี้ยน ----------
     /// <summary>ลงดันเจี้ยนรายวัน (โพรงเนื้อหนาม) ให้ครบรอบฟรีทุกวัน แล้วกลับไปฟาร์ม</summary>
     public bool DungeonOn { get; set; }

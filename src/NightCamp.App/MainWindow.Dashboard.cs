@@ -13,7 +13,7 @@ public partial class MainWindow
 
     void RefreshDashIfShown()
     {
-        if (Tabs.SelectedItem == TabDash && WindowState != WindowState.Minimized) RefreshDash();
+        if (_mini is { IsVisible: true } || Tabs.SelectedItem == TabDash && WindowState != WindowState.Minimized) RefreshDash();
     }
 
     async void RefreshDash()

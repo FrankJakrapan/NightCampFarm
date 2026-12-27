@@ -33,13 +33,15 @@ public sealed record ClearRules
     public List<string> KeepElements { get; init; } = [];
     /// <summary>เก็บทุกชิ้นของชุดนี้ (ชื่อชุดตามเกม)</summary>
     public List<string> KeepSets { get; init; } = [];
+    /// <summary>เก็บเครื่องประดับทุกชิ้น</summary>
+    public bool KeepAcc { get; init; }
     /// <summary>ของที่จะขายลุงโกโก้ ใส่สมุดสะสมในเกมก่อนจนครบ 10 ชิ้นต่อชื่อ ที่เหลือค่อยขาย</summary>
     public bool BookFirst { get; init; } = true;
 
     public static readonly string[] LuckWords = ["บ๊วย", "กลาง", "ท็อป"];
 
     /// <summary>ปิดทุกกฎ = จะกลายเป็นขายทุกชิ้น จึงไม่คิดให้</summary>
-    [JsonIgnore] public bool Any => MarketBelow > 0 || KeepBest > 0 || OptRows > 0 || Luck != "" || MinScore > 0 || KeepWeapons.Count > 0 || KeepElements.Count > 0 || KeepSets.Count > 0;
+    [JsonIgnore] public bool Any => MarketBelow > 0 || KeepBest > 0 || OptRows > 0 || Luck != "" || MinScore > 0 || KeepWeapons.Count > 0 || KeepElements.Count > 0 || KeepSets.Count > 0 || KeepAcc;
 }
 
 /// <summary>ชิ้นนี้ไปไหน: เก็บไว้ · ขายลุงโกโก้ · ใส่สมุดสะสม (ใส่ไม่ได้ก็ขายลุงโกโก้) · รอขายในตลาดกลาง</summary>
@@ -98,6 +100,7 @@ public static class ClearPlan
         if (r.MinScore > 0 && i.Score is { } sc && sc >= r.MinScore) return $"คะแนน {sc}";
         if (r.OptRows > 0 && i.Options.Count(o => o.Tier >= r.OptTier) is var n && n >= r.OptRows) return $"ออปตรง {n} แถว";
         if (r.Luck != "" && Array.IndexOf(ClearRules.LuckWords, i.Luck) is >= 0 and var k && k >= Array.IndexOf(ClearRules.LuckWords, r.Luck)) return "โชค " + i.Luck;
+        if (r.KeepAcc && i.Slot == "acc") return "เครื่องประดับที่เก็บ";
         if (i.WType is { } w && r.KeepWeapons.Contains(w)) return "อาวุธที่เก็บ: " + (i.WTypeName ?? w);
         if (i.Element is { } el && r.KeepElements.Contains(el)) return "ธาตุที่เก็บ: " + (i.ElementName ?? el);
         if (SetsOf(i).FirstOrDefault(r.KeepSets.Contains) is { } set) return "ชุดที่เก็บ: " + set;

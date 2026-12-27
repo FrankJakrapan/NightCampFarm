@@ -410,6 +410,7 @@ public partial class MainWindow : Window
             var lt = en.LifeTrainStatus();
             var ds = en.DungeonStatus();
             RenderDungeonIfChanged();
+            RenderArtsIfChanged();
             var lf = en.LifeFarmStatus();
             BoxSeasonDash.Visibility = ds == null && ss == null && lt == null && lf == null ? Visibility.Collapsed : Visibility.Visible;
             TxtSeasonDash.Text = string.Join("\n", new[] { ds == null ? null : "🗝 ดันเจี้ยน · " + ds, ss == null ? null : "🎟 Auto Season · " + ss, lt == null ? null : "🌱 ฝึกอาชีพเสริม · " + lt, lf == null ? null : "⛏ ขุดอาชีพเสริม · " + lf }.Where(x => x != null));
@@ -483,6 +484,7 @@ public partial class MainWindow : Window
         CbBrowserRestart.IsChecked = s.BrowserRestartOn;
         TbBrowserRestart.Text = s.BrowserRestartHours.ToString();
         LoadDungeon(s);
+        LoadArts(s);
         CbSeasonOn.IsChecked = s.SeasonOn;
         CbSeasonClaim.IsChecked = s.SeasonClaim;
         TbSeasonLv.Text = s.SeasonBossLvAbove.ToString();
@@ -896,6 +898,7 @@ public partial class MainWindow : Window
             s.BrowserRestartOn = CbBrowserRestart.IsChecked == true;
             s.BrowserRestartHours = I(TbBrowserRestart.Text, 1, 48);
             SaveDungeon(s);
+            SaveArts(s);
             s.SeasonOn = CbSeasonOn.IsChecked == true;
             s.SeasonClaim = CbSeasonClaim.IsChecked == true;
             s.SeasonBossLvAbove = I(TbSeasonLv.Text, 0, 50);
@@ -1697,7 +1700,7 @@ public partial class MainWindow : Window
     void ShowSaveBar()
     {
         if (SaveBar != null && TabSeason != null)
-            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabDungeon.IsSelected || TabBoss.IsSelected || TabExp.IsSelected || TabMoney.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+            SaveBar.Visibility = _dirty || TabSettings.IsSelected || TabSeason.IsSelected || TabDungeon.IsSelected || TabArts.IsSelected || TabBoss.IsSelected || TabExp.IsSelected || TabMoney.IsSelected ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void SaveShortcut(object sender, System.Windows.Input.KeyEventArgs e)
@@ -1755,7 +1758,7 @@ public partial class MainWindow : Window
             UpdateAutoEnabled();
         };
         SlRadius.ValueChanged += (_, _) => { RunRadius.Text = ((int)SlRadius.Value).ToString(); MarkDirty(); };
-        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, DungeonContent, LogContent, BossContent, ExpContent, MoneyContent })
+        foreach (var page in new UIElement[] { SettingsContent, SeasonContent, DungeonContent, ArtsContent, LogContent, BossContent, ExpContent, MoneyContent })
         {
             page.AddHandler(TextBoxBase.TextChangedEvent, typed);
             page.AddHandler(Selector.SelectionChangedEvent, picked);
@@ -1794,6 +1797,7 @@ public partial class MainWindow : Window
             + (CbBrowserRestart.IsChecked == true ? $" · เปิดใหม่ทุก {TbBrowserRestart.Text.Trim()} ชม." : "");
         NavSystem.Text = (ChipTag(ChipBrowser) == "chrome" ? "Chrome" : "Edge") + $" · {(CbGpu.SelectedItem as ComboBoxItem)?.Content}";
         NavDungeon.Text = DungeonNav();
+        NavArts.Text = ArtNav();
         NavSeason.Text = (CbSeasonOn.IsChecked != true ? "Auto Season ปิดอยู่"
             : SeasonNow() is { Current: { } c } ? $"Auto Season เปิดอยู่ · ข้อ {c.No} {c.Words}" : "Auto Season เปิดอยู่ · รออ่านจากเกม")
             + (CbLifeTrainOn.IsChecked == true ? " · ฝึกอาชีพเสริม" : "")

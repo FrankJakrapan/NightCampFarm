@@ -79,6 +79,16 @@ public sealed class ClearItemsTests
     }
 
     [Fact]
+    public void KeepAcc_KeepsEveryAccessory_EvenAboveTheMarketLimit()
+    {
+        var ring = Gear(1) with { Slot = "acc", WType = null, WTypeName = null };
+        var r = Off with { MarketBelow = 1000 };
+        Assert.Equal([1, 2], Sold(r, 10, ring, Gear(2)));
+        Assert.Equal([2], Sold(r with { KeepAcc = true }, 10, ring, Gear(2)));
+        Assert.Equal(ClearTo.Keep, To(r with { KeepAcc = true }, 5000, ring));
+    }
+
+    [Fact]
     public void Book_TakesPlainPiecesUpToItsRoom_AndNeverMarketOrKept()
     {
         var bag = new BagSnapshot
@@ -167,7 +177,7 @@ public sealed class ClearItemsTests
     [Fact]
     public void Rules_SurviveSettingsFile_AndOldFilesGetDefaults()
     {
-        var s = new AppSettings { ClearRules = Off with { MarketBelow = 777, Luck = "กลาง", BestPerKind = true, KeepSets = ["ฟักทอง"], BookFirst = false } };
+        var s = new AppSettings { ClearRules = Off with { MarketBelow = 777, Luck = "กลาง", BestPerKind = true, KeepSets = ["ฟักทอง"], KeepAcc = true, BookFirst = false } };
         static string Json(ClearRules r) => JsonSerializer.Serialize(r);
         Assert.Equal(Json(s.ClearRules), Json(JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s))!.ClearRules));
         Assert.Equal(Json(new()), Json(JsonSerializer.Deserialize<AppSettings>("{}")!.ClearRules));
