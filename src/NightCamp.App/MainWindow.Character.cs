@@ -30,6 +30,7 @@ public partial class MainWindow
         TxtMoneyNow.Text = "";
         RenderSeason();
         RenderDungeon();
+        RenderArts();
         UpdateNavSummaries();
         if (_bag?.Character != name) SwapBag(name);
     }
@@ -52,6 +53,7 @@ public partial class MainWindow
         _moneySig = _moneyListSig = null;
         RenderSeason();
         RenderDungeon();
+        RenderArts();
     }
 
     void SwapBag(string name)

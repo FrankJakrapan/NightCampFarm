@@ -329,6 +329,10 @@ public sealed record WarpToCampCmd(MapRef Camp) : GameCommand("วาร์ป�
 /// <summary>วาร์ปกลับแคมป์ไม่ได้ (เงินไม่พอ/กดแล้วไม่ไป): เดินกลับด้วยระบบนำทางของเกม</summary>
 public sealed record WalkToCampCmd(MapRef Camp) : GameCommand("เดินกลับแคมป์ (วาร์ปไม่ได้)");
 public sealed record WearSetCmd(int No, bool Pay = false) : GameCommand($"ใส่เซ็ต {No}");
+/// <summary>ใส่การ์ดวิชามอนในปุ่ม 7 / 8 · null = ไม่ยุ่งกับปุ่มนั้น</summary>
+public sealed record SetArtsCmd(IReadOnlyList<string?> Slots) : GameCommand("สลับการ์ดวิชามอน");
+/// <summary>กดใช้การ์ดวิชามอนที่กำลังเก็บแต้ม (ตามรหัสการ์ด) ใส่เป้าของ AUTO</summary>
+public sealed record PressArtsCmd(IReadOnlyList<string> Ids) : GameCommand("กดใช้การ์ดวิชามอน");
 public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
 
 /// <summary>ไปขายเฉพาะของที่ผู้ใช้เลือกไว้ในลิสต์ (หน้ากระเป๋าและคลัง) ไม่ซื้อยา ไม่ขายอย่างอื่น</summary>
@@ -546,6 +550,8 @@ public interface IGame
     Task<IReadOnlyList<BossInfo>?> ReadBossesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BossInfo>?>(null);
     /// <summary>เซ็ตที่มีอาวุธในเกม (อ่านอย่างเดียว) · null = อ่านไม่ได้</summary>
     Task<IReadOnlyList<WeaponSet>?> ReadWeaponSetsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<WeaponSet>?>(null);
+    /// <summary>สมุดวิชามอนของตัวละคร (อ่านอย่างเดียว) · null = อ่านไม่ได้</summary>
+    Task<ArtBook?> ReadArtBookAsync(CancellationToken ct) => Task.FromResult<ArtBook?>(null);
     /// <summary>ค่าพลังบอสจากวิกิของเกม · At = วันที่วิกิอัปเดตข้อมูล · อ่านอย่างเดียว</summary>
     Task<(DateTimeOffset? At, IReadOnlyList<BossWiki> Bosses)?> ReadBossWikiAsync(CancellationToken ct) => Task.FromResult<(DateTimeOffset?, IReadOnlyList<BossWiki>)?>(null);
     /// <summary>ทุกแมปที่มีมอน (รวมดันเจี้ยน/หอคอย) พร้อม EXP% แพ้ธาตุ และเงื่อนไขเข้า · อ่านอย่างเดียว</summary>

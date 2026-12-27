@@ -1,0 +1,75 @@
+namespace NightCamp.Core;
+
+/// <summary>
+/// การ์ดวิชามอนที่เรียนแล้ว 1 ใบ · Used = แต้มที่ได้จากการกดใช้วันนี้ (ขึ้นวันใหม่แล้ว = 0)
+/// NextAt = แต้มสะสมที่จะขึ้นเลเวลถัดไป (null = เลเวลสูงสุด) · Passive = ใส่ช่องพาสซีฟอยู่
+/// </summary>
+public sealed record ArtCard(string Id, string Name, string Mon, string Element, int Level, int Points, int? NextAt, int Used, bool Passive = false, string Does = "")
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Max => NextAt == null;
+}
+
+/// <summary>สมุดวิชามอนที่อ่านจากเกม · Slots = การ์ดในปุ่ม 7 และ 8 (null = ว่าง) · Open = ใช้ได้กี่ปุ่ม · UseDay = แต้มจากการกดใช้ต่อใบต่อวัน · Day = วันของเกม (เวลาไทย)</summary>
+public sealed record ArtBook(IReadOnlyList<ArtCard> Cards, IReadOnlyList<string?> Slots, int Open, int UseDay, int Day);
+
+/// <summary>เลือกการ์ดใส่ปุ่ม 7 / 8: เก็บแต้มรายวันทีละใบจนครบทุกใบ แล้วใส่การ์ดประจำ</summary>
+public static class ArtPlan
+{
+    /// <summary>การ์ดที่ยังเก็บแต้มวันนี้ได้ (ไม่รวมการ์ดประจำ การ์ดในช่องพาสซีฟ และใบที่เลือกไม่เก็บ) เรียงแต้มมากก่อน</summary>
+    public static List<ArtCard> Todo(ArtBook book, IReadOnlyList<string> main, IReadOnlyCollection<string> skip) =>
+        [.. book.Cards.Where(c => !c.Max && !c.Passive && c.Used < book.UseDay && !main.Contains(c.Id) && !skip.Contains(c.Id))
+            .OrderByDescending(c => c.Points).ThenBy(c => c.Id, StringComparer.Ordinal)];
+
+    /// <summary>การ์ดที่ควรอยู่ในแต่ละปุ่ม · null = ปล่อยไว้ตามเดิม · mainOnly = ใช้การ์ดประจำเลย</summary>
+    public static string?[] Want(ArtBook book, IReadOnlyList<string> main, IReadOnlyCollection<string> skip, bool mainOnly)
+    {
+        var want = new string?[Math.Min(book.Open, book.Slots.Count)];
+        var todo = mainOnly ? [] : Todo(book, main, skip);
+        // ใบที่ใส่อยู่และยังไม่ครบ อยู่ปุ่มเดิมต่อ จะได้ไม่สลับไปมา
+        for (int i = 0; i < want.Length; i++)
+            if (todo.FirstOrDefault(c => c.Id == book.Slots[i]) is { } on) { want[i] = on.Id; todo.Remove(on); }
+        for (int i = 0; i < want.Length; i++)
+        {
+            if (want[i] != null) continue;
+            if (todo.Count > 0) { want[i] = todo[0].Id; todo.RemoveAt(0); }
+            // การ์ดประจำที่ตัวละครนี้ไม่มี หรือใส่ช่องพาสซีฟไว้ = ไม่ยุ่งกับปุ่มนั้น
+            else if (i < main.Count && book.Cards.Any(c => c.Id == main[i] && !c.Passive)) want[i] = main[i];
+        }
+        return want;
+    }
+
+    public static bool Matches(ArtBook book, IReadOnlyList<string?> want) =>
+        want.Select((w, i) => w == null || book.Slots[i] == w).All(x => x);
+}
+
+/// <summary>แถวในหน้าสมุดวิชามอน · CanPick = ติ๊กเก็บแต้มได้ (การ์ดประจำ ช่องพาสซีฟ และเลเวลสูงสุดไม่ต้องติ๊ก) · Slot = ปุ่มที่ใส่อยู่ (7 / 8)</summary>
+public sealed record ArtRow(ArtCard Card, bool CanPick, bool Picked, int? Slot, string Level, string Today, string Status, bool Done);
+
+public static class ArtToday
+{
+    public static (string Head, List<ArtRow> Rows) Of(RunState? st, IReadOnlyList<string> main, IReadOnlyCollection<string> skip, DateTimeOffset now)
+    {
+        if (st?.Arts is not { } book) return ("ยังไม่ได้อ่านสมุดจากเกม · กด ▶ เริ่มฟาร์ม แล้วการ์ดจะขึ้นเอง", []);
+        if (book.Cards.Count == 0) return ("ตัวละครนี้ยังไม่ได้เรียนการ์ดวิชามอน", []);
+        // อ่านไว้เมื่อวาน = แต้มของวันนี้เริ่มนับใหม่แล้ว
+        if (book.Day != DayOf(now)) book = book with { Cards = [.. book.Cards.Select(c => c with { Used = 0 })] };
+        var stalled = book.Day == DayOf(now) ? st.ArtStalled : [];
+        List<ArtRow> rows = [];
+        foreach (var c in book.Cards)
+        {
+            int at = book.Slots.ToList().IndexOf(c.Id), home = main.ToList().IndexOf(c.Id);
+            bool can = !c.Max && !c.Passive && home < 0, picked = can && !skip.Contains(c.Id), done = !c.Max && c.Used >= book.UseDay;
+            var status = home >= 0 ? $"การ์ดประจำ ปุ่ม {7 + home}" : c.Passive ? "อยู่ช่องพาสซีฟ" : c.Max ? "เลเวลสูงสุดแล้ว" : !picked ? "ไม่เก็บ"
+                : done ? "ครบแล้ววันนี้" : stalled.Contains(c.Id) ? "กดแล้วแต้มไม่ขึ้น พักถึงพรุ่งนี้" : at >= 0 ? "ใส่อยู่" : "รอคิว";
+            rows.Add(new(c, can, picked, at >= 0 ? 7 + at : null, c.NextAt is { } n ? $"Lv {c.Level} · {c.Points}/{n} แต้ม" : $"Lv {c.Level}",
+                c.Max ? "–" : $"{Math.Min(c.Used, book.UseDay)}/{book.UseDay}", status, done || c.Max));
+        }
+        var mine = rows.Where(r => r.Picked).ToList();
+        var head = mine.Count == 0 ? $"การ์ดที่เรียนแล้ว {rows.Count} ใบ · ไม่มีใบที่ต้องเก็บแต้ม"
+            : $"วันนี้เก็บครบแล้ว {mine.Count(r => r.Done)} จาก {mine.Count} ใบ";
+        return (head, [.. rows.OrderByDescending(r => r.Slot != null).ThenBy(r => r.Slot).ThenByDescending(r => r.Picked && !r.Done).ThenByDescending(r => r.Card.Points).ThenBy(r => r.Card.Id, StringComparer.Ordinal)]);
+    }
+
+    static int DayOf(DateTimeOffset now) => now.ToOffset(TimeSpan.FromHours(7)) is var d ? d.Year * 10000 + d.Month * 100 + d.Day : 0;
+}

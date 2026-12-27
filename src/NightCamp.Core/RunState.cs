@@ -164,6 +164,13 @@ public sealed class RunState
     public Dictionary<string, int> BossQuickDeaths { get; set; } = [];
     public Dictionary<string, int> BossDeaths { get; set; } = [];
 
+    // ---------- สมุดวิชามอน ----------
+    /// <summary>สมุดวิชามอนที่อ่านล่าสุด (โชว์ในแอปตอนหยุดอยู่ได้)</summary>
+    public ArtBook? Arts { get; set; }
+    public DateTimeOffset? ArtsUtc { get; set; }
+    /// <summary>การ์ดที่กดแล้วแต้มไม่ขึ้น พักไว้จนขึ้นวันใหม่ · เปลี่ยนทั้งก้อน ไม่แก้ในที่เดิม</summary>
+    public List<string> ArtStalled { get; set; } = [];
+
     // ---------- ดันเจี้ยน ----------
     /// <summary>รอบและตั๋วดันเจี้ยนที่อ่านล่าสุดจากเกม</summary>
     public DungeonInfo? Dungeon { get; set; }

@@ -9,28 +9,27 @@ using Avalonia.Media;
 namespace NightCamp.Desktop;
 
 /// <summary>ข้อมูลบนหน้าต่างเล็ก · Dot = ชื่อสีในธีม · Level null = ยังไม่ได้อ่านเกม · Job = ความคืบหน้างานที่ทำอยู่ 0–100 (null = ไม่มี)</summary>
-public sealed record MiniInfo(string Head, string Dot, int? Level, double? Exp, double? ExpPerHour, int? Hp, int? HpMax,
-    long? Gold, int? Red, int? Blue, string Note, bool Problem, double? Job);
+public sealed record MiniInfo(string Head, string Dot, int? Level, double? Exp, double? ExpPerHour,
+    long? Gold, double? GoldPerHour, double? KillsPerHour, int? Bosses, int? Deaths, string Note, bool Problem, double? Job);
 
 /// <summary>หน้าต่างเล็กลอยอยู่บนสุด โผล่ตอนหน้าต่างหลักถูกบังหรือย่ออยู่</summary>
 public sealed class MiniWindow : Window
 {
     public event Action? OpenAsked, CloseAsked, Moved;
-    readonly Ellipse _dot = new() { Width = 9, Height = 9, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock _head = new() { FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly Ellipse _dot = new() { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _head = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly StackPanel _live = new() { Spacing = 2 };
     readonly TextBlock _rate = new() { FontSize = 12 }, _exp = new() { TextWrapping = TextWrapping.NoWrap };
-    readonly ProgressBar _pbExp = new() { Height = 6, Minimum = 0, Maximum = 100 };
-    readonly TextBlock _hp = new() { FontSize = 12 };
-    readonly ProgressBar _pbHp = new() { Height = 6, Minimum = 0, Maximum = 100 };
-    readonly TextBlock _gold = new() { FontWeight = FontWeight.SemiBold }, _red = new() { FontWeight = FontWeight.SemiBold }, _blue = new() { FontWeight = FontWeight.SemiBold };
-    readonly TextBlock _note = new() { FontSize = 12, Margin = new Thickness(0, 9, 0, 0), TextWrapping = TextWrapping.Wrap, MaxHeight = 36, TextTrimming = TextTrimming.CharacterEllipsis };
-    readonly ProgressBar _pbJob = new() { Height = 6, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 6, 0, 0) };
+    readonly ProgressBar _pbExp = new() { Height = 4, MinHeight = 4, Minimum = 0, Maximum = 100 };
+    readonly TextBlock _gold = new() { FontWeight = FontWeight.SemiBold }, _goldRate = new() { VerticalAlignment = VerticalAlignment.Center },
+        _kills = new() { FontWeight = FontWeight.SemiBold }, _bosses = new() { FontWeight = FontWeight.SemiBold }, _deaths = new() { FontWeight = FontWeight.SemiBold };
+    readonly TextBlock _note = new() { FontSize = 12, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap, MaxHeight = 32, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly ProgressBar _pbJob = new() { Height = 4, MinHeight = 4, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 6, 0, 0) };
 
     public MiniWindow()
     {
         Title = "Night Camp Farm (หน้าต่างเล็ก)";
-        Width = 304;
+        Width = 236;
         SizeToContent = SizeToContent.Height;
         SystemDecorations = SystemDecorations.None;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
@@ -39,14 +38,13 @@ public sealed class MiniWindow : Window
         Topmost = true;
         ShowInTaskbar = false;
         ShowActivated = false;
-        FontSize = 13;
+        FontSize = 12;
         this[!ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ink");
-        Label(_rate); Label(_hp); Label(_note);
-        Label(_gold, 12); Label(_red, 12); Label(_blue, 12);
+        Label(_rate); Label(_goldRate); Label(_note);
 
         Button IconBtn(string tag, string tip, Action click)
         {
-            var b = new Button { Content = tag, Width = 28, Height = 28, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+            var b = new Button { Content = tag, Width = 22, Height = 22, MinHeight = 0, FontSize = 11, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
             ToolTip.SetTip(b, tip);
             b.Click += (_, _) => click();
             return b;
@@ -57,14 +55,16 @@ public sealed class MiniWindow : Window
         DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(open, Dock.Right);
         top.Children.Add(close); top.Children.Add(open); top.Children.Add(_dot); top.Children.Add(_head);
         var rateRow = new DockPanel(); DockPanel.SetDock(_rate, Dock.Right); rateRow.Children.Add(_rate); rateRow.Children.Add(_exp);
-        var hpRow = new DockPanel(); DockPanel.SetDock(_hp, Dock.Right); hpRow.Children.Add(_hp); hpRow.Children.Add(new TextBlock { Text = "HP" });
-        var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 9, 0, 0) };
-        stats.Children.Add(Stat("เหรียญ", _gold)); stats.Children.Add(Stat("ยาแดง", _red)); stats.Children.Add(Stat("ยาฟ้า", _blue));
-        _live.Children.Add(rateRow); _live.Children.Add(_pbExp); _live.Children.Add(hpRow); _live.Children.Add(_pbHp); _live.Children.Add(stats);
-        var panel = new StackPanel { Margin = new Thickness(0, 4, 4, 0) };
+        var coin = new TextBlock { Text = "เหรียญ", Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        Label(coin);
+        var goldRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) }; DockPanel.SetDock(_goldRate, Dock.Right); goldRow.Children.Add(_goldRate); goldRow.Children.Add(coin); goldRow.Children.Add(_gold);
+        var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 2, 0, 0) };
+        stats.Children.Add(Stat("มอน/ชม.", _kills)); stats.Children.Add(Stat("ฆ่าบอส", _bosses)); stats.Children.Add(Stat("ตาย", _deaths));
+        _live.Children.Add(rateRow); _live.Children.Add(_pbExp); _live.Children.Add(goldRow); _live.Children.Add(stats);
+        var panel = new StackPanel { Margin = new Thickness(0, 2, 4, 0) };
         panel.Children.Add(_live); panel.Children.Add(_note); panel.Children.Add(_pbJob);
         var stack = new StackPanel(); stack.Children.Add(top); stack.Children.Add(panel);
-        var card = new Border { Child = stack, Padding = new Thickness(12, 8, 8, 12), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(12) };
+        var card = new Border { Child = stack, Padding = new Thickness(10, 5, 6, 8), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10) };
         ToolTip.SetTip(card, "ลากเพื่อย้าย · ดับเบิลคลิกเพื่อเปิดแอป");
         card[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("CardBg");
         card[!BorderBrushProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("CardBorder");
@@ -78,7 +78,7 @@ public sealed class MiniWindow : Window
         Content = card;
     }
 
-    static void Label(TextBlock t, double size = 12)
+    static void Label(TextBlock t, double size = 11)
     {
         t.FontSize = size;
         t[!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Muted");
@@ -87,7 +87,9 @@ public sealed class MiniWindow : Window
     static StackPanel Stat(string label, TextBlock value)
     {
         var s = new StackPanel();
-        s.Children.Add(new TextBlock { Text = label, FontSize = 12 });
+        var name = new TextBlock { Text = label };
+        Label(name);
+        s.Children.Add(name);
         s.Children.Add(value);
         return s;
     }
@@ -100,11 +102,12 @@ public sealed class MiniWindow : Window
         _exp.Text = $"เลเวล {i.Level} · EXP {(i.Exp is { } x ? $"{x:0.00}%" : "–")}";
         _rate.Text = i.ExpPerHour is { } r ? $"{r:+0.0;-0.0;0.0}%/ชม." : "";
         _pbExp.Value = i.Exp ?? 0;
-        _hp.Text = i.Hp is { } hp && i.HpMax is { } hm ? $"{hp:#,0} / {hm:#,0}" : "–";
-        _pbHp.Value = i.Hp is { } h && i.HpMax is > 0 ? 100.0 * h / i.HpMax.Value : 0;
         _gold.Text = i.Gold?.ToString("#,0") ?? "–";
-        _red.Text = i.Red?.ToString("#,0") ?? "–";
-        _blue.Text = i.Blue?.ToString("#,0") ?? "–";
+        _goldRate.Text = i.GoldPerHour is { } g ? $"{g:+#,0;-#,0;0}/ชม." : "";
+        _kills.Text = i.KillsPerHour?.ToString("#,0") ?? "–";
+        _bosses.Text = i.Bosses is { } n ? $"{n:#,0} ตัว" : "–";
+        _deaths.Text = i.Deaths is { } d ? $"{d:#,0} ครั้ง" : "–";
+        _deaths[!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(i.Deaths > 0 ? "BadText" : "Ink");
         _note.Text = i.Note;
         _note.IsVisible = i.Note != "";
         _note[!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(i.Problem ? "BadText" : "Muted");

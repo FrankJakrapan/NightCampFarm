@@ -606,6 +606,8 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     ? CommandResult.Success() : CommandResult.Fail("ไม่เห็นปุ่มพักฟื้น"),
                 SetAutoCmd c => await SetAuto(c, ct),
                 WearSetCmd c => await WearSet(c, ct),
+                SetArtsCmd c => await SetArts(c, ct),
+                PressArtsCmd c => await PressArts(c, ct),
                 SetAutoPotionCmd c => await SetAutoPotion(c, ct),
                 ShopTripCmd c => await ShopTripAndPost(c.Plan, ct),
                 MarketPostCmd c => await MarketPostTrip(c, ct),

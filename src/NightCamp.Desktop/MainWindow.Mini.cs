@@ -74,6 +74,7 @@ public partial class MainWindow
         if (shown) return;
         PlaceMini(_mini);
         _mini.Show();
+        RefreshDash(); // ระหว่างที่ไม่ได้เปิดแดชบอร์ด เลขของรอบนี้อาจเก่า
     }
 
     /// <summary>ที่เดิมที่เคยลากไว้ (ถ้ายังอยู่ในจอ) หรือมุมขวาบน</summary>
@@ -109,12 +110,13 @@ public partial class MainWindow
         string? problem = running && TxtStuck.Text is { Length: > 0 } stuck ? stuck : null;
         bool blocked = running && o?.Screen is GameScreen.Blocked or GameScreen.Unknown or GameScreen.Login;
         string head = !running ? _errand != null ? "กำลังทำงานที่สั่ง" : "ไม่ได้ฟาร์มอยู่" : o == null ? TxtRun.Text : DashHeadline.Text;
-        string note = problem ?? (selling ? TxtSale.Text : testing ? (_engine!.MoneyTestRunning ? TxtMoneyNow.Text : TxtExpNow.Text) : running ? _lastPlanText : _errand != null ? _errandText ?? "" : "เปิดแอปแล้วกดเริ่มฟาร์มเพื่อเริ่ม");
+        string note = problem ?? (selling ? TxtSale.Text : testing ? (_engine!.MoneyTestRunning ? TxtMoneyNow.Text : TxtExpNow.Text) : running ? "" : _errand != null ? _errandText ?? "" : "เปิดแอปแล้วกดเริ่มฟาร์มเพื่อเริ่ม");
         double? job = selling && _sale is { Started: true } sale ? sale.Percent
             : testing && (_engine!.State.TestMeasureSinceUtc != null || _engine.State.TestBankMin > 0) ? Math.Clamp(_engine.State.TestMeasuredMinutes(DateTimeOffset.UtcNow) / _settings.ExpTestMinutes * 100, 0, 100) : null;
+        var run = _dash?.Summary; // บอสและตายนับของรอบนี้ เลขเดียวกับแดชบอร์ด
         string dot = problem != null || blocked ? "Danger" : !running ? "Neutral" : _runner!.Paused ? "Warn" : "GoodText";
         return new(Named(head), dot, running ? o?.Level : null, o?.ExpPercent, _engine?.Economy.ExpPerHour(TimeSpan.FromHours(1)),
-            o?.Hp, o?.HpMax, o?.Gold, o?.RedPotions, o?.BluePotions, note, problem != null, job);
+            o?.Gold, _engine?.Economy.GoldPerHour(TimeSpan.FromHours(1)), _engine?.Economy.KillsPerHour(TimeSpan.FromHours(1)) ?? run?.KillsPerHour, run?.BossKillTotal, run?.Deaths, note, problem != null, job);
     }
 
     // ---------- แจ้งเตือน ----------

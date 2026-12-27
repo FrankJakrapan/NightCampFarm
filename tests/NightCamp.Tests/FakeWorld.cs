@@ -395,6 +395,9 @@ public sealed partial class FakeWorld : IGame
                 if (!WalkHomeStuck) { _arriveAt = now + TimeSpan.FromSeconds(60); _arriveMap = Camp; }
             }) with { Walking = true },
             WarpToCampCmd when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }),
+            SetArtsCmd when ArtSwapFails-- > 0 => CommandResult.Fail("เกมยังไม่ให้สลับการ์ด"),
+            SetArtsCmd c when Arts != null => Do(() => Arts = Arts with { Slots = [.. Arts.Slots.Select((s, i) => i < c.Slots.Count && c.Slots[i] is { } w ? w : c.Slots.Contains(s) ? null : s)] }),
+            PressArtsCmd c when Arts != null => Do(() => Arts = Arts with { Cards = [.. Arts.Cards.Select(x => c.Ids.Contains(x.Id) && !ArtDead.Contains(x.Id) && x.Used < Arts.UseDay ? x with { Used = x.Used + 1, Points = x.Points + 1 } : x)] }),
             WearSetCmd when SetSwapFails-- > 0 => CommandResult.Fail("เกมยังไม่ให้สลับ"),
             WearSetCmd c when Screen == GameScreen.InGame => Do(() => WearSet(c.No)),
             SetAutoPotionCmd c when Screen == GameScreen.InGame => Do(() => AutoHp = c.HpFraction),
@@ -457,6 +460,12 @@ public sealed partial class FakeWorld : IGame
     string? _setMap;
     public int? SetWorn => Sets?.First(s => s.On).No;
     void WearSet(int no) { Sets = [.. Sets!.Select(s => s with { On = s.No == no })]; SetsByMap[Map] = no; }
+    /// <summary>สมุดวิชามอน · ArtDead = กดแล้วแต้มไม่ขึ้น</summary>
+    public ArtBook? Arts { get; set; }
+    public HashSet<string> ArtDead { get; } = [];
+    public int ArtSwapFails { get; set; }
+    public Task<ArtBook?> ReadArtBookAsync(CancellationToken ct) => Task.FromResult(Arts);
+
     public Task<IReadOnlyList<WeaponSet>?> ReadWeaponSetsAsync(CancellationToken ct)
     {
         if (Sets != null && _setMap != Map) { _setMap = Map; if (SetsByMap.TryGetValue(Map, out var no)) WearSet(no); }
