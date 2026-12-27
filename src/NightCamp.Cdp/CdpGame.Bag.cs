@@ -289,19 +289,23 @@ public sealed partial class CdpGame
         return found;
     }
 
-    /// <summary>รูปของ (PNG 64 px) จากไอคอนที่เกมวาดเอง ชุดเดียวกับในวิกิและในกระเป๋า · key แบบ item:รหัส หรือ mat:รหัส · รูปที่เกมยังโหลดไม่เสร็จไม่อยู่ในผลลัพธ์</summary>
+    /// <summary>รูปของ (PNG 64 px) จากไอคอนที่เกมวาดเอง ชุดเดียวกับในวิกิและในกระเป๋า · key แบบ item:รหัส mat:รหัส หรือ art:รหัส (การ์ดวิชามอน สูงไม่เกิน 160 px) · รูปที่เกมยังโหลดไม่เสร็จไม่อยู่ในผลลัพธ์</summary>
     public async Task<Dictionary<string, byte[]>> ReadIconsAsync(IEnumerable<string> keys, CancellationToken ct)
     {
         var found = new Dictionary<string, byte[]>();
         foreach (var part in keys.Distinct().Chunk(30))
         {
-            var js = await EvalAsync<string>("(async (keys) => { const out = {}, sleep = ms => new Promise(r => setTimeout(r, ms)); const drawImg = async src => { if (typeof src !== 'string' || !src) return ''; const im = new Image(); im.src = src; await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 8000))]); const cv = document.createElement('canvas'), q = Math.min(64 / im.naturalWidth, 64 / im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q; cv.width = cv.height = 64; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, (64 - w) / 2, (64 - h) / 2, w, h); return cv.toDataURL('image/png'); }; await Promise.all(keys.map(async k => { try { const i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);" + """
+            var js = await EvalAsync<string>("(async (keys) => { const out = {}, sleep = ms => new Promise(r => setTimeout(r, ms)); const drawImg = async (src, h0) => { if (typeof src !== 'string' || !src) return ''; const im = new Image(); im.src = src; await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 8000))]); const cv = document.createElement('canvas'), q = h0 ? Math.min(1, h0 / im.naturalHeight) : Math.min(64 / im.naturalWidth, 64 / im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q; cv.width = h0 ? Math.round(w) : 64; cv.height = h0 ? Math.round(h) : 64; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h); return cv.toDataURL('image/png'); }; await Promise.all(keys.map(async k => { try { const i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);" + """
                   if (kind === 'item') {
                     if (!NC.ITEMS || !NC.ITEMS[id] || !NC.itemIcon) return;
                     let cv = NC.itemIcon(id, 64);
                     for (let t = 0; t < 12 && cv && cv.ncIcon && cv.ncIcon.pending; t++) { await sleep(250); cv = NC.itemIcon(id, 64); }
                     if (cv && cv.toDataURL && !(cv.ncIcon && cv.ncIcon.pending)) out[k] = cv.toDataURL('image/png');
                     return;
+                  }
+                  if (kind === 'art') { // รูปเต็มใบของการ์ดวิชามอน
+                    const A = (NC.BL || {}).arts, pic = A && A.cardId && NC.matIcon ? NC.matIcon(A.cardId(id)) : '';
+                    const url = typeof pic === 'string' ? await drawImg(pic, 160) : ''; if (url) out[k] = url; return;
                   }
                   const fn = kind === 'pot' && NC.potIcon ? NC.potIcon : kind === 'rune' && NC.runeIcon ? NC.runeIcon : NC.matIcon;
                   let src = fn ? fn(id) : '';

@@ -4,11 +4,31 @@ namespace NightCamp.Core;
 /// การ์ดวิชามอนที่เรียนแล้ว 1 ใบ · Used = แต้มที่ได้จากการกดใช้วันนี้ (ขึ้นวันใหม่แล้ว = 0)
 /// NextAt = แต้มสะสมที่จะขึ้นเลเวลถัดไป (null = เลเวลสูงสุด) · Passive = ใส่ช่องพาสซีฟอยู่
 /// </summary>
-public sealed record ArtCard(string Id, string Name, string Mon, string Element, int Level, int Points, int? NextAt, int Used, bool Passive = false, string Does = "")
+public sealed record ArtCard(string Id, string Name, string Mon, string Element, int Level, int Points, int? NextAt, int Used, bool Passive = false, string Does = "",
+    double Power = 1, double Cd = 0, IReadOnlyList<ArtPerk>? Perks = null, IReadOnlyList<ArtPassive>? Passives = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Max => NextAt == null;
+
+    /// <summary>รหัสรูปการ์ดในโฟลเดอร์ icons</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string IconKey => "art:" + Id;
+
+    /// <summary>ความสามารถตอนกดใช้ ที่เลเวลตอนนี้</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PressText => string.Join(" · ", new[] { Does, Power > 1.001 ? $"แรงขึ้น {Math.Round((Power - 1) * 100)}% จากเลเวล" : "", Cd > 0 ? $"คูลดาวน์ {Cd:0.#} วิ" : "" }.Where(x => x.Length > 0));
+
+    /// <summary>ผลเสริมของท่ากด: ที่ได้แล้ว และขั้นถัดไป</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PerkText => string.Join(" · ", (Perks ?? []).Where(p => p.On).Select(p => p.Text)
+        .Concat((Perks ?? []).Where(p => !p.On).Take(1).Select(p => $"Lv {p.At} จะได้: {p.Text}")));
 }
+
+/// <summary>ผลเสริมของท่ากดที่ได้เมื่อถึงเลเวล At</summary>
+public sealed record ArtPerk(int At, string Text, bool On);
+
+/// <summary>ค่าพาสซีฟ 1 อย่างของการ์ด · Kind = ค่าติดตัว / ลุ้นโอกาส ตามคำในเกม</summary>
+public sealed record ArtPassive(string Kind, string Text);
 
 /// <summary>สมุดวิชามอนที่อ่านจากเกม · Slots = การ์ดในปุ่ม 7 และ 8 (null = ว่าง) · Open = ใช้ได้กี่ปุ่ม · UseDay = แต้มจากการกดใช้ต่อใบต่อวัน · Day = วันของเกม (เวลาไทย)</summary>
 public sealed record ArtBook(IReadOnlyList<ArtCard> Cards, IReadOnlyList<string?> Slots, int Open, int UseDay, int Day);

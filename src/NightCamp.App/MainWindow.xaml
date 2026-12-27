@@ -3166,7 +3166,7 @@
                                                 <Button DockPanel.Dock="Right" Content="🔄 อ่านจากเกมใหม่" Click="ArtRefresh_Click" Style="{StaticResource Btn2}" Padding="10,4" Margin="8,0,0,0"/>
                                                 <TextBlock x:Name="TxtArtHead" Text="การ์ดที่เรียนแล้ว" Style="{StaticResource H}" TextWrapping="Wrap"/>
                                             </DockPanel>
-                                            <TextBlock Text="ติ๊ก = เก็บแต้มใบนั้น · เอาติ๊กออก = ข้าม" Style="{StaticResource Label}" FontSize="13" Margin="0,0,0,8"/>
+                                            <TextBlock Text="ติ๊ก = เก็บแต้มใบนั้น · ค่าติดตัวและลุ้นโอกาสเป็นพาสซีฟ ได้ผลเมื่อใส่การ์ดในช่องพาสซีฟในเกม" Style="{StaticResource Label}" FontSize="13" Margin="0,0,0,8"/>
                                             <StackPanel x:Name="LstArts"/>
                                         </StackPanel>
                                     </Border>

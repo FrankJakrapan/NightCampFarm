@@ -80,13 +80,35 @@ public partial class MainWindow
     /// <summary>เรียกทุกรอบตรวจ: วาดใหม่เฉพาะตอนข้อมูลเปลี่ยน</summary>
     void RenderArtsIfChanged()
     {
+        _ = LoadArtIconsAsync();
         if (ArtSig() == _artSig || CbArtMain7.IsDropDownOpen || CbArtMain8.IsDropDownOpen) return;
         RenderArts();
         UpdateNavSummaries();
     }
 
+    bool _artIconBusy;
+    DateTime _artIconAt;
+
+    /// <summary>ดึงรูปการ์ดที่ยังไม่มีในเครื่องจากเกม · ไม่ได้ก็ลองใหม่ทุก 1 นาที</summary>
+    async Task LoadArtIconsAsync()
+    {
+        if (_artIconBusy || DateTime.UtcNow - _artIconAt < TimeSpan.FromMinutes(1)) return;
+        var miss = (DungeonState()?.Arts?.Cards ?? []).Select(c => c.IconKey).Where(k => IconPath(k) is { } p && !System.IO.File.Exists(p)).ToList();
+        if (miss.Count == 0) return;
+        _artIconBusy = true;
+        _artIconAt = DateTime.UtcNow;
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            await WithGameAsync((game, ct) => LoadIconsAsync(game, miss, ct), limit.Token);
+            _artSig = null; // วาดใหม่รอบถัดไปให้รูปขึ้น
+        }
+        catch (Exception) { /* ไม่มีรูปก็ใช้หน้านี้ได้ตามปกติ */ }
+        finally { _artIconBusy = false; }
+    }
+
     string ArtSig() => DungeonState() is { Arts: { } a } st
-        ? $"{a.Day}|{a.Open}|{string.Join(",", a.Slots)}|{string.Join(",", a.Cards.Select(c => $"{c.Id}{c.Points}/{c.Used}{c.Passive}"))}|{string.Join(",", st.ArtStalled)}|{DateTimeOffset.UtcNow.AddHours(7):yyyyMMdd}" : "";
+        ? $"{a.Day}|{a.Open}|{string.Join(",", a.Slots)}|{string.Join(",", a.Cards.Select(c => $"{c.Id}{c.Points}/{c.Used}{c.Passive}{c.Cd}{c.Passives?.Count}"))}|{string.Join(",", st.ArtStalled)}|{DateTimeOffset.UtcNow.AddHours(7):yyyyMMdd}" : "";
 
     void FillArtMain(ComboBox cb, int i, IEnumerable<ArtCard> cards)
     {
@@ -122,6 +144,9 @@ public partial class MainWindow
     {
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         foreach (var w in new[] { 1.6, 1.0, 0.6, 1.1 }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
         void Cell(int col, string text, string color, bool bold = false)
         {
@@ -140,12 +165,44 @@ public partial class MainWindow
             row.Children.Add(cb);
         }
         else Cell(0, r.Done ? "✓" : "★", r.Done ? "GoodText" : "Ember", true);
-        Cell(1, $"{r.Card.Mon} · {r.Card.Name}" + (r.Slot is { } s ? $" (ปุ่ม {s})" : ""), "Ink", r.Slot != null);
-        Cell(2, r.Level, "Muted");
-        Cell(3, r.Today, r.Done ? "GoodText" : "Ink");
-        Cell(4, r.Status, r.Slot != null ? "Ember" : r.Done ? "GoodText" : "Muted");
-        var bg = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6, 8, 6), Child = row };
-        if (r.Card.Does.Length > 0) ToolTip.SetTip(bg, r.Card.Does);
+        var pic = new Border { Width = 68, Height = 68, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        if (IconOf(r.Card.IconKey) is { } img) pic.Child = new Image { Source = img, Stretch = Avalonia.Media.Stretch.Uniform };
+        else
+        {
+            pic.SetResourceReference(Border.BackgroundProperty, "InputBg");
+            pic.Child = new TextBlock { Text = "🎴", FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        }
+        Grid.SetColumn(pic, 1);
+        Grid.SetRowSpan(pic, 2);
+        row.Children.Add(pic);
+        Cell(2, $"{r.Card.Mon} · {r.Card.Name}" + (r.Slot is { } s ? $" (ปุ่ม {s})" : ""), "Ink", r.Slot != null);
+        Cell(3, r.Level, "Muted");
+        Cell(4, r.Today, r.Done ? "GoodText" : "Ink");
+        Cell(5, r.Status, r.Slot != null ? "Ember" : r.Done ? "GoodText" : "Muted");
+        var info = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        void Line(string label, string text, string color)
+        {
+            if (text.Length == 0) return;
+            var line = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var a = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeight.SemiBold };
+            a.SetResourceReference(TextBlock.ForegroundProperty, color);
+            var b = new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap };
+            b.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+            Grid.SetColumn(b, 1);
+            line.Children.Add(a);
+            line.Children.Add(b);
+            info.Children.Add(line);
+        }
+        Line("กดใช้", r.Card.PressText, "Ember");
+        Line("ผลเสริม", r.Card.PerkText, "Muted");
+        foreach (var p in r.Card.Passives ?? []) Line(p.Kind, p.Text, "InfoText");
+        Grid.SetRow(info, 1);
+        Grid.SetColumn(info, 2);
+        Grid.SetColumnSpan(info, 4);
+        row.Children.Add(info);
+        var bg = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(8, 8, 8, 8), Child = row };
         if (r.Slot != null) bg.SetResourceReference(Border.BackgroundProperty, "InputBg");
         return bg;
     }

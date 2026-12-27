@@ -88,6 +88,20 @@ public sealed class ArtBookTests : IDisposable
     }
 
     [Fact]
+    public void Card_TellsWhatItGives_PressedAndPassive_AndSurvivesSaving()
+    {
+        var c = Card("a") with { Does = "พุ่งชน 100% ATK/MATK", Power = 1.15, Cd = 12, Perks = [new(3, "กระเด็นไกลขึ้น", true), new(6, "มึน 0.5 วิ", false), new(10, "ระเบิด", false)],
+            Passives = [new("ค่าติดตัว", "ดาเมจธาตุไฟ +7%"), new("ลุ้นโอกาส", "ตีคริ 30% · ฟื้น HP 3%")] };
+        Assert.Equal("พุ่งชน 100% ATK/MATK · แรงขึ้น 15% จากเลเวล · คูลดาวน์ 12 วิ", c.PressText);
+        Assert.Equal("กระเด็นไกลขึ้น · Lv 6 จะได้: มึน 0.5 วิ", c.PerkText);
+        var back = System.Text.Json.JsonSerializer.Deserialize<ArtCard>(System.Text.Json.JsonSerializer.Serialize(c))!;
+        Assert.Equal((c.PressText, c.PerkText, 2), (back.PressText, back.PerkText, back.Passives!.Count));
+        // สมุดที่เวอร์ชันก่อนบันทึกไว้ไม่มีค่าพวกนี้
+        var old = System.Text.Json.JsonSerializer.Deserialize<ArtCard>("""{"Id":"a","Name":"n","Mon":"m","Element":"ไฟ","Level":1,"Points":0,"NextAt":25,"Used":0}""")!;
+        Assert.Equal(("", ""), (old.PressText, old.PerkText));
+    }
+
+    [Fact]
     public void Today_CountsPickedCards_AndStartsOverOnANewDay()
     {
         var st = new RunState { Arts = Book("a", null, 2, Card("a", used: 12), Card("b", used: 30), Card("m1"), Card("top", max: true), Card("skip")) };
