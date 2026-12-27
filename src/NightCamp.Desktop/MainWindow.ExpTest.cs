@@ -260,6 +260,7 @@ public partial class MainWindow
             return;
         }
         var open = OpenMaps();
+        var byGame = ExpTestPlan.Recommended(open, s);
         if (running != null)
         {
             var q = _engine!.ExpTestReplanPending && lv is { } rlv ? ExpTestPlan.Replan(running, at, open, s, rlv, _engine.State.MapStats) : running;
@@ -268,17 +269,17 @@ public partial class MainWindow
             for (int i = 0; i < q.Count; i++)
             {
                 bool mine = s.ExpTestList.Contains(q[i].Name);
-                ExpQueueList.Children.Add(ExpQueueRow(i + 1, mine, q[i].Name, MapLine(q[i]), i == q.Count - 1, i < at ? "✔ ผ่านไปแล้ว" : i == at ? "⏳ กำลังทดสอบ" : ExpByGame(q[i], mine)));
+                ExpQueueList.Children.Add(ExpQueueRow(i + 1, mine, q[i].Name, MapLine(q[i]), i == q.Count - 1, i < at ? "✔ ผ่านไปแล้ว" : i == at ? "⏳ กำลังทดสอบ" : ExpByGame(byGame, q[i], mine)));
             }
         }
         else if (lv is { } clv)
         {
             var q = ExpTestPlan.Pick(open, s, clv, _engine?.State.MapStats);
-            int mine = q.Count(m => s.ExpTestList.Contains(m.Name)), rec = q.Count(m => ExpByGame(m, s.ExpTestList.Contains(m.Name)) != null);
+            int mine = q.Count(m => s.ExpTestList.Contains(m.Name)), rec = q.Count(m => ExpByGame(byGame, m, s.ExpTestList.Contains(m.Name)) != null);
             TxtExpListSub.Text = q.Count == 0 ? "ไม่มีแมปที่เข้าได้ในช่วงเลเวลนี้"
                 : $"ทดสอบ {q.Count} แมปตามลำดับนี้ · 📌 ติ๊กไว้ {mine} · ⭐ เกมแนะนำ {rec} · 🤖 แอปเลือก {q.Count - mine - rec} (เรียงจาก \"EXP ที่นี่\" ของเกม แล้วผลฟาร์มจริงที่เคยวัด · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป)";
             int n = 0;
-            foreach (var m in q) ExpQueueList.Children.Add(ExpQueueRow(++n, s.ExpTestList.Contains(m.Name), m.Name, MapLine(m), n == q.Count, ExpByGame(m, s.ExpTestList.Contains(m.Name))));
+            foreach (var m in q) ExpQueueList.Children.Add(ExpQueueRow(++n, s.ExpTestList.Contains(m.Name), m.Name, MapLine(m), n == q.Count, ExpByGame(byGame, m, s.ExpTestList.Contains(m.Name))));
         }
         else TxtExpListSub.Text = "รู้เลเวลตัวละครแล้วจะโชว์แมปที่แอปเลือกให้ดู";
 
@@ -347,7 +348,7 @@ public partial class MainWindow
     }
 
     /// <summary>ป้ายของแมปที่มาจากรายการแนะนำของเกม · null = ผู้ใช้ติ๊กเอง หรือแอปเลือก</summary>
-    static string? ExpByGame(MapInfo m, bool mine) => !mine && m.Rank != null ? "⭐ เกมแนะนำ" : null;
+    static string? ExpByGame(List<MapInfo> byGame, MapInfo m, bool mine) => !mine && byGame.Find(g => g.Name == m.Name) is { } g ? $"⭐ เกมแนะนำ #{g.Rank}" : null;
 
     string MapLine(MapInfo m)
     {
@@ -355,7 +356,6 @@ public partial class MainWindow
         if (m.ExpPct is { } x) parts.Add($"EXP ที่นี่ {x}%");
         if (_engine?.State.MapStats.TryGetValue(m.Name, out var st) == true && st.Minutes >= 3) parts.Add($"เคยฟาร์มได้ {st.ExpPerHour:0.0}%/ชม.");
         if (m.Dungeon) parts.Add("ดันเจี้ยน");
-        if (m.Rank is { } rk) parts.Add($"เกมแนะนำอันดับ {rk}");
         return string.Join(" · ", parts);
     }
 
