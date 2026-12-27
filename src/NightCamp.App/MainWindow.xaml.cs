@@ -142,6 +142,7 @@ public partial class MainWindow : Window
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
             _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.BeginInvoke(() => StoreChecked(r));
+            _engine.MailRead += m => Dispatcher.BeginInvoke(() => TakeMail(m));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
             _runner.Ticked += r => Dispatcher.BeginInvoke(() => ShowTick(r));
@@ -1686,6 +1687,7 @@ public partial class MainWindow : Window
             RefreshDashIfShown(); RefreshSummaryIfShown();
             if (Tabs.SelectedItem == TabDps) RenderDps();
             if (Tabs.SelectedItem == TabClear) OpenClear();
+            if (Tabs.SelectedItem == TabMail) OpenMail();
         }
         if (TabParty?.IsSelected == true && _partySnap == null && !_partyBusy)
             _ = ReadPartyTabAsync();

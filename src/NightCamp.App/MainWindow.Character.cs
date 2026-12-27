@@ -20,6 +20,7 @@ public partial class MainWindow
         _savedCharLv = _expLv = null;
         _savedSeason = null;
         _savedDungeon = null;
+        ForgetMail();
         _seasonShownAt = null;
         _bookShown = null;
         _expSig = _expListSig = null;
