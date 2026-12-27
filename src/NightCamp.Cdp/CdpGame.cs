@@ -264,6 +264,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
         let t = g && g.target;
         if (!(alive(t) && isBoss(t) && g.time - (g.targetT || 0) < 8)) t = es.filter(e => alive(e) && isBoss(e) && far(e) < 900).sort((a, b) => far(a) - far(b))[0];
         if (t) { o.fightBoss = String(t.stype || t.type || 'boss'); o.fightBossName = String(t.name || (N && N.MONSTERS[t.type] || {}).name || o.fightBoss); } } catch (e) {}
+      try { const M = window.NC && NC.MailWin; if (M && M.unclaimed) o.mailOpen = Math.max(0, +M.unclaimed() || 0); } catch (e) {}
       // ซานต้าต้องสาป (กิจกรรมล่าซานต้า): ยังไม่ตายอยู่ในแมปนี้ไหม · AUTO เล็งอยู่หรืออยู่ใกล้ตัวไหม · กล่องของวันนี้ครบแล้ว = ไม่นับ (เกมเลิกให้ไปตีก่อน)
       try { const g = window.__nc?.game, p = g && g.player, H = window.NC && NC.SantaHunt;
         if (g && p && H && H.on() && !H.full()) { const all = (g.enemies || []).filter(e => e && e.type === 'santa_hunt' && !e.dead && e.hp > 0), t = NC.Auto && NC.Auto.target;
@@ -487,6 +488,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             FightingBoss = Str("fightBoss"),
             FightingBossName = Str("fightBossName"),
             SantaSeen = B("santaSeen"),
+            MailOpen = o.TryGetProperty("mailOpen", out var mo) && mo.TryGetInt32(out var mon) ? mon : null,
             SantaFight = B("santaFight"),
             Room = ParseRoom(o),
             BossNews = o.TryGetProperty("bossNews", out var bw) && bw.ValueKind == JsonValueKind.Array
@@ -611,6 +613,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                 MarketPostCmd c => await MarketPostTrip(c, ct),
                 SellPicksCmd c => await SellPicksTrip(c, ct),
                 CheckStoreCmd c => await CheckStore(c, ct),
+                MailCmd c => await Mail(c, ct),
                 SelectAllMonstersCmd => await SelectAllMonsters(ct),
                 ApplyGameAutoCmd c => await ApplyGameAuto(c.Config, ct),
                 SetAutoSpPotionCmd c => await SetAutoSp(c, ct),

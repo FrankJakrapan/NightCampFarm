@@ -286,6 +286,11 @@ public sealed class AppSettings
     public List<KeptItem> KeepItems { get; set; } = [];
     /// <summary>กฎของแท็บเคลียร์ของ (เลือกของเข้าลิสต์ขายเอง ไม่เกี่ยวกับการขายอัตโนมัติตอนกลับแคมป์) · บันทึกทันทีที่แก้</summary>
     public ClearRules ClearRules { get; set; } = new();
+    /// <summary>รับจดหมายเองเมื่อในกล่องมีถึง MailAutoAt ฉบับ (เต็มที่ 200)</summary>
+    public bool MailAuto { get; set; }
+    public int MailAutoAt { get; set; } = 180;
+    /// <summary>รับอัตโนมัติแล้วลบฉบับที่อ่านและรับแล้วด้วย (ฉบับที่รับแล้วยังนับอยู่ในกล่อง)</summary>
+    public bool MailAutoDelete { get; set; } = true;
 
     /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
     public static readonly (string Id, string Name)[] WeaponTypes =

@@ -91,6 +91,8 @@ public sealed record Observation
     public string? FightingBossName { get; init; }
     /// <summary>มีซานต้าต้องสาปที่ยังไม่ตายในแมปที่ยืนอยู่ (ช่วงกิจกรรม และกล่องของวันนี้ยังไม่ครบ)</summary>
     public bool SantaSeen { get; init; }
+    /// <summary>จดหมายที่ยังไม่รับของ (ตัวเลขที่ปุ่มจดหมายของเกม) · null = อ่านไม่ได้</summary>
+    public int? MailOpen { get; init; }
     /// <summary>AUTO กำลังตี/เดินไปตีซานต้าต้องสาป</summary>
     public bool SantaFight { get; init; }
     /// <summary>ตัวที่ตีเราตาย (อ่านเฉพาะตอนตายอยู่) · null = ไม่ได้ตาย หรือเกมไม่ได้บอก</summary>
@@ -487,6 +489,8 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public PickSale? PickSale { get; init; }
     /// <summary>ผลการวางขายในตลาดกลาง</summary>
     public MarketPostResult? MarketPost { get; init; }
+    /// <summary>ผลการเปิดกล่องจดหมาย</summary>
+    public MailResult? Mail { get; init; }
     /// <summary>ของที่อ่านได้ตอนยืนตรวจคลัง</summary>
     public BagSnapshot? Bag { get; init; }
     /// <summary>ผลการฝากของที่ผู้ใช้เลือก</summary>
