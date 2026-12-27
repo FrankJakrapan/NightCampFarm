@@ -1555,6 +1555,12 @@
                                                                         <TextBlock Text="อุปกรณ์บอส และวัสดุที่ดรอปจากบอสเท่านั้น · ฝากคลังแทน" Classes="label" FontSize="13"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
+                                                                <CheckBox x:Name="CbKeepCraft" Classes="switch" Margin="0,14,0,0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ไม่ขายวัสดุคราฟผ้าคลุม" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="เช่น เศษเกราะอัศวินดาว ขนกริฟฟิน · ไม่เอาไปต้มยาด้วย" Classes="label" FontSize="13"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                                 <StackPanel IsVisible="{Binding IsChecked, ElementName=CbSellMats}" Margin="0,14,0,0">
                                                                     <CheckBox x:Name="CbMatQuotaOn" Classes="switch" IsCheckedChanged="MatQuotaUi_Changed" Margin="0">
                                                                         <StackPanel>

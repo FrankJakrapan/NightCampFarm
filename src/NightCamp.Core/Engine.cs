@@ -829,7 +829,7 @@ public sealed partial class Engine
                 }
             }
             _matEcon = null;
-            State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}";
+            State.LastShopResult = $"{ToLocal(now):HH:mm} {res.Detail}" + (SoldItems.Short(res.ShopSoldItems) is { } names ? $" · ขายไป: {names}" : "");
             var paidBrew = res.ShopBrewPaid ?? NightSummary.BrewIn(res.Detail);
             var paidBuy = res.ShopBuyPaid ?? 0;
             var paidFeathers = res.ShopFeathersPaid ?? NightSummary.FeathersIn(res.Detail);
@@ -841,6 +841,7 @@ public sealed partial class Engine
             {
                 detail = res.Detail,
                 sold = res.ShopSold ?? NightSummary.SoldIn(res.Detail),
+                sold_items = res.ShopSoldItems,
                 paid_potions = paidPotions,
                 paid_brew = paidBrew,
                 paid_buy = paidBuy,
@@ -1702,7 +1703,7 @@ public sealed partial class Engine
         {
             if (MatQuotaPlanner.SellableStorePieces(_s, me) >= 50)
                 return "ขึ้นวันใหม่: เบิกวัสดุในคลังมาขายตามโควต้า";
-            bool waitingReset = me.StoreCounts.Any(kv => kv.Value > 0 && !_s.KeepMaterialIds.Contains(kv.Key)
+            bool waitingReset = me.StoreCounts.Any(kv => kv.Value > 0 && !MatQuotaPlanner.IsKept(kv.Key, _s, me)
                 && !(_s.KeepBossItems && me.BossMatIds?.Contains(kv.Key) == true)
                 && !MatQuotaPlanner.IsFilteredOutMaterial(kv.Key)
                 && me.SoldCount(kv.Key) == 0 && !me.IsDayReset(kv.Key));
@@ -1735,6 +1736,7 @@ public sealed partial class Engine
             GoldReserve = _s.GoldReserve,
             SellMaterials = _s.SellMonsterMaterials,
             KeepBossItems = _s.KeepBossItems,
+            KeepCraftMats = _s.KeepCraftMats,
             KeepMaterialIds = [.. _s.KeepMaterialIds, .. MarketQueue.Orders.Where(x => x.K == "mat").Select(x => x.Id)],
             SellOffClassWeapons = _s.SellOffClassWeapons,
             SellWrongElementWeapons = _s.SellWrongElementWeapons,

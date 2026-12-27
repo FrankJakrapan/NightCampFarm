@@ -1343,9 +1343,9 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                   return JSON.stringify({
                     mDay, eDay,
                     sold: eco.sold || {}, prices, bases,
-                    bag: p.mats || {}, store: p.matStore || {}, boss: [...bossMat]
+                    bag: p.mats || {}, store: p.matStore || {}, boss: [...bossMat], craft: CRAFT_MATS
                   }); })()
-                """, ct) ?? "";
+                """.Replace("CRAFT_MATS", CraftMatsJs), ct) ?? "";
         }
         catch (Exception ex) when (ex is CdpException or JsonException) { return null; }
         if (json.Length == 0) return null;
@@ -1361,13 +1361,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
                     if (p.Value.ValueKind == JsonValueKind.Number && p.Value.GetInt32() is { } v) dict[p.Name] = v;
                 return dict;
             }
-            var boss = r.TryGetProperty("boss", out var bs) && bs.ValueKind == JsonValueKind.Array
-                ? bs.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToHashSet()
+            static HashSet<string>? Ids(JsonElement parent, string prop) => parent.TryGetProperty(prop, out var a) && a.ValueKind == JsonValueKind.Array
+                ? a.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToHashSet()
                 : null;
             return new MatEconomySnapshot(
                 r.GetProperty("mDay").GetInt32(),
                 r.GetProperty("eDay").GetInt32(),
-                Dict(r, "sold"), Dict(r, "prices"), Dict(r, "bases"), Dict(r, "bag"), Dict(r, "store"), boss);
+                Dict(r, "sold"), Dict(r, "prices"), Dict(r, "bases"), Dict(r, "bag"), Dict(r, "store"), Ids(r, "boss"), Ids(r, "craft"));
         }
         catch (JsonException) { return null; }
     }
