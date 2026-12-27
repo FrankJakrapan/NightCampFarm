@@ -9,7 +9,7 @@ namespace NightCamp.App;
 
 /// <summary>
 /// แท็บ "ตลาดกลาง" โหมดวางขายของฉัน: เลือกของจากกระเป๋า ดูราคาที่คนอื่นตั้ง ตั้งราคาและจำนวน (ไม่เกินของจริง) ใส่คิวไว้
-/// แอปวางขายให้ตอนตัวละครอยู่แคมป์ (ต้องยืนที่ร้านลุงโกโก้) หรือกดวางขายตอนนี้
+/// แอปวางขายให้ตอนไปซื้อขายที่ลุงโกโก้ หรือกดวางขายตอนนี้
 /// </summary>
 public partial class MainWindow
 {
@@ -336,7 +336,7 @@ public partial class MainWindow
         var s = MarketText.Sale(v.Price, v.Count, MarketTaxPct);
         var o = MarketOrder.Of(h, held.Character, v.Price, v.Count, DateTimeOffset.UtcNow);
         var body = $"{o.Label}\nชิ้นละ {v.Price:N0} เหรียญ · รวม {s.Gross:N0}\nภาษีตลาด ≈ {s.Tax:N0} · ขายหมดได้ ≈ {s.Net:N0} (ส่งทางจดหมาย)\nมัดจำตอนวาง ≈ {s.Deposit:N0} คืนตามส่วนที่ขายได้ · ถอนหรือหมดเวลา มัดจำส่วนที่เหลือไม่คืน"
-            + "\n\nแอปจะวางขายให้ตอนตัวละครอยู่แคมป์ (ยืนที่ร้านลุงโกโก้) วางได้ 7 วัน · ตัวเลขจริงเกมคิดตอนวาง"
+            + "\n\nแอปจะวางขายให้ตอนไปซื้อขายที่ลุงโกโก้ วางได้ 7 วัน · ตัวเลขจริงเกมคิดตอนวาง"
             + (OthersCheapest is long low && v.Price > low * 3 ? $"\n\nราคานี้แพงกว่าถูกสุดในตลาด ({low:N0}) หลายเท่า ตรวจอีกครั้ง" : "")
             + "\n\nใส่คิววางขายไหม?";
         if (AppDialog.Show(this, body, "ใส่คิววางขาย", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
@@ -363,7 +363,7 @@ public partial class MainWindow
         bool now = _engine?.MarketNowPending == true && Farming;
         TxtMkQueueState.Text = _mkPosting ? _errandText + "..." : now ? "กำลังจะพาตัวละครไปวางขาย แล้วกลับไปฟาร์มต่อ"
             : _mkPostSaid ?? (_mkQueue.LastText is { } t && _mkQueue.LastUtc is { } at ? $"{at.ToLocalTime():HH:mm} {t}"
-            : orders.Count == 0 ? "ยังไม่มีของในคิว · เลือกของด้านบนแล้วตั้งราคา" : "วางให้เองตอนตัวละครอยู่แคมป์ (ยืนที่ร้านลุงโกโก้) · กดวางขายตอนนี้ได้");
+            : orders.Count == 0 ? "ยังไม่มีของในคิว · เลือกของด้านบนแล้วตั้งราคา" : "วางให้ตอนไปซื้อขายที่ลุงโกโก้ เท่าที่ชั้นว่าง · กดวางขายตอนนี้ได้");
         foreach (var o in orders) PnlMkQueue.Children.Add(QueueRow(o));
         BtnMkPostNow.IsEnabled = _mkQueue.Ready.Count > 0 && !_mkPosting && !now;
         BtnMkRetry.Visibility = orders.Any(o => _mkQueue.NoteOf(o.Ref) is { Stuck: true }) ? Visibility.Visible : Visibility.Collapsed;

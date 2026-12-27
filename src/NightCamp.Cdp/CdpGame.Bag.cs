@@ -446,7 +446,8 @@ public sealed partial class CdpGame
         if (await ReachCamp(c.Camp, ct) is { } fail) return fail;
         if (!await WalkTo("shop", 85, ct)) return CommandResult.Fail("เดินไปหาลุงโกโก้ไม่ถึง");
         var (sale, err) = await SellPicks(c.Picks, ct);
-        return (err == null ? CommandResult.Success(SaleText(sale!)) : CommandResult.Fail(err)) with { PickSale = sale };
+        var posted = c.MarketOrders.Count > 0 ? await PostMarket(c.MarketOrders, ct) : null;
+        return (err == null ? CommandResult.Success(SaleText(sale!)) : CommandResult.Fail(err)) with { PickSale = sale, MarketPost = posted };
     }
 
     static string SaleText(PickSale s) => $"ขายของในลิสต์ {s.Sold.Count} รายการ ได้ {s.Gold:N0}"

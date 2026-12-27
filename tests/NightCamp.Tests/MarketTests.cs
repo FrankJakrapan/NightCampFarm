@@ -190,7 +190,7 @@ public sealed class MarketQueueTests : IDisposable
     }
 
     [Fact]
-    public async Task Engine_PostsWhenAtCamp_NotFromTheField()
+    public async Task Engine_NeverGoesJustToPost_OnlyWithTheShopTrip()
     {
         _q.Put(Order(Gear(1)));
         _w.Map = FakeWorld.Main; // กำลังฟาร์มอยู่ในแมป: ไม่วาร์ปกลับเพื่อวางเอง
@@ -198,10 +198,32 @@ public sealed class MarketQueueTests : IDisposable
         Assert.Empty(_w.MarketPosts);
         Assert.True(_q.Has("item:sg_star:1"));
 
-        _w.Map = FakeWorld.Camp; // กลับแคมป์แล้ว: วางให้
+        _w.Map = FakeWorld.Camp; // อยู่แคมป์แต่ไม่มีเหตุให้ไปร้าน: ไม่เดินไปวางต่างหาก
         await Run(TimeSpan.FromMinutes(2));
-        Assert.Single(_w.MarketPosts);
+        Assert.Empty(_w.MarketPosts);
+        Assert.True(_q.Has("item:sg_star:1"));
+
+        _w.Map = FakeWorld.Main;
+        _w.RedPotions = 38; // ยาใกล้หมด: ไปร้าน แล้ววางในเที่ยวเดียวกัน
+        await Run(TimeSpan.FromMinutes(3));
+        Assert.Single(Assert.Single(_w.ShopTrips).MarketOrders);
+        Assert.Empty(_w.MarketPosts);
         Assert.Empty(_q.Orders);
+    }
+
+    [Fact]
+    public async Task Engine_PremiumShopped_PostsOnceAfterThatTrip()
+    {
+        _s.UsePremiumShop = true;
+        _q.Put(Order(Gear(1)));
+        _w.MarketPoster = o => new(new Dictionary<string, string>(), [], new Dictionary<string, string>(), o.ToDictionary(x => x.Ref, _ => "ชั้นวางของเราเต็มแล้ว"));
+        _w.Map = FakeWorld.Main;
+        await Run(TimeSpan.FromMinutes(2));
+        Assert.Empty(_w.MarketPosts);
+        _w.RedPotions = 38;
+        await Run(TimeSpan.FromMinutes(4));
+        Assert.Single(_w.MarketPosts); // ชั้นเต็ม = รอเที่ยวหน้า ไม่วนวางซ้ำ
+        Assert.True(_q.Has("item:sg_star:1"));
     }
 
     [Fact]
@@ -220,7 +242,7 @@ public sealed class MarketQueueTests : IDisposable
         _q.Put(Order(Gear(1)));
         _w.Map = FakeWorld.Camp;
         _w.MarketPoster = o => new(new Dictionary<string, string>(), [], new Dictionary<string, string>(), o.ToDictionary(x => x.Ref, _ => "ชั้นวางของเราเต็มแล้ว"));
-        await Run(TimeSpan.FromMinutes(10));
+        await Run(TimeSpan.FromMinutes(10), e => e.RequestMarketNow());
         Assert.Single(_w.MarketPosts); // ไม่วนกลับไปลองซ้ำทุกรอบ
         Assert.Equal(["item:sg_star:1"], _q.Ready.Select(o => o.Ref)); // ยังอยู่ในคิว รอบหน้าลองใหม่
         Assert.Equal(("ชั้นวางของเราเต็มแล้ว", false), _q.NoteOf("item:sg_star:1"));

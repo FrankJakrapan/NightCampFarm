@@ -207,7 +207,7 @@ public sealed record MyListingsSnapshot(string Character, List<MyListing> Items,
     public long SoldNet => Items.Sum(i => i.Net);
 }
 
-/// <summary>ของหนึ่งรายการที่ตั้งไว้ให้วางขายในตลาดกลาง (วางให้ตอนตัวละครอยู่แคมป์) · Price = ราคาต่อชิ้นเป็นเหรียญ</summary>
+/// <summary>ของหนึ่งรายการที่ตั้งไว้ให้วางขายในตลาดกลาง (วางให้ตอนไปซื้อขายที่ลุงโกโก้) · Price = ราคาต่อชิ้นเป็นเหรียญ</summary>
 public sealed record MarketOrder(string Ref, string K, string Id, long U, string Name, string Character, long Price, long Count, DateTimeOffset AddedUtc)
 {
     public bool Single => K is "item" or "rune";
@@ -232,7 +232,7 @@ public sealed record MarketPostResult(IReadOnlyDictionary<string, string> Listed
 }
 
 /// <summary>
-/// คิววางขายในตลาดกลาง · ผู้ใช้ตั้งราคาและจำนวนไว้ก่อน engine วางให้ตอนตัวละครอยู่แคมป์ (คนละเธรด) เก็บลงไฟล์ทุกครั้งที่เปลี่ยน
+/// คิววางขายในตลาดกลาง · ผู้ใช้ตั้งราคาและจำนวนไว้ก่อน engine วางให้ตอนไปซื้อขายที่ลุงโกโก้ (คนละเธรด) เก็บลงไฟล์ทุกครั้งที่เปลี่ยน
 /// จำนวนไม่เกินของจริง: อ่านกระเป๋าใหม่แล้วของน้อยลง = ลดตาม · ไม่มีแล้ว = เอาออก
 /// </summary>
 public sealed class MarketQueue

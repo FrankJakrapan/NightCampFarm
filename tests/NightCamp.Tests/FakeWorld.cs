@@ -431,7 +431,7 @@ public sealed partial class FakeWorld : IGame
                 Bag = new BagSnapshot { Character = "h" }, Deposit = c.Put is { } put ? new DepositResult(put.Count, []) : null,
             },
             MarketPostCmd c when Screen == GameScreen.InGame => Do(() => { MarketPosts.Add(c); Map = Camp; AutoOn = false; _resting = false; }) with { MarketPost = Post(c.Orders) },
-            SellPicksCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { PickSale = SellPicks(c.Picks) },
+            SellPicksCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with { PickSale = SellPicks(c.Picks), MarketPost = c.MarketOrders.Count > 0 ? Post(c.MarketOrders) : null },
             ShopTripCmd c when Screen == GameScreen.InGame && ShopWorks => Do(() =>
             {
                 ShopTrips.Add(c.Plan);

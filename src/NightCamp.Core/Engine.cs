@@ -96,7 +96,7 @@ public sealed partial class Engine
         if (SellList.When == SellWhen.NextTrip && !IsCamp(o.MapName)) return null;
         var plan = $"ขายของในลิสต์ {picks.Count} รายการ";
         if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(plan + " · กลับแคมป์ไปหาลุงโกโก้", now);
-        return (plan + " · ไปหาลุงโกโก้", new SellPicksCmd(_s.CampMap, picks), ("sell-picks", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
+        return (plan + " · ไปหาลุงโกโก้", new SellPicksCmd(_s.CampMap, picks) { MarketOrders = MarketQueue.Ready }, ("sell-picks", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
     }
 
     void NotePickSale(PickSale r)
@@ -113,19 +113,24 @@ public sealed partial class Engine
         log.Write("sell_picks", new { sold = r.Sold.Count, items, booked = r.Booked.Count, gone = r.Gone.Count, gold = r.Gold, failed = r.Failed.Values.Distinct() });
     }
 
-    /// <summary>คิววางขายในตลาดกลาง: วางให้เมื่อตัวละครอยู่แคมป์ (หรือกดวางตอนนี้)</summary>
+    /// <summary>คิววางขายในตลาดกลาง: วางให้ตอนไปซื้อขายที่ลุงโกโก้เท่านั้น ไม่เดินไปวางต่างหาก (นอกจากกดวางตอนนี้)</summary>
     public MarketQueue MarketQueue { get; set; } = new();
-    DateTimeOffset _marketRetryAt;
+    /// <summary>Premium เพิ่งไปร้านให้เมื่อไหร่ และยังไม่ได้วางขายต่อ · null = ไม่มีอะไรค้าง</summary>
+    DateTimeOffset? _premiumShopUtc;
     volatile bool _marketNow;
     /// <summary>ปุ่ม "วางขายตอนนี้" ตอนกำลังฟาร์ม: รอบถัดไปพากลับแคมป์ไปวาง แล้วกลับไปฟาร์มต่อ</summary>
-    public void RequestMarketNow(bool on = true) { _marketNow = on; if (on) _marketRetryAt = default; }
+    public void RequestMarketNow(bool on = true) => _marketNow = on;
     public bool MarketNowPending => _marketNow;
 
-    /// <summary>วางขายของในคิวตลาดกลาง: อยู่แคมป์อยู่แล้ว (ไม่วาร์ปกลับเพื่อวางเอง) หรือผู้ใช้กดวางตอนนี้</summary>
+    /// <summary>
+    /// วางขายของในคิวแยกจากรอบไปร้าน: เฉพาะผู้ใช้กดวางตอนนี้ หรือ Premium เพิ่งไปซื้อขายที่ร้านให้เสร็จ (เกมเดินเอง แอปวางในเที่ยวนั้นไม่ได้)
+    /// รอบไปร้านของแอปและรอบขายของในลิสต์วางให้ในเที่ยวเดียวกันอยู่แล้ว (MarketOrders)
+    /// </summary>
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? MarketStep(Observation o, DateTimeOffset now)
     {
-        if (now < _marketRetryAt || MarketQueue.Ready is not { Count: > 0 } orders) { if (_marketNow && MarketQueue.Ready.Count == 0) _marketNow = false; return null; }
-        if (!_marketNow && !IsCamp(o.MapName)) return null;
+        if (MarketQueue.Ready is not { Count: > 0 } orders) { _marketNow = false; return null; }
+        bool premiumShopped = IsCamp(o.MapName) && _premiumShopUtc is { } shop && now - shop < TimeSpan.FromMinutes(5);
+        if (!_marketNow && !premiumShopped) return null;
         var plan = $"วางขายในตลาดกลาง {orders.Count} รายการ";
         if (!IsCamp(o.MapName) && CampWarpBlocked(now)) return ToCamp(plan + " · กลับแคมป์ไปหาลุงโกโก้", now);
         return (plan + " · ไปหาลุงโกโก้", new MarketPostCmd(_s.CampMap, orders), ("market-post", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
@@ -135,8 +140,8 @@ public sealed partial class Engine
     {
         var names = MarketQueue.Orders.ToDictionary(x => x.Ref, x => x.Label);
         MarketQueue.Apply(r, now);
-        // ยังวางไม่ได้ (ชั้นเต็ม เกมไม่ตอบ): ไม่กลับไปลองทุกรอบ รอ 20 นาที
-        _marketRetryAt = r.Waiting.Count > 0 ? now + TimeSpan.FromMinutes(20) : default;
+        // ยังวางไม่ได้ (ชั้นเต็ม เกมไม่ตอบ): รอรอบไปร้านครั้งหน้า
+        _premiumShopUtc = null;
         _marketNow = false;
         _log.Write("market_post", new { listed = r.Listed.Select(x => $"{names.GetValueOrDefault(x.Key, x.Key)} {x.Value}"), gone = r.Gone.Count, failed = r.Failed.Values.Distinct(), waiting = r.Waiting.Values.Distinct(), deposit = r.DepositTotal });
     }
@@ -533,6 +538,7 @@ public sealed partial class Engine
 
         // นับเวลาลองซื้อใหม่จากตอนที่ไปร้านจริง (เคยนับตอนกดหยุดชั่วคราว แล้วยืนรอที่ฐาน 10 นาทีไม่ไปซื้อ)
         if (cmd is ShopTripCmd or BuySuppliesCmd) { State.LastShopUtc = now; State.RedAtShop = obs.RedPotions; State.ShopAfterCheck = true; }
+        if (cmd is BuySuppliesCmd) _premiumShopUtc = now;
         if (cmd is ChangeChannelCmd)
         {
             _log.Write("channel_crowd", new { map = obs.MapName, ch = obs.Channel, others = obs.OthersOnMap, seconds = State.CrowdSinceUtc is { } cs ? (int)(now - cs).TotalSeconds : 0 });
@@ -577,6 +583,7 @@ public sealed partial class Engine
                 // กดหยุดระหว่างไปร้าน = ยังไม่ได้ซื้อ: ไม่นับเป็นรอบซื้อ เริ่มใหม่แล้วไปร้านได้ทันที
                 // (เคยนับไว้ เริ่มฟาร์มใหม่แล้วยาแดง 0 ยืนรอที่แคมป์ 10 นาทีโดยไม่เปิด AUTO)
                 State.LastShopUtc = null; State.RedAtShop = null; State.ShopAfterCheck = false;
+                _premiumShopUtc = null;
                 Save();
             }
             throw;
@@ -590,11 +597,11 @@ public sealed partial class Engine
         if (res.MarketPost is { } posted) NoteMarketPost(posted, now);
         if (!res.Ok && cmd is MarketPostCmd && !res.CampUnreachable)
         {
-            // วางขายไม่ได้ไม่ใช่เหตุให้หยุดฟาร์ม: ลองใหม่อีก 20 นาที
+            // วางขายไม่ได้ไม่ใช่เหตุให้หยุดฟาร์ม: ลองใหม่ตอนไปร้านครั้งหน้า
             State.Attempts.Remove(key);
-            _marketRetryAt = now + TimeSpan.FromMinutes(20);
+            _premiumShopUtc = null;
             _marketNow = false;
-            _log.Problem("market-post", $"วางขายในตลาดกลางไม่สำเร็จ: {res.Detail} · ของยังอยู่ในคิว จะลองใหม่ตอนอยู่แคมป์");
+            _log.Problem("market-post", $"วางขายในตลาดกลางไม่สำเร็จ: {res.Detail} · ของยังอยู่ในคิว จะลองใหม่ตอนไปร้านลุงโกโก้ครั้งหน้า");
             return Report(obs, $"{plan} · ไม่สำเร็จ: {res.Detail}", cmd);
         }
         if (cmd is CloseWindowsCmd && res.Detail != null) _log.Write("close_windows", new { ok = res.Ok, windows = res.Detail });
@@ -1728,7 +1735,7 @@ public sealed partial class Engine
         return new ShopPlan
         {
             Picks = SellList.When == SellWhen.NotYet ? [] : SellList.Ordered,
-            MarketOrders = now0 >= _marketRetryAt ? MarketQueue.Ready : [],
+            MarketOrders = MarketQueue.Ready,
             KeepUids = [.. MarketQueue.Orders.Where(x => x.K == "item").Select(x => x.U)],
             Camp = _s.CampMap,
             Buy = buy,
