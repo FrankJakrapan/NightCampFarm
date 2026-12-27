@@ -57,6 +57,7 @@ public partial class MainWindow
         CbClearLuck.SelectedIndex = Array.IndexOf(ClearRules.LuckWords, r.Luck) + 1;
         TbClearScore.Text = r.MinScore.ToString();
         CbClearBook.IsChecked = r.BookFirst;
+        CbClearAcc.IsChecked = r.KeepAcc;
         _clearUi = false;
         RenderClear();
     }
@@ -79,7 +80,7 @@ public partial class MainWindow
             KeepBest = (int)Math.Min(999, Num(TbClearBest, r.KeepBest)), BestPerKind = CbClearBestPer.SelectedIndex == 1, BestUsableOnly = CbClearBestUsable.IsChecked == true,
             OptRows = (int)Math.Min(9, Num(TbClearOptRows, r.OptRows)), OptTier = Math.Max(0, CbClearOptTier.SelectedIndex),
             Luck = CbClearLuck.SelectedIndex > 0 ? ClearRules.LuckWords[CbClearLuck.SelectedIndex - 1] : "",
-            MinScore = (int)Math.Min(100, Num(TbClearScore, r.MinScore)), BookFirst = CbClearBook.IsChecked == true,
+            MinScore = (int)Math.Min(100, Num(TbClearScore, r.MinScore)), BookFirst = CbClearBook.IsChecked == true, KeepAcc = CbClearAcc.IsChecked == true,
         });
     }
 

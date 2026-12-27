@@ -2726,6 +2726,8 @@
                                     <WrapPanel x:Name="PnlClearWeapons" Margin="0,2,0,10"/>
                                     <TextBlock Text="ธาตุที่อยากเก็บ" Style="{StaticResource FLabel}"/>
                                     <WrapPanel x:Name="PnlClearElements" Margin="0,2,0,10"/>
+                                    <TextBlock Text="เครื่องประดับ" Style="{StaticResource FLabel}"/>
+                                    <CheckBox x:Name="CbClearAcc" Content="เก็บเครื่องประดับทุกชิ้น" Click="ClearRule_Click" Margin="0,2,0,12"/>
                                     <TextBlock Text="ชุดที่อยากเก็บ" Style="{StaticResource FLabel}"/>
                                     <WrapPanel x:Name="PnlClearSets" Margin="0,2,0,10"/>
                                 </StackPanel>
