@@ -59,6 +59,27 @@ public sealed class ExpTestMenuTests : IDisposable
     }
 
     [Fact]
+    public void Pick_IncludesGameRecommendedMaps_BetweenTickedAndAppPicks()
+    {
+        var s = new AppSettings { EasierMapMaxLevelBelow = 10, ExpTestMaps = 6, ExpTestList = ["ติ๊ก"] };
+        var book = new List<MapInfo>
+        {
+            M("แอปเลือก", 84, 92, 99), M("ช่วงเดียวกัน", 80, 90, 98), M("แนะนำ 3", 80, 90, 70) with { Rank = 3 }, M("แนะนำ 1", 80, 90, 60) with { Rank = 1 },
+            M("แนะนำ 2", 80, 90, 65) with { Rank = 2 }, M("แนะนำ เข้าไม่ได้", 80, 90, 99, "ต้องขุดแร่") with { Rank = 4 },
+            M("แนะนำ นอกช่วง", 88, 99, 50) with { Rank = 5 }, M("ติ๊ก", 75, 85, 10) with { Rank = 6 },
+        };
+        string[] Names() => [.. ExpTestPlan.Pick(book, s, 90).Select(m => m.Name)];
+        Assert.Equal(["ติ๊ก", "แนะนำ 1", "แนะนำ 2", "แนะนำ 3", "แนะนำ นอกช่วง", "แอปเลือก"], Names());
+        s.ExpTestMaps = 3; // ไม่เกินจำนวนที่ตั้ง
+        Assert.Equal(["ติ๊ก", "แนะนำ 1", "แนะนำ 2"], Names());
+        (s.ExpTestMaps, s.ExpTestLvOn, s.ExpTestLvMin, s.ExpTestLvMax) = (6, true, 85, 95); // ตั้งช่วงเอง = แมปแนะนำต้องอยู่ในช่วงด้วย
+        Assert.Equal(["ติ๊ก", "แนะนำ 1", "แนะนำ 2", "แนะนำ 3", "แอปเลือก"], Names());
+        // ทดสอบแมปเงินไม่เปลี่ยน
+        s.MoneyTestMaps = 1;
+        Assert.Equal(["แอปเลือก"], MoneyTestPlan.Pick(book, s, 90).Select(m => m.Name));
+    }
+
+    [Fact]
     public void Rank_And_Apply_SetsMainAndBackups_SkipsCostlyAndFailed()
     {
         var s = new AppSettings { MaxPotionsPerMinute = 6, ExpTestBackups = 2, MainMap = new MapRef { Region = "เดิม", Name = "แมปเดิม" } };

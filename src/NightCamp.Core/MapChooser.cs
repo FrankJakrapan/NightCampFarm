@@ -80,14 +80,22 @@ public static class ExpTestPlan
         on ? (Math.Min(min, max), Math.Max(min, max)) : (charLv - s.EasierMapMaxLevelBelow, charLv + 4);
 
     /// <summary>ตั้งค่าของการทดสอบแต่ละแบบ: แมปที่ติ๊ก จำนวนแมป ช่วงเลเวลมอน และผลวัดจริงที่ใช้เรียงแมปที่ EXP ที่นี่เท่ากัน</summary>
-    internal sealed record Spec(IReadOnlyList<string> List, int Maps, (int Min, int Max) Window, Func<MapStat, double> Measured);
+    internal sealed record Spec(IReadOnlyList<string> List, int Maps, (int Min, int Max) Window, Func<MapStat, double> Measured)
+    {
+        /// <summary>เอาแมปที่เกมแนะนำ (MapInfo.Rank) มาก่อนแมปที่แอปเลือก · null = ไม่ใช้อันดับของเกม</summary>
+        public Func<MapInfo, bool>? Recommended { get; init; }
+    }
 
-    static Spec ExpSpec(AppSettings s, int charLv) => new(s.ExpTestList, s.ExpTestMaps, LvWindow(s, charLv), st => st.ExpPerHour);
+    static Spec ExpSpec(AppSettings s, int charLv) => new(s.ExpTestList, s.ExpTestMaps, LvWindow(s, charLv), st => st.ExpPerHour)
+    {
+        // เกมคิดอันดับจากอาชีพและเลเวลเราแล้ว จึงไม่ตัดด้วยช่วงอัตโนมัติ · ผู้ใช้ตั้งช่วงเลเวลเอง = ต้องอยู่ในช่วงนั้น
+        Recommended = m => m.Rank != null && (!s.ExpTestLvOn || m.LvMax >= Math.Min(s.ExpTestLvMin, s.ExpTestLvMax) && m.LvMax <= Math.Max(s.ExpTestLvMin, s.ExpTestLvMax)),
+    };
 
     /// <summary>
     /// แมปที่จะลอง ExpTestMaps แมป: แมปที่ติ๊กไว้ก่อนตามลำดับที่ติ๊ก (ข้ามแมปที่ไม่มีในเกม/เข้าไม่ได้) แล้วแอปเลือกที่เหลือจนครบ
     /// (ไม่ติ๊กเลย = แอปเลือกเองทั้งหมด · ติ๊กครบ/เกินจำนวน = ทดสอบแค่ที่ติ๊ก) ·
-    /// แอปเลือก: แมปที่เข้าได้และเลเวลมอนตัวสูงสุดอยู่ในช่วง เรียงจาก EXP ที่นี่ % ของเกม แล้วผลฟาร์มจริงที่เคยวัด
+    /// แอปเลือก: แมปที่เกมแนะนำก่อนตามอันดับ (ไม่จำกัดจำนวนต่อช่วงเลเวล) แล้วแมปที่เข้าได้และเลเวลมอนตัวสูงสุดอยู่ในช่วง เรียงจาก EXP ที่นี่ % ของเกม แล้วผลฟาร์มจริงที่เคยวัด
     /// แล้วเลเวลมอนใกล้ตัว · ช่วงเลเวลเดียวกันไม่เกิน 2 แมป (ได้ลองหลายระดับความยาก)
     /// </summary>
     public static List<MapInfo> Pick(IReadOnlyList<MapInfo> book, AppSettings s, int charLv, IReadOnlyDictionary<string, MapStat>? stats = null) =>
@@ -111,13 +119,15 @@ public static class ExpTestPlan
         int want = Math.Max(0, Math.Clamp(spec.Maps, 1, 30) - kept.Count);
         if (listed.Count >= want) return listed;
         var (lo, hi) = spec.Window;
+        var rec = spec.Recommended is { } isRec
+            ? book.Where(m => Open(m) && isRec(m) && !listed.Any(l => l.Name == m.Name)).OrderBy(m => m.Rank).DistinctBy(m => m.Name).Take(want - listed.Count).ToList() : [];
         double Measured(MapInfo m) => stats != null && stats.TryGetValue(m.Name, out var st) && st.Minutes >= 3 ? spec.Measured(st) : -1;
-        var auto = book.Where(m => Open(m) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name))
+        var auto = book.Where(m => Open(m) && m.LvMax >= lo && m.LvMax <= hi && !listed.Any(l => l.Name == m.Name) && !rec.Any(r => r.Name == m.Name))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
-            .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2 - kept.Count(k => (k.LvMin, k.LvMax) == g.Key)))
+            .GroupBy(m => (m.LvMin, m.LvMax)).SelectMany(g => g.Take(2 - kept.Concat(rec).Count(k => (k.LvMin, k.LvMax) == g.Key)))
             .OrderByDescending(m => m.ExpPct ?? -1).ThenByDescending(Measured).ThenBy(m => Math.Abs(m.LvMax - charLv))
-            .Take(want - listed.Count);
-        return [.. listed, .. auto];
+            .Take(want - listed.Count - rec.Count);
+        return [.. listed, .. rec, .. auto];
     }
 
     /// <summary>
