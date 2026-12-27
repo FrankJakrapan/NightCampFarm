@@ -1909,7 +1909,7 @@ public partial class MainWindow : Window
     {
         var key = (sender as Control)?.Tag as string ?? "overview";
         var (title, body) = HelpText.Get(key, _engine?.PotionPlan);
-        new HelpWindow(title, body).Show(this);
+        new HelpWindow(title, body, key == "clear" ? ClearGuide.Steps : null).Show(this);
     }
 
     // ---------- summary ----------

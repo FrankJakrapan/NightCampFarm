@@ -103,7 +103,7 @@ public partial class MainWindow
         TxtClearState.Text = _bag is not { } b ? "" : $"{b.Character} · ตรวจล่าสุด {b.ReadUtc.ToLocalTime():d MMM HH:mm} · อุปกรณ์ในกระเป๋าและคลัง {b.Unworn.Count()} ชิ้น";
         bool noPrice = r.MarketBelow > 0 && _marketAt == null;
         _clearPlan = _bag is not { } bag || noPrice ? [] : ClearPlan.Make(bag, r, i => ClearPlan.PriceOf(_market.GetValueOrDefault(i.MarketKey), _asks.GetValueOrDefault(i.MarketKey)), ClearHeld);
-        TxtClearEmpty.Text = _bag == null ? "ยังไม่ได้ตรวจของ · เข้าเกมแล้วกด \"ตรวจกระเป๋า\"\nอยากรวมของในคลังให้กด \"ตรวจคลัง\""
+        TxtClearEmpty.Text = _bag == null ? "ยังไม่ได้ตรวจของ · เข้าเกมแล้วกด \"ตรวจกระเป๋า\"\nอยากรวมของในคลังให้กด \"ตรวจคลัง\"\n\nใช้ครั้งแรก กด \"📖 วิธีใช้\" ด้านบน มีภาพประกอบทีละขั้น"
             : noPrice ? "ยังไม่มีราคาตลาดกลาง · กด \"ตรวจกระเป๋า\" อีกครั้ง\nหรือใส่ราคาตลาดเป็น 0 ถ้าไม่ต้องการดูราคา" : !r.Any ? "ปิดทุกกฎอยู่ ของทุกชิ้นจะถูกขายหมด แอปจึงไม่คัดให้\nเปิดกฎอย่างน้อยหนึ่งข้อ" : "";
         ClearChoices(PnlClearWeapons, _bag?.Unworn.Where(i => i.WType != null).Select(i => (i.WType!, i.WTypeName ?? i.WType!)) ?? [], r.KeepWeapons,
             id => AppSettings.WeaponTypes.FirstOrDefault(w => w.Id == id).Name ?? id, v => _settings.ClearRules with { KeepWeapons = v });

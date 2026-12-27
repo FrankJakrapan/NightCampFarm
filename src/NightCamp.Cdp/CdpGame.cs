@@ -2092,6 +2092,7 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
             "y" => ("KeyY", 89, "y"),
             "t" => ("KeyT", 84, "t"),
             "i" => ("KeyI", 73, "i"),
+            "j" => ("KeyJ", 74, "j"),
             "p" => ("KeyP", 80, "p"),
             _ => (key, 0, null),
         };
