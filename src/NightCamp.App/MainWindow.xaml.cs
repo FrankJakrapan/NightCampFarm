@@ -1940,7 +1940,7 @@ public partial class MainWindow : Window
     {
         var key = (sender as FrameworkElement)?.Tag as string ?? "overview";
         var (title, body) = HelpText.Get(key, _engine?.PotionPlan);
-        new HelpWindow(title, body) { Owner = this }.ShowDialog();
+        new HelpWindow(title, body, key == "clear" ? ClearGuide.Steps : null) { Owner = this }.ShowDialog();
     }
 
     // ---------- summary ----------

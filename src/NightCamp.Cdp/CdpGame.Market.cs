@@ -281,7 +281,7 @@ public sealed partial class CdpGame
               return K.many(g, u2, m2, false) === false ? 0 : u2.length + m2.length; })({{JsonSerializer.Serialize(orders.Where(o => o.K == "item").Select(o => o.U))}}, {{JsonSerializer.Serialize(orders.Where(o => o.K == "mat").Select(o => o.Id))}})
             """, ct);
         if (unlocked > 0) await Wait(1500, ct);
-        if (stored.Count > 0) { await Withdraw(stored, ct); await Wait(800, ct); }
+        if (stored.Count > 0) { await WithdrawOnScreen(stored, ct); await Wait(800, ct); await CloseWindows(ct); }
         // วัสดุ: ในกระเป๋ามีไม่ครบที่ตั้งไว้ เบิกส่วนที่ขาดจากคลัง (เท่าที่มี)
         foreach (var o in orders.Where(o => o.K == "mat"))
         {
@@ -305,9 +305,13 @@ public sealed partial class CdpGame
         foreach (var o in orders)
         {
             if (free <= 0) { waiting[o.Ref] = "ชั้นวางของเราเต็มแล้ว"; continue; }
-            await SellPause(ct);
-            var arg = JsonSerializer.Serialize(new { who = o.Character, k = o.K, id = o.Id, u = o.U.ToString(), n = o.Count, price = o.Price });
-            var js = await EvalAsync<string>($"{MarketPostJs}({arg})", ct, awaitPromise: true);
+            if (await PostOnScreen(o, ct) is not { } js)
+            {
+                // กดในหน้าตลาดไม่ได้ และยังไม่ได้ยืนยันอะไรไป: วางด้วยคำสั่งของเกม ซึ่งบอกเหตุผลที่วางไม่ได้ด้วย
+                await CloseWindows(ct);
+                await SellPause(ct);
+                js = await PostDirect(o, ct);
+            }
             if (string.IsNullOrEmpty(js)) { waiting[o.Ref] = "เกมไม่ตอบ"; continue; }
             var e = JsonDocument.Parse(js).RootElement;
             if (e.TryGetProperty("ok", out _))
@@ -324,6 +328,10 @@ public sealed partial class CdpGame
                 if (e.TryGetProperty("wait", out var wt) && wt.GetBoolean()) waiting[o.Ref] = why; else failed[o.Ref] = why;
             }
         }
+        await CloseWindows(ct);
         return new(listed, gone, failed, waiting, depositTotal);
     }
+
+    Task<string?> PostDirect(MarketOrder o, CancellationToken ct) =>
+        EvalAsync<string>($"{MarketPostJs}({JsonSerializer.Serialize(new { who = o.Character, k = o.K, id = o.Id, u = o.U.ToString(), n = o.Count, price = o.Price })})", ct, awaitPromise: true);
 }

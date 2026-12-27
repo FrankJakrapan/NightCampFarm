@@ -2429,7 +2429,7 @@
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="? อธิบาย" Click="Help_Click" Tag="clear" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="📖 วิธีใช้" Click="Help_Click" Tag="clear" Classes="helpbtn" Margin="0,0,8,0"/>
                             <Button Content="📦 ตรวจคลัง" Click="StoreRead_Click" Classes="btn2" Padding="14,6" Margin="0,0,8,0" ToolTip.Tip="พาตัวละครไปหาลุงโกโก้ แล้วอ่านของในคลังด้วย"/>
                             <Button Content="🔍 ตรวจกระเป๋า" Click="BagRead_Click" Classes="btn" Padding="14,6" Margin="0" ToolTip.Tip="เปิดกระเป๋าในเกม อ่านของทุกชิ้น แล้วถามราคาตลาดกลาง"/>
                         </StackPanel>
@@ -2524,7 +2524,7 @@
                                 </DockPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,8,0">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                        <Button x:Name="BtnClearAdd" Content="ใส่ลิสต์ไว้ก่อน" Click="ClearAdd_Click" Classes="btn2" Padding="14,8" Margin="0,0,8,0" ToolTip.Tip="ใส่ลิสต์ขายกับคิวตลาดกลางไว้เฉย ๆ ยังไม่ขาย ไปกดขายเองทีหลัง"/>
+                                        <Button x:Name="BtnClearAdd" Content="ใส่ลิสต์ไว้ก่อน" Click="ClearAdd_Click" Classes="btn2" Padding="14,8" Margin="0,0,8,0" ToolTip.Tip="ของที่จะขายลุงโกโก้รอให้กดขายเองในหน้ากระเป๋าและคลัง · ของในคิวตลาดกลาง แอปวางขายให้เองตอนอยู่ที่แคมป์"/>
                                         <Button x:Name="BtnClearStart" Content="▶ เริ่มเคลียร์" Click="ClearStart_Click" Classes="btn" Padding="16,8" Margin="0" ToolTip.Tip="ตรวจของในเกมใหม่ ถามยืนยัน แล้วพาไปขายและวางขายให้เลย ไม่ต้องเริ่มฟาร์ม"/>
                                         <Button x:Name="BtnClearStop" Content="■ หยุด" Click="ClearStop_Click" Classes="btn2" Padding="16,8" Margin="0" IsVisible="False"/>
                                     </StackPanel>

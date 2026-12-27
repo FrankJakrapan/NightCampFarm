@@ -59,7 +59,7 @@ public sealed partial class CdpGame
         EvalAsync<bool>("(() => { const N = window.NC || {}; return [N.DailyDunUI, N.NightmareUI].some(u => !!(u && u.inRoom && u.inRoom())); })()", ct);
 
     /// <summary>รอจนเงื่อนไขเป็นจริง (เช็กทุก ~0.5 วิ) · หมดเวลา = false</summary>
-    async Task<bool> WaitUntil(Func<Task<bool>> ok, double seconds, CancellationToken ct)
+    async Task<bool> WaitSeconds(Func<Task<bool>> ok, double seconds, CancellationToken ct)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (true)
@@ -79,9 +79,9 @@ public sealed partial class CdpGame
             await CloseWindows(ct);
             if (!await ClickSelector("#sq .hud [data-a=dg]", ct))
                 await EvalAsync<bool>("(() => { if (window.NC && NC.Dungeons) NC.Dungeons.toggle(); return true; })()", ct); // (ปุ่มโดนซ่อน เช่นจอแคบ)
-            if (!await WaitUntil(() => WindowShown("dungeons", ct), 4, ct)) continue;
+            if (!await WaitSeconds(() => WindowShown("dungeons", ct), 4, ct)) continue;
             await Pause(ct);
-            if (await ClickScroll($"#sq .win[data-sq=dungeons] [data-dun={card}]", ct) && await WaitUntil(() => WindowShown(DungeonWin(kind), ct), 4, ct)) return true;
+            if (await ClickScroll($"#sq .win[data-sq=dungeons] [data-dun={card}]", ct) && await WaitSeconds(() => WindowShown(DungeonWin(kind), ct), 4, ct)) return true;
         }
         return false;
     }
@@ -112,7 +112,7 @@ public sealed partial class CdpGame
             if (!await EvalAsync<bool>(can, ct)) // (ใช้ตั๋วไปแล้วรอบก่อนแต่ยังไม่ได้เข้า = ไม่ใช้ซ้ำ)
             {
                 if (!await ClickScroll($"{win} [data-act=ticket]", ct)) return await Stop("ไม่เห็นปุ่มใช้ตั๋วรีดัน");
-                if (!await WaitUntil(() => EvalAsync<bool>(can, ct), 8, ct))
+                if (!await WaitSeconds(() => EvalAsync<bool>(can, ct), 8, ct))
                     return await Stop(await DungeonRefusal(c.Kind, ct) is { Length: > 0 } no ? no : "กดใช้ตั๋วรีดันแล้วรอบไม่เพิ่ม");
                 await Wait(1200, ct); // เกมเปิดหน้าต่างใหม่หลังใช้ตั๋ว แล้วเลือกระดับให้เอง
                 if (!await WindowShown(DungeonWin(c.Kind), ct) && !await OpenDungeonWindow(c.Kind, ct)) return await Stop("ใช้ตั๋วแล้วเปิดหน้าต่างดันเจี้ยนไม่ได้");
@@ -127,7 +127,7 @@ public sealed partial class CdpGame
         }
         // เปลี่ยนห้องแล้วต้องโหลดแมปเสร็จด้วย ไม่งั้นกด AUTO ไม่ติด
         var refused = "";
-        var inside = await WaitUntil(async () =>
+        var inside = await WaitSeconds(async () =>
         {
             if (await InDungeonRoom(ct)) return true;
             refused = await DungeonRefusal(c.Kind, ct);
@@ -135,7 +135,7 @@ public sealed partial class CdpGame
         }, 25, ct);
         if (refused.Length > 0) return await Stop(refused);
         if (!inside) return await Stop("กดเข้าแล้วไม่ถึงห้องใน 25 วิ");
-        await WaitUntil(() => EvalAsync<bool>("(() => { const g = window.__nc && window.__nc.game; return !!(g && g.world && g.player && /^(flesh|nm)/.test(g.mapId || '')); })()", ct), 10, ct);
+        await WaitSeconds(() => EvalAsync<bool>("(() => { const g = window.__nc && window.__nc.game; return !!(g && g.world && g.player && /^(flesh|nm)/.test(g.mapId || '')); })()", ct), 10, ct);
         return CommandResult.Success();
     }
 
@@ -152,7 +152,7 @@ public sealed partial class CdpGame
             """, ct);
         if (!await ClickSelector("#sq .win[data-sq=ddresult] [data-act=chest]", ct) && !await ClickSelector("#sq [data-p=run] [data-a=chest]", ct))
             await EvalAsync<bool>("(NC.DailyDunUI.openChest(), true)", ct);
-        if (!await WaitUntil(() => EvalAsync<bool>("!NC.DailyDunUI.chestWaits()", ct), 6, ct)) return CommandResult.Fail("กดเปิดหีบแล้วยังไม่เปิด");
+        if (!await WaitSeconds(() => EvalAsync<bool>("!NC.DailyDunUI.chestWaits()", ct), 6, ct)) return CommandResult.Fail("กดเปิดหีบแล้วยังไม่เปิด");
         await Wait(500, ct);
         return CommandResult.Success(await EvalAsync<string>("window.__ncDunChest || ''", ct) is { Length: > 0 } got ? got : null);
     }
@@ -161,7 +161,7 @@ public sealed partial class CdpGame
     {
         if (!await InDungeonRoom(ct)) return CommandResult.Success("ออกมาแล้ว");
         await CloseWindows(ct);
-        async Task<bool> Out(double s) => await WaitUntil(async () => !await InDungeonRoom(ct), s, ct);
+        async Task<bool> Out(double s) => await WaitSeconds(async () => !await InDungeonRoom(ct), s, ct);
         if (await ClickSelector("#sq [data-p=run] [data-a=leave]", ct) && await Out(8)) return CommandResult.Success();
         await EvalAsync<bool>("(() => { for (const u of [NC.DailyDunUI, NC.NightmareUI]) if (u && u.inRoom && u.inRoom()) u.leave(); return true; })()", ct);
         return await Out(10) ? CommandResult.Success() : CommandResult.Fail("กดออกแล้วยังอยู่ในห้อง");
@@ -179,7 +179,7 @@ public sealed partial class CdpGame
             if (await ClickScroll($"{win} [data-act=boxes]", ct)) await Pause(ct);
             if (!await ClickScroll($"{win} [data-act=takeall]:not([disabled])", ct)) { await CloseWindows(ct); return CommandResult.Fail("ไม่เห็นปุ่มรับทั้งหมด"); }
         }
-        await WaitUntil(() => EvalAsync<bool>($"{count} === 0", ct), 6, ct);
+        await WaitSeconds(() => EvalAsync<bool>($"{count} === 0", ct), 6, ct);
         int left = await EvalAsync<int>(count, ct);
         var no = await DungeonRefusal(Dungeons.Nightmare, ct);
         await CloseWindows(ct);
