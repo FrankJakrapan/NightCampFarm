@@ -429,6 +429,15 @@
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🛡" FontSize="16" Width="30"/><TextBlock Text="สวมใส่" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem>
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📊" FontSize="16" Width="30"/><TextBlock Text="สเตตัส" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="✨" FontSize="16" Width="30"/><TextBlock Text="สกิล" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🔮" FontSize="16" Width="30"/><TextBlock Text="รูน" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🧹" FontSize="16" Width="30"/><TextBlock Text="เคลียร์ของ" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem>
@@ -438,6 +447,9 @@
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="✉" FontSize="16" Width="30"/><TextBlock Text="จดหมาย" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="กิจกรรม">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📅" FontSize="16" Width="30"/><TextBlock Text="เช็คอินและรายวัน" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="👑" FontSize="16" Width="30"/><TextBlock Text="ล่าบอส" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                     <ListBoxItem>
@@ -2430,6 +2442,66 @@
                 </DockPanel>
             </TabItem>
 
+            <TabItem x:Name="TabStat" Header="สเตตัส">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="stat" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="🔍 อ่านจากเกม" Click="BuildRead_Click" Classes="btn" Padding="14,6" Margin="0,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="สเตตัส" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtStatState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,14,0">
+                            <StackPanel x:Name="PnlStat"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem x:Name="TabSkill" Header="สกิล">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="skill" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="🔍 อ่านจากเกม" Click="BuildRead_Click" Classes="btn" Padding="14,6" Margin="0,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="สกิล" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtSkillState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,14,0">
+                            <StackPanel x:Name="PnlSkill"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem x:Name="TabRune" Header="รูน">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="rune" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="🔍 อ่านรูนและราคา" Click="RuneRead_Click" Classes="btn" Padding="14,6" Margin="0,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="รูน" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtRuneState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,14,0">
+                            <StackPanel x:Name="PnlRune"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
             <!-- ================= เคลียร์ของ ================= -->
             <TabItem x:Name="TabClear" Header="เคลียร์ของ">
                 <DockPanel>
@@ -2760,6 +2832,35 @@
                 </DockPanel>
             </TabItem>
 
+            <TabItem x:Name="TabDaily" Header="เช็คอินและรายวัน">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="daily" Classes="helpbtn" Margin="0,0,8,0"/>
+                            <Button Content="🔍 อ่านกิจกรรม" Click="DailyRead_Click" Classes="btn2" Padding="14,6" Margin="0,0,0,0"/>
+                            <Button x:Name="BtnDailyClaim" Content="รับที่รับได้ทั้งหมด" Click="DailyClaim_Click" Classes="btn" Padding="14,6" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="เช็คอินและรายวัน" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtDailyState" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,14,0">
+                            <Border Classes="card" Margin="0,0,0,12" Padding="20,14">
+                                <StackPanel>
+                                    <CheckBox x:Name="CbDailyCheckIn" Classes="switch" Content="เช็คอินประจำวันเอง" Click="DailyRule_Click"/>
+                                    <CheckBox x:Name="CbDailyQuests" Classes="switch" Content="รับรางวัลงานรายวันที่ทำครบแล้วเอง" Click="DailyRule_Click" Margin="0,8,0,0"/>
+                                    <CheckBox x:Name="CbDailyUse" Content="รวมงานที่ต้องส่งของด้วย (เกมหักของจากกระเป๋าหรือคลัง)" Click="DailyRule_Click" Margin="0,8,0,4"/>
+                                    <TextBlock x:Name="TxtDailyAuto" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="PnlDaily"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
             <!-- ================= BOSS HUNT ================= -->
             <TabItem x:Name="TabBoss" Header="ล่าบอส">
                 <DockPanel x:Name="BossContent">
@@ -2790,6 +2891,12 @@
                                              ToolTip.Tip="วาร์ปหาบอสแต่ละครั้งห่างกันอย่างน้อย (0–300 วิ)"/>
                                     <TextBlock Text="วิ" Classes="label" VerticalAlignment="Center" Margin="0,0,20,0"/>
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="เก็บของหลังล้มบอส ไม่เกิน" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox Text="" x:Name="TbBossLoot" Width="54" Margin="0,0,4,0" VerticalAlignment="Center"
+                                             ToolTip.Tip="ล้มบอสแล้วเดินเก็บของที่ดรอปก่อนไปต่อ เก็บครบก่อนเวลาก็ไปเลย (0–120 วิ · 0 = ไม่รอเก็บ)"/>
+                                    <TextBlock Text="วิ" Classes="label" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                                </StackPanel>
                                 <CheckBox x:Name="CbBossPotion" Content="กินยาแดงที่ 70% ตอนไปตีบอส" VerticalAlignment="Center" Margin="0,0,20,0"
                                           ToolTip.Tip="ระหว่างไปหาและตีบอส ให้ AUTO กินยาแดงเมื่อเลือดต่ำกว่า 70% · จบแล้วกลับไปใช้จุดกินเดิมที่ตั้งในหน้ายา"/>
                                 <StackPanel Orientation="Horizontal">
@@ -2810,6 +2917,7 @@
                                 </StackPanel>
                             </WrapPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                <Button Content="🏆 อันดับ" Click="BossRank_Click" Classes="btn2" Margin="0,0,6,0"/>
                                 <Button Content="🔃 อ่านตารางบอส" Click="BossRefresh_Click" Classes="btn2" Margin="0"/>
                                 <Button Content="? อธิบาย" Click="Help_Click" Tag="boss" Classes="helpbtn" Margin="6,0,0,0"/>
                             </StackPanel>
@@ -2829,9 +2937,10 @@
                                 <WrapPanel x:Name="PnlBossFilter" DockPanel.Dock="Top">
                                     <ComboBox x:Name="CbBossElement" Width="124" Margin="0,0,8,6" SelectionChanged="BossElement_Changed" ToolTip.Tip="กรองบอสตามธาตุ" AutomationProperties.Name="กรองบอสตามธาตุ"/>
                                     <ComboBox x:Name="CbBossSort" Width="140" Margin="0,0,8,6" SelectedIndex="0" SelectionChanged="BossElement_Changed" ToolTip.Tip="เรียงลำดับบอส" AutomationProperties.Name="เรียงลำดับบอส"><ComboBoxItem Content="ตามเวลาเกิด"/><ComboBoxItem Content="ฆ่ามากสุด"/><ComboBoxItem Content="ฆ่าน้อยสุด"/></ComboBox>
-                                    <Grid Width="180" Margin="0,0,0,6">
+                                    <Grid Width="180" Margin="0,0,8,6">
                                         <TextBox Text="" x:Name="TbBossFind" Watermark="ชื่อบอสหรือแมป" TextChanged="BossFind_Changed" ToolTip.Tip="ค้นหาชื่อบอสหรือแมป"/>
                                     </Grid>
+                                    <Button x:Name="BtnBossAll" Content="+ ล่าทุกตัว" Classes="btn2" FontSize="13" Padding="10,3" Margin="0,0,0,6" Click="BossPickAll_Click"/>
                                 </WrapPanel>
                                 <TextBlock x:Name="TxtBossKills" DockPanel.Dock="Top" Classes="label" TextWrapping="Wrap" Margin="0,0,0,6" ToolTip.Tip="นับโดยเกม รวมทุกครั้งที่มีส่วนร่วมตี (เลขเดียวกับสมุดมอนในเกม)"/>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossAll" Margin="0,0,6,0"/></ScrollViewer>
@@ -2839,7 +2948,10 @@
                         </Border>
                         <Border Grid.Column="2" Classes="card" Margin="0">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="ลำดับที่จะล่า" Classes="h"/>
+                                <DockPanel DockPanel.Dock="Top">
+                                    <Button x:Name="BtnBossClear" DockPanel.Dock="Right" Content="เอาออกทั้งหมด" Classes="btn2" FontSize="13" Padding="10,3" VerticalAlignment="Center" Click="BossPickClear_Click"/>
+                                    <TextBlock Text="ลำดับที่จะล่า" Classes="h" VerticalAlignment="Center"/>
+                                </DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="ไล่จากบนลงล่าง: ตัวบนสุดที่เกิดอยู่ได้ไปก่อน" Classes="label" Margin="0,2,0,8"/>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="BossPicked" Margin="0,0,6,0"/></ScrollViewer>
                             </DockPanel>

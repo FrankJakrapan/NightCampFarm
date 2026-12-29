@@ -46,6 +46,8 @@ public sealed class AppSettings
     public int BossSpotGiveUpSeconds { get; set; } = 20;
     /// <summary>ล่าบอส: วาร์ปแต่ละครั้งห่างกันอย่างน้อยกี่วิ (ถึงแมปแล้วอ่านข้อมูลมอนก่อน · กันวาร์ปรัว ๆ ดูผิดปกติ)</summary>
     public int BossWarpGapSeconds { get; set; } = 10;
+    /// <summary>ล้มบอสแล้วอยู่เดินเก็บของที่ดรอปไม่เกินกี่วิก่อนไปต่อ (เก็บครบก่อนก็ไปเลย) · 0 = ไม่รอ</summary>
+    public int BossLootSeconds { get; set; } = 30;
     /// <summary>ระหว่างไปตีบอส กินยาแดงที่ 70% แทนจุดกินตอนฟาร์ม · จบแล้วกลับเป็นค่าเดิม</summary>
     public bool BossPotionOn { get; set; }
     /// <summary>ไปตีบอสด้วยเซ็ตในเกมที่ธาตุอาวุธเหมาะกับบอสตัวนั้น · ตรงหลายเซ็ตใช้ตามลำดับ BossSetOrder ("213" = เซ็ต 2 ดีที่สุด และเป็นเซ็ตที่กลับมาใส่เมื่อล่าจบ)</summary>
@@ -291,6 +293,12 @@ public sealed class AppSettings
     public int MailAutoAt { get; set; } = 180;
     /// <summary>รับอัตโนมัติแล้วลบฉบับที่อ่านและรับแล้วด้วย (ฉบับที่รับแล้วยังนับอยู่ในกล่อง)</summary>
     public bool MailAutoDelete { get; set; } = true;
+    /// <summary>รับเองระหว่างฟาร์ม: เช็คอินประจำวัน · งานรายวันที่ทำครบแล้ว · รวมงานที่ต้องส่งของจากกระเป๋าหรือคลัง</summary>
+    public bool DailyCheckIn { get; set; }
+    public bool DailyQuests { get; set; }
+    public bool DailyUseItems { get; set; }
+    /// <summary>แผนอัปสเตตัส สกิล และรูน แยกตามชื่อตัวละคร</summary>
+    public Dictionary<string, BuildPlan> BuildPlans { get; set; } = [];
 
     /// <summary>ชนิดอาวุธในเกม (wtype) กับชื่อไทยตามเกม · เรียงตามตารางในเกม</summary>
     public static readonly (string Id, string Name)[] WeaponTypes =
