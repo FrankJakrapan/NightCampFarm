@@ -511,6 +511,10 @@ public sealed record CommandResult(bool Ok, string? Detail = null)
     public int? BossHpPercent { get; init; }
     /// <summary>ตามตีบอส: เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว / หมดเวลารอบแข่งในแชนแนลนี้</summary>
     public bool BossDown { get; init; }
+    /// <summary>เก็บของหลังล้มบอส</summary>
+    public LootResult? Loot { get; init; }
+    public DailyResult? Daily { get; init; }
+    public BuildResult? Build { get; init; }
     /// <summary>ตามตีบอสย่าน: เกมประกาศ "มีข่าวว่า/มีคนเห็น บอส แถว..." ว่าบอสอยู่แมปนี้ (id แมป)</summary>
     public string? BossHintMap { get; init; }
     /// <summary>ตามตีบอส: ยืนถึงจุดเกิดบอส (หรือจุดดูกลางแมป) แล้ว แต่ไม่เห็นบอส</summary>

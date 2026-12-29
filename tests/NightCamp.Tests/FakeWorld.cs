@@ -205,6 +205,9 @@ public sealed partial class FakeWorld : IGame
     public bool BossSpotWander { get; set; }
     /// <summary>บอสถูกล้มแล้ว · บอส "ย่าน" อยู่แมปไหน (null = แมปของบอส)</summary>
     public bool BossKilled { get; set; }
+    /// <summary>ของที่บอสดรอป: แต่ละคำสั่งเก็บได้ 1 ชิ้น · Stuck = เก็บไม่ได้สักที</summary>
+    public int BossDrops { get; set; }
+    public bool DropsStuck { get; set; }
     /// <summary>เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว (event bossRace "down")</summary>
     public bool BossDownHere { get; set; }
     public string? BossOnMap { get; set; }
@@ -424,6 +427,9 @@ public sealed partial class FakeWorld : IGame
                 AutoOn = true;
             }),
             SellPicksCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
+            LootDropsCmd c when Screen == GameScreen.InGame => Do(() => { AutoOn = c.Stop; if (!c.Stop && BossDrops > 0 && !DropsStuck) BossDrops--; }) with { Loot = new(BossDrops, 0, 0) },
+            DailyCmd when Screen == GameScreen.InGame => CommandResult.Success() with { Daily = new(new(now, null, []), [], null) },
+            BuildCmd when Screen == GameScreen.InGame => CommandResult.Success() with { Build = new(new(now, Characters[Selected], "", 1, 1, null, 0, 0, [], [], [], []), [], null) },
             MailCmd when Screen == GameScreen.InGame => CommandResult.Success() with { Mail = new(new(now, null, []), [], 0, [], null) },
             CheckStoreCmd when Screen == GameScreen.InGame && PickShopFails != null => CommandResult.Fail(PickShopFails),
             CheckStoreCmd c when Screen == GameScreen.InGame => Do(() => { Map = Camp; AutoOn = false; _resting = false; }) with

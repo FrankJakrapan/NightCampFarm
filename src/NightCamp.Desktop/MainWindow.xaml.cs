@@ -208,6 +208,8 @@ public partial class MainWindow : Window
             _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.UIThread.Post(() => StoreChecked(r));
             _engine.MailRead += m => Dispatcher.UIThread.Post(() => TakeMail(m));
+            _engine.DailyRead += d => Dispatcher.UIThread.Post(() => TakeDaily(d));
+            _engine.BuildRead += b => Dispatcher.UIThread.Post(() => TakeBuild(b));
             if (_engine.ClearHaltOnStart()) TxtGoal.Text = "เริ่มใหม่หลังแอปหยุด: เป้าหมาย = แมปหลัก";
             _runner = new Runner(_engine, _clock, _settings) { Paused = ChkObserve.IsChecked == true };
             _runner.Ticked += r => Dispatcher.UIThread.Post(() => ShowTick(r));
@@ -437,6 +439,7 @@ public partial class MainWindow : Window
         {
             var s = en.State;
             if (_mail?.Character is { } mailOf && s.Character is { } playing && mailOf != playing) ForgetMail();
+            if ((_daily?.Character ?? _build?.Character ?? _runes?.Character) is { } pagesOf && s.Character is { } now && pagesOf != now) ForgetPages();
             var tz = Tz();
             var main = en.MainTarget;
             TxtGoal.Text = s.Goal == FarmGoal.Main
@@ -1671,7 +1674,7 @@ public partial class MainWindow : Window
         BtnToggleBagEvery.Content = (show ? "▴" : "▾") + " ทำกับทุกชิ้น";
     }
 
-    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshDashIfShown(); RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); if (Tabs.SelectedItem == TabClear) OpenClear(); if (Tabs.SelectedItem == TabMail) OpenMail(); } } }
+    void Tabs_Changed(object sender, SelectionChangedEventArgs e) { if (e.Source == sender) { ShowSaveBar(); if (IsLoaded) { RefreshDashIfShown(); RefreshSummaryIfShown(); if (Tabs.SelectedItem == TabDps) RenderDps(); if (Tabs.SelectedItem == TabClear) OpenClear(); if (Tabs.SelectedItem == TabMail) OpenMail(); if (Tabs.SelectedItem == TabDaily) OpenDaily(); if (Tabs.SelectedItem == TabStat || Tabs.SelectedItem == TabSkill) RenderBuild(); if (Tabs.SelectedItem == TabRune) RenderRunes(); } } }
 
     /// <summary>แถบบันทึก: เห็นตลอดในแท็บที่มีค่าต้องบันทึก · แท็บอื่นเห็นเฉพาะตอนมีค่าค้าง จะได้ไม่ลืมก่อนกดเริ่ม</summary>
     void ShowSaveBar()
@@ -1839,7 +1842,7 @@ public partial class MainWindow : Window
         }
         Range(TbClickMin, TbClickMax, 0.2, 10); Range(TbWarpDelayMin, TbWarpDelayMax, 0.8, 10);
         // แท็บล่าบอส / ทดสอบแมป EXP (ใช้แถบบันทึกเดียวกัน)
-        R(TbBossWarpGap, 0, 300); R(TbBossRestHours, 1, 24); R(TbBossRestMin, 1, 600);
+        R(TbBossWarpGap, 0, 300); R(TbBossLoot, 0, 120); R(TbBossRestHours, 1, 24); R(TbBossRestMin, 1, 600);
         static string? Clock(string t) => AppSettings.ParseClock(t) == null ? "ใส่เวลาแบบ 08:00 (00:00–23:59)" : null;
         _rules[TbBossFrom] = () => Clock(TbBossFrom.Text);
         _rules[TbBossTo] = () => Clock(TbBossTo.Text);
@@ -2285,6 +2288,7 @@ public partial class MainWindow : Window
     {
         CbBossHunt.IsChecked = _settings.BossHuntOn;
         TbBossWarpGap.Text = _settings.BossWarpGapSeconds.ToString();
+        TbBossLoot.Text = _settings.BossLootSeconds.ToString();
         CbBossPotion.IsChecked = _settings.BossPotionOn;
         CbBossSet.IsChecked = _settings.BossSetOn;
         CbBossSetOrder.SelectedIndex = BossSet.Orders.ToList().IndexOf(_settings.BossSetRank);
@@ -2304,6 +2308,7 @@ public partial class MainWindow : Window
         string Clock(TextBox tb) => AppSettings.ParseClock(tb.Text) is { } t ? t.ToString(@"hh\:mm") : throw new FormatException("เวลาล่าบอสใส่แบบ 08:00");
         bool hunt = CbBossHunt.IsChecked == true, hoursOn = CbBossHours.IsChecked == true, potion = CbBossPotion.IsChecked == true;
         int gap = int.Parse(TbBossWarpGap.Text.Trim());
+        int loot = int.Parse(TbBossLoot.Text.Trim());
         string from = Clock(TbBossFrom), to = Clock(TbBossTo);
         bool restOn = CbBossRest.IsChecked == true;
         int restHours = int.Parse(TbBossRestHours.Text!.Trim()), restMin = int.Parse(TbBossRestMin.Text!.Trim());
@@ -2314,8 +2319,8 @@ public partial class MainWindow : Window
         bool setChanged = setOn != s.BossSetOn || setPay != s.BossSetPay || setOrder != s.BossSetRank;
         s.BossSetOn = setOn; s.BossSetPay = setPay; s.BossSetOrder = setOrder; s.BossSetMain = setOrder[0] - '0';
         s.BossRestOn = restOn; s.BossRestAfterHours = restHours; s.BossRestMinutes = restMin;
-        bool changed = restChanged || setChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
-        s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
+        bool changed = restChanged || setChanged || hunt != s.BossHuntOn || potion != s.BossPotionOn || gap != s.BossWarpGapSeconds || loot != s.BossLootSeconds || hoursOn != s.BossHoursOn || from != s.BossHoursFrom || to != s.BossHoursTo;
+        s.BossHuntOn = hunt; s.BossPotionOn = potion; s.BossWarpGapSeconds = gap; s.BossLootSeconds = loot; s.BossHoursOn = hoursOn; s.BossHoursFrom = from; s.BossHoursTo = to;
         TbBossFrom.Text = from; TbBossTo.Text = to;
         if (!changed) return;
         _log?.Write("setting", new { boss_hunt = hunt, picks = s.BossPicks.Count, boss_warp_gap = gap, boss_potion70 = potion, boss_set = setOn ? $"order {setOrder}" + (setPay ? " pay" : "") : "off", boss_rest = restOn ? $"{restHours}h/{restMin}m" : "off", boss_hours = hoursOn ? $"{from}-{to}" : "off" });
@@ -2499,6 +2504,27 @@ public partial class MainWindow : Window
         SaveBossPicks((dir == 0 ? "remove " : dir < 0 ? "up " : "down ") + p.Name);
     }
 
+    /// <summary>บอสที่แสดงอยู่ (ตามธาตุ/คำค้น/การเรียง) และยังไม่ได้เลือก</summary>
+    List<BossInfo> _bossAddable = [];
+
+    void BossPickAll_Click(object sender, RoutedEventArgs e)
+    {
+        var have = _settings.BossPicks.Select(p => p.Key).ToHashSet();
+        var add = _bossAddable.Where(b => have.Add(b.Key)).Select(b => new BossPick { Key = b.Key, Name = b.Name, Lv = b.Lv, MapName = b.MapName }).ToList();
+        if (add.Count == 0) return;
+        _settings.BossPicks = [.. _settings.BossPicks, .. add];
+        SaveBossPicks($"add all {add.Count}");
+    }
+
+    void BossPickClear_Click(object sender, RoutedEventArgs e)
+    {
+        int n = _settings.BossPicks.Count;
+        if (n == 0) return;
+        if (AppDialog.Show(this, $"เอาบอสทั้ง {n} ตัวออกจากลำดับที่จะล่า?\n\nลำดับที่เรียงไว้จะหายไป ต้องเลือกใหม่", "เอาออกทั้งหมด", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        _settings.BossPicks = [];
+        SaveBossPicks($"clear {n}");
+    }
+
     void SaveBossPicks(string what)
     {
         _settings.Save(SettingsPath);
@@ -2631,6 +2657,12 @@ public partial class MainWindow : Window
         TxtBossKills.Text = _bossKills == null ? "ยังไม่มีจำนวนที่ฆ่าจากเกม (ยังไม่ได้เริ่มฟาร์มให้แอปอ่าน หรือตัวละครนี้ยังไม่เคยฆ่าบอส)"
             : _bossKills.Count == 0 ? "ตัวละครนี้ยังไม่เคยฆ่าบอส" : $"ตัวละครนี้ฆ่าบอสแล้ว {_bossKills.Values.Sum(k => k.Count):N0} ครั้ง · {_bossKills.Count} ชนิด";
         TxtBossAllHead.Text = _bosses.Count == 0 ? "บอสทั้งหมด" : list.Count < _bosses.Count ? $"แสดง {list.Count} จาก {_bosses.Count} ตัว · {by}" : $"บอสทั้งหมด {_bosses.Count} ตัว · {by}";
+        _bossAddable = [.. list.Where(b => !pickedKeys.Contains(b.Key))];
+        bool part = list.Count < _bosses.Count;
+        BtnBossAll.IsEnabled = _bossAddable.Count > 0;
+        BtnBossAll.Content = _bossAddable.Count > 0 ? (part ? $"+ ล่าที่แสดงทั้งหมด ({_bossAddable.Count})" : $"+ ล่าทุกตัว ({_bossAddable.Count})")
+            : list.Count > 0 ? "✓ เลือกครบแล้ว" : "+ ล่าทุกตัว";
+        BtnBossClear.IsVisible = picks.Count > 0;
         if (_bosses.Count == 0)
             BossAll.Children.Add(Tb("ยังไม่มีตาราง: กด ▶ เริ่มฟาร์ม แล้วแอปจะอ่านจากเมนูแข่งล่าบอสของเกมเอง (หรือกด \"อ่านตารางบอสจากเกม\")", "Muted"));
         else if (list.Count == 0) BossAll.Children.Add(Tb("ไม่มีบอสที่ตรงกับตัวกรอง", "Muted"));

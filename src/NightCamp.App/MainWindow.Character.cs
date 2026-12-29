@@ -21,6 +21,7 @@ public partial class MainWindow
         _savedSeason = null;
         _savedDungeon = null;
         ForgetMail();
+        ForgetPages();
         _seasonShownAt = null;
         _bookShown = null;
         _expSig = _expListSig = null;

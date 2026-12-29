@@ -106,6 +106,8 @@ public sealed partial class Engine
         _bossKillsSeen = null;
         _autoHpTried = null;
         ForgetBossSet();
+        ForgetBossLoot();
+        ForgetDailyAndBuild();
         ForgetArts();
         _matEcon = null; _matEconAt = default; _matQuotaWaitDay = null;
         _storeSellRetryAt = default; _storeSellFails = 0;
