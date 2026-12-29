@@ -289,7 +289,7 @@ public sealed partial class CdpGame
         return found;
     }
 
-    /// <summary>รูปของ (PNG 64 px) จากไอคอนที่เกมวาดเอง ชุดเดียวกับในวิกิและในกระเป๋า · key แบบ item:รหัส mat:รหัส หรือ art:รหัส (การ์ดวิชามอน สูงไม่เกิน 160 px) · รูปที่เกมยังโหลดไม่เสร็จไม่อยู่ในผลลัพธ์</summary>
+    /// <summary>รูปของ (PNG 64 px) จากไอคอนที่เกมวาดเอง ชุดเดียวกับในวิกิและในกระเป๋า · key แบบ item:รหัส mat:รหัส skill:รหัส หรือ art:รหัส (การ์ดวิชามอน สูงไม่เกิน 160 px) · รูปที่เกมยังโหลดไม่เสร็จไม่อยู่ในผลลัพธ์</summary>
     public async Task<Dictionary<string, byte[]>> ReadIconsAsync(IEnumerable<string> keys, CancellationToken ct)
     {
         var found = new Dictionary<string, byte[]>();
@@ -307,10 +307,14 @@ public sealed partial class CdpGame
                     const A = (NC.BL || {}).arts, pic = A && A.cardId && NC.matIcon ? NC.matIcon(A.cardId(id)) : '';
                     const url = typeof pic === 'string' ? await drawImg(pic, 160) : ''; if (url) out[k] = url; return;
                   }
+                  if (kind === 'skill') {
+                    const url = await drawImg(((NC.ASSET_MANIFEST || {})[((NC.SKILLS || {})[id] || {}).icon] || {}).src); if (url) out[k] = url; return;
+                  }
                   const fn = kind === 'pot' && NC.potIcon ? NC.potIcon : kind === 'rune' && NC.runeIcon ? NC.runeIcon : NC.matIcon;
                   let src = fn ? fn(id) : '';
                   if (src && src.toDataURL) { if (!(src.ncIcon && src.ncIcon.pending)) out[k] = src.toDataURL('image/png'); return; }
                   if (typeof src !== 'string' || !src) { if (NC.CMarket && NC.CMarket.iconOf) src = NC.CMarket.iconOf(kind, id); }
+                  if (kind === 'rune' && (typeof src !== 'string' || !src) && (NC.BL || {}).icon) src = NC.BL.icon(id.replace(/_\d+$/, ''));
                   if (typeof src === 'string' && src) { const url = await drawImg(src); if (url) out[k] = url; }
                 } catch (e) { } })); return JSON.stringify(out); })
                 """ + $"({JsonSerializer.Serialize(part)})", ct, awaitPromise: true);

@@ -119,4 +119,13 @@ public sealed class DailyBuildTests : IDisposable
         Assert.Empty(p.Swaps(S(new(5, "หนัก II", "heavy", 2, 2000), new(10, "ว่องไว I", "swift", 1, 500))));
         Assert.Empty(p.Swaps(S(new(11, "ว่องไว III", "swift", 3, 0), new(10, null))));                // ช่องล็อกอยู่
     }
+
+    [Fact]
+    public void Skills_GroupedByClass_GeneralLast_WithIconKeys()
+    {
+        BuildSkill K(string id, string cls, params RuneSlot[] s) => new(id, id, cls, 0, 5, [], false, s, []);
+        var b = Snap() with { Skills = [K("rest", "ทั่วไป"), K("fire", "นักเวท", new RuneSlot(3, "หนัก II", "heavy", 2)), K("storm", "จอมเวท")], Kinds = [new("swift", "ว่องไว")] };
+        Assert.Equal(["นักเวท", "จอมเวท", "ทั่วไป"], b.Classes.Select(g => g.Key));
+        Assert.Equal(["skill:rest", "skill:fire", "skill:storm", "rune:bl_rune_heavy_2", "rune:bl_rune_swift_1"], b.IconKeys);
+    }
 }
