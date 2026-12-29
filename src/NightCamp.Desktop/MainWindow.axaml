@@ -3545,9 +3545,18 @@
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Classes="btn2"/>
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="dps" Classes="helpbtn"/>
+                            <TextBlock Text="เซ็ต" Classes="label" VerticalAlignment="Center" Margin="6,0,8,0"/>
+                            <StackPanel x:Name="PnlDpsSets" Orientation="Horizontal"/>
                         </StackPanel>
                         <TextBlock x:Name="TxtDpsSince" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift" FontSize="13"/>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,14,12">
+                        <StackPanel x:Name="PnlDpsView" DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="False">
+                            <Button x:Name="BtnDpsOver" Content="เซฟทับ" Click="DpsOver_Click" Classes="btn2" Padding="10,4"/>
+                            <Button Content="ลบ" Click="DpsDelete_Click" Classes="btn2" Padding="10,4"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtDpsSets" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <Grid Margin="0,0,14,0">

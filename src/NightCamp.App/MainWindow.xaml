@@ -3927,9 +3927,18 @@
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Style="{StaticResource Btn2}"/>
                             <Button Content="? อธิบาย" Click="Help_Click" Tag="dps" Style="{StaticResource HelpBtn}"/>
+                            <TextBlock Text="เซ็ต" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="6,0,8,0"/>
+                            <StackPanel x:Name="PnlDpsSets" Orientation="Horizontal"/>
                         </StackPanel>
                         <TextBlock x:Name="TxtDpsSince" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,14,12">
+                        <StackPanel x:Name="PnlDpsView" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                            <Button x:Name="BtnDpsOver" Content="เซฟทับ" Click="DpsOver_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
+                            <Button Content="ลบ" Click="DpsDelete_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtDpsSets" Style="{StaticResource Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <Grid Margin="0,0,14,0">

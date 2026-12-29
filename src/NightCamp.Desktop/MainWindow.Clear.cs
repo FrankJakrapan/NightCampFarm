@@ -340,7 +340,7 @@ public partial class MainWindow
         int book = shop.Count(x => x.To == ClearTo.Book);
         var body = (shop.Count > 0 ? $"เข้ารายการขายลุงโกโก้ {shop.Count} ชิ้น" + (book > 0 ? $"\nในนี้ {book} ชิ้นใส่สมุดสะสมก่อน (ชิ้นที่ใส่จะหายไป) ใส่ไม่ได้ค่อยขาย" : "") + "\nยังไม่ขายจนกว่าจะกดขายในหน้ากระเป๋าและคลัง\n\n" : "")
             + (market.Count > 0 ? $"เข้าคิววางขายตลาดกลาง {market.Count} ชิ้น ราคา{AskNote(market)}\n" + string.Join("\n", market.Take(10).Select(x => $"• {x.Item.Name}  {AskFor(x).Price:N0}{(AskFor(x).Low ? " ⚠" : "")}"))
-                + (market.Count > 10 ? $"\nและอีก {market.Count - 10} ชิ้น" : "") + "\nแอปวางขายให้เองตอนตัวละครอยู่แคมป์ และเสียมัดจำตอนวาง · แก้ราคาหรือเอาออกได้ในแท็บตลาดกลาง\n\n" : "") + "เพิ่มเลยไหม?";
+                + (market.Count > 10 ? $"\nและอีก {market.Count - 10} ชิ้น" : "") + "\nแอปวางขายให้ตอนไปซื้อขายที่ลุงโกโก้ และเสียมัดจำตอนวาง · แก้ราคาหรือเอาออกได้ในแท็บตลาดกลาง\n\n" : "") + "เพิ่มเลยไหม?";
         if (AppDialog.Show(this, body, "เคลียร์ของ", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (QueueClear(bag, picked) is not { } q) return;
         if (q.Sell.Count > 0) ShowSellPicks(); else RenderClear();

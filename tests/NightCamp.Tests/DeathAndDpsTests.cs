@@ -251,4 +251,35 @@ public class DeathAndDpsTests : IDisposable
         store.Take("ก");
         Assert.Equal(3, DpsStore.Load(file)!.Damage);
     }
+
+    [Fact]
+    public void DpsSets_SaveReplaceDelete_AndFollowTheCharacter()
+    {
+        var file = DpsSets.PathNextTo(StatePath);
+        Assert.Empty(DpsSets.Load(file));
+        Assert.True(DpsSets.Put(file, 10, Batch(100, 900, 4), Start));
+        Assert.True(DpsSets.Put(file, 1, Batch(1, 2, 3), Start));
+        Assert.False(DpsSets.Put(file, 0, Batch(1, 2, 3), Start));
+        Assert.False(DpsSets.Put(file, 11, Batch(1, 2, 3), Start));
+        Assert.Equal([1, 10], DpsSets.Load(file).Select(x => x.Slot));
+        var ten = DpsSets.Load(file)[1];
+        Assert.Equal((Start, 250.0, 0.0, 900L), (ten.At, ten.Stats.Average, ten.Stats.Now, ten.Stats.MaxCrit!.Damage));
+
+        // เซฟทับเปลี่ยนเฉพาะช่องนั้น · ลบแล้วช่องอื่นยังอยู่ · เริ่มนับใหม่ไม่ล้าง
+        DpsSets.Put(file, 1, Batch(5, 5, 1), Start.AddHours(1));
+        Assert.Equal([10.0, 250.0], DpsSets.Load(file).Select(x => x.Stats.Average));
+        DpsStore.Save(DpsStore.PathNextTo(StatePath), null);
+        DpsSets.Put(file, 1, null, Start);
+        Assert.Equal(10, Assert.Single(DpsSets.Load(file)).Slot);
+
+        // ย้ายตามตัวละคร
+        var store = new StateStore(StatePath);
+        store.Keep("ก");
+        Assert.Empty(DpsSets.Load(file));
+        store.Take("ก");
+        Assert.Single(DpsSets.Load(file));
+
+        File.WriteAllText(file, "เสีย");
+        Assert.Empty(DpsSets.Load(file));
+    }
 }

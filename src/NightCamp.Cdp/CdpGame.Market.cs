@@ -257,8 +257,8 @@ public sealed partial class CdpGame
     }
 
     /// <summary>
-    /// วางขายของในคิวทีละรายการ (ยืนอยู่ที่ร้านลุงโกโก้แล้ว) · ของที่ไปอยู่ในคลัง เบิกเข้ากระเป๋าก่อน
-    /// ชั้นวางของเราเต็ม = ที่เหลือรอรอบหน้า · ไม่ซื้อ ไม่ถอน ไม่แตะรายการที่วางอยู่แล้ว
+    /// วางขายของในคิวทีละรายการ (ยืนอยู่ที่ร้านลุงโกโก้แล้ว) · ดูช่องว่างก่อน แล้วเบิกจากคลังเท่าที่วางได้
+    /// ชั้นวางของเราเต็ม = ที่เหลือรอรอบหน้า อยู่ในคลังต่อ · ไม่ซื้อ ไม่ถอน ไม่แตะรายการที่วางอยู่แล้ว
     /// </summary>
     async Task<MarketPostResult> PostMarket(IReadOnlyList<MarketOrder> orders, CancellationToken ct)
     {
@@ -271,6 +271,60 @@ public sealed partial class CdpGame
         var who = orders[0].Character;
         await CloseWindows(ct);
 
+        var slots = await EvalAsync<string>($"{MarketSlotsJs}({JsonSerializer.Serialize(who)})", ct, awaitPromise: true);
+        var s = string.IsNullOrEmpty(slots) ? default(JsonElement?) : JsonDocument.Parse(slots).RootElement;
+        if (s is not { } free0 || free0.TryGetProperty("why", out _))
+        {
+            var why = s is { } e0 && e0.TryGetProperty("why", out var w) ? w.GetString() : null;
+            foreach (var o in orders) waiting[o.Ref] = why ?? "ตลาดกลางไม่ตอบ";
+            return new(listed, gone, failed, waiting, depositTotal);
+        }
+        int free = Math.Max(0, free0.GetProperty("limit").GetInt32() - free0.GetProperty("open").GetInt32());
+        // เบิกจากคลังเท่าที่มีช่องว่างให้วางเท่านั้น ที่เหลืออยู่ในคลังต่อ (ไม่เอามากองในตัว)
+        for (int next = 0; next < orders.Count;)
+        {
+            var batch = orders.Skip(next).Take(free).ToList();
+            next += batch.Count;
+            if (batch.Count > 0) await PullForMarket(batch, ct);
+            var inStore = batch.Count > 0 ? await OnlyInStore(batch, ct) : [];
+            foreach (var o in batch)
+            {
+                if (inStore.Contains(o.Ref)) { waiting[o.Ref] = "เบิกจากคลังไม่ได้ (กระเป๋าอาจเต็ม)"; continue; }
+                if (await PostOnScreen(o, ct) is not { } js)
+                {
+                    // กดในหน้าตลาดไม่ได้ และยังไม่ได้ยืนยันอะไรไป: วางด้วยคำสั่งของเกม ซึ่งบอกเหตุผลที่วางไม่ได้ด้วย
+                    await CloseWindows(ct);
+                    await SellPause(ct);
+                    js = await PostDirect(o, ct);
+                }
+                if (string.IsNullOrEmpty(js)) { waiting[o.Ref] = "เกมไม่ตอบ"; continue; }
+                var e = JsonDocument.Parse(js).RootElement;
+                if (e.TryGetProperty("ok", out _))
+                {
+                    long n = e.GetProperty("n").GetInt64(), dep = e.GetProperty("deposit").GetInt64();
+                    depositTotal += Math.Max(0, dep);
+                    listed[o.Ref] = $"{n:N0} ชิ้น ชิ้นละ {o.Price:N0}" + (n < o.Count ? $" (มีจริง {n:N0} จาก {o.Count:N0})" : "") + $" · มัดจำ {dep:N0}";
+                    free--;
+                }
+                else if (e.TryGetProperty("gone", out _)) gone.Add(o.Ref);
+                else
+                {
+                    var why = e.TryGetProperty("why", out var w) ? w.GetString() ?? "วางขายไม่สำเร็จ" : "วางขายไม่สำเร็จ";
+                    if (e.TryGetProperty("wait", out var wt) && wt.GetBoolean()) waiting[o.Ref] = why; else failed[o.Ref] = why;
+                }
+            }
+            // ช่องเต็ม หรือมีชิ้นที่ยังวางไม่ได้ตอนนี้: ไม่เบิกเพิ่ม ที่เหลือรอรอบหน้า
+            if (free > 0 && !batch.Any(o => waiting.ContainsKey(o.Ref))) continue;
+            foreach (var o in orders.Skip(next)) waiting[o.Ref] = free <= 0 ? "ชั้นวางของเราเต็มแล้ว" : "รอวางรอบหน้า";
+            break;
+        }
+        await CloseWindows(ct);
+        return new(listed, gone, failed, waiting, depositTotal);
+    }
+
+    /// <summary>เตรียมของที่จะวางให้อยู่ในกระเป๋า: ปลดล็อก แล้วเบิกจากคลัง (วางขายได้เฉพาะของในกระเป๋า)</summary>
+    async Task PullForMarket(IReadOnlyList<MarketOrder> orders, CancellationToken ct)
+    {
         // อุปกรณ์ที่ถูกฝากคลังไประหว่างรอ: เบิกกลับมาก่อน (วางขายได้เฉพาะของในกระเป๋า)
         var stored = await EvalAsync<List<long>>($"((us) => {{ const p = window.__nc && window.__nc.game && window.__nc.game.player; return p && NC.GEAR ? NC.GEAR.store(p).filter(c => us.includes(c.u)).map(c => c.u) : []; }})({JsonSerializer.Serialize(orders.Where(o => o.K == "item").Select(o => o.U))})", ct) ?? [];
         // ชิ้นที่ล็อกไว้ในเกม (ผู้ใช้เลือกขายเอง): ปลดล็อกก่อน ทั้งอุปกรณ์และวัสดุ ด้วยคำสั่งปลดล็อกของเกม
@@ -281,7 +335,7 @@ public sealed partial class CdpGame
               return K.many(g, u2, m2, false) === false ? 0 : u2.length + m2.length; })({{JsonSerializer.Serialize(orders.Where(o => o.K == "item").Select(o => o.U))}}, {{JsonSerializer.Serialize(orders.Where(o => o.K == "mat").Select(o => o.Id))}})
             """, ct);
         if (unlocked > 0) await Wait(1500, ct);
-        if (stored.Count > 0) { await WithdrawOnScreen(stored, ct); await Wait(800, ct); await CloseWindows(ct); }
+        if (stored.Count > 0) { await CloseWindows(ct); await WithdrawOnScreen(stored, ct); await Wait(800, ct); await CloseWindows(ct); }
         // วัสดุ: ในกระเป๋ามีไม่ครบที่ตั้งไว้ เบิกส่วนที่ขาดจากคลัง (เท่าที่มี)
         foreach (var o in orders.Where(o => o.K == "mat"))
         {
@@ -289,48 +343,13 @@ public sealed partial class CdpGame
             var need = await EvalAsync<long>($"(() => {{ const p = window.__nc.game.player; return Math.min(Math.max(0, {o.Count} - ((p.mats || {{}})[{key}] || 0)), (p.matStore || {{}})[{key}] || 0); }})()", ct);
             if (need > 0 && await EvalAsync<bool>($"!!(NC.MatStore && NC.MatStore.send && NC.Shop && (NC.Shop.canStock || NC.Shop.canTrade)(NC.game) && NC.MatStore.send('take', {key}, {need}))", ct)) await Wait(1500, ct);
         }
-
-        var slots = await EvalAsync<string>($"{MarketSlotsJs}({JsonSerializer.Serialize(who)})", ct, awaitPromise: true);
-        int free = orders.Count;
-        if (!string.IsNullOrEmpty(slots))
-        {
-            var s = JsonDocument.Parse(slots).RootElement;
-            if (s.TryGetProperty("why", out var w))
-            {
-                foreach (var o in orders) waiting[o.Ref] = w.GetString() ?? "ตลาดกลางไม่ตอบ";
-                return new(listed, gone, failed, waiting, depositTotal);
-            }
-            free = Math.Max(0, s.GetProperty("limit").GetInt32() - s.GetProperty("open").GetInt32());
-        }
-        foreach (var o in orders)
-        {
-            if (free <= 0) { waiting[o.Ref] = "ชั้นวางของเราเต็มแล้ว"; continue; }
-            if (await PostOnScreen(o, ct) is not { } js)
-            {
-                // กดในหน้าตลาดไม่ได้ และยังไม่ได้ยืนยันอะไรไป: วางด้วยคำสั่งของเกม ซึ่งบอกเหตุผลที่วางไม่ได้ด้วย
-                await CloseWindows(ct);
-                await SellPause(ct);
-                js = await PostDirect(o, ct);
-            }
-            if (string.IsNullOrEmpty(js)) { waiting[o.Ref] = "เกมไม่ตอบ"; continue; }
-            var e = JsonDocument.Parse(js).RootElement;
-            if (e.TryGetProperty("ok", out _))
-            {
-                long n = e.GetProperty("n").GetInt64(), dep = e.GetProperty("deposit").GetInt64();
-                depositTotal += Math.Max(0, dep);
-                listed[o.Ref] = $"{n:N0} ชิ้น ชิ้นละ {o.Price:N0}" + (n < o.Count ? $" (มีจริง {n:N0} จาก {o.Count:N0})" : "") + $" · มัดจำ {dep:N0}";
-                free--;
-            }
-            else if (e.TryGetProperty("gone", out _)) gone.Add(o.Ref);
-            else
-            {
-                var why = e.TryGetProperty("why", out var w) ? w.GetString() ?? "วางขายไม่สำเร็จ" : "วางขายไม่สำเร็จ";
-                if (e.TryGetProperty("wait", out var wt) && wt.GetBoolean()) waiting[o.Ref] = why; else failed[o.Ref] = why;
-            }
-        }
-        await CloseWindows(ct);
-        return new(listed, gone, failed, waiting, depositTotal);
     }
+
+    /// <summary>รายการที่เบิกไม่สำเร็จ ของยังอยู่ในคลังทั้งหมด (ห้ามนับว่าไม่มีของแล้ว)</summary>
+    async Task<HashSet<string>> OnlyInStore(IReadOnlyList<MarketOrder> orders, CancellationToken ct) =>
+        [.. await EvalAsync<List<string>>("((list) => { const p = window.__nc && window.__nc.game && window.__nc.game.player, W = NC.GEAR; if (!p || !W || !W.store) return [];"
+            + " return list.filter(([ref, k, id, u]) => k === 'item' ? !W.bag(p).some(c => String(c.u) === u) && W.store(p).some(c => String(c.u) === u) : k === 'mat' ? !((p.mats || {})[id] > 0) && (p.matStore || {})[id] > 0 : false).map(x => x[0]); })"
+            + $"({JsonSerializer.Serialize(orders.Select(o => new[] { o.Ref, o.K, o.Id, o.U.ToString() }))})", ct) ?? []];
 
     Task<string?> PostDirect(MarketOrder o, CancellationToken ct) =>
         EvalAsync<string>($"{MarketPostJs}({JsonSerializer.Serialize(new { who = o.Character, k = o.K, id = o.Id, u = o.U.ToString(), n = o.Count, price = o.Price })})", ct, awaitPromise: true);

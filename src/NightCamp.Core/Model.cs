@@ -338,7 +338,11 @@ public sealed record PressArtsCmd(IReadOnlyList<string> Ids) : GameCommand("ก�
 public sealed record SetAutoPotionCmd(double HpFraction) : GameCommand($"ตั้ง AUTO ให้ดื่มยาแดงเมื่อ HP ต่ำกว่า {HpFraction * 100:0}%");
 
 /// <summary>ไปขายเฉพาะของที่ผู้ใช้เลือกไว้ในลิสต์ (หน้ากระเป๋าและคลัง) ไม่ซื้อยา ไม่ขายอย่างอื่น</summary>
-public sealed record SellPicksCmd(MapRef Camp, IReadOnlyList<SellPick> Picks) : GameCommand($"ขายของในลิสต์ {Picks.Count} รายการให้ลุงโกโก้" + (Picks.Count(p => p.Book) is > 0 and var n ? $" (ใส่สมุดสะสมก่อน {n})" : ""));
+public sealed record SellPicksCmd(MapRef Camp, IReadOnlyList<SellPick> Picks) : GameCommand($"ขายของในลิสต์ {Picks.Count} รายการให้ลุงโกโก้" + (Picks.Count(p => p.Book) is > 0 and var n ? $" (ใส่สมุดสะสมก่อน {n})" : ""))
+{
+    /// <summary>คิววางขายในตลาดกลาง: ขายของให้ลุงโกโก้เสร็จแล้ววางต่อในเที่ยวเดียวกัน</summary>
+    public IReadOnlyList<MarketOrder> MarketOrders { get; init; } = [];
+}
 
 /// <summary>ไปยืนข้างลุงโกโก้ เปิดหน้าคลัง ฝากของที่ผู้ใช้เลือก (Put · null = ไม่ฝาก) แล้วอ่านของในคลังและกระเป๋า (ไม่ซื้อ ไม่ขาย)</summary>
 public sealed record CheckStoreCmd(MapRef Camp, IReadOnlyList<DepositPick>? Put = null)

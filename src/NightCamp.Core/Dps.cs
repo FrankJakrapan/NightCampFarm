@@ -70,6 +70,37 @@ public sealed record DpsStats
         .OrderByDescending(x => x.Damage).ToList();
 }
 
+/// <summary>ผล DPS ที่เซฟไว้ในช่องหนึ่ง (1–10) เอาไว้เทียบชุดของ</summary>
+public sealed record DpsSet(int Slot, DateTimeOffset At, DpsStats Stats);
+
+/// <summary>ช่องเซฟผล DPS 1–10 ในไฟล์ dps-sets.json แยกตามตัวละคร · กดเริ่มนับใหม่ไม่ล้าง</summary>
+public static class DpsSets
+{
+    public const int Max = 10;
+
+    public static string PathNextTo(string statePath) => Path.Combine(Path.GetDirectoryName(statePath) ?? ".", "dps-sets.json");
+
+    public static List<DpsSet> Load(string path)
+    {
+        try
+        {
+            var got = File.Exists(path) ? JsonSerializer.Deserialize<List<DpsSet?>>(File.ReadAllText(path)) : null;
+            return [.. (got ?? []).OfType<DpsSet>().Where(x => x.Slot is >= 1 and <= Max && x.Stats != null).DistinctBy(x => x.Slot).OrderBy(x => x.Slot)];
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException) { return []; }
+    }
+
+    /// <summary>เซฟลงช่อง (ทับของเดิมในช่องนั้น) · stats null = ลบช่อง · false = เขียนไฟล์ไม่ได้</summary>
+    public static bool Put(string path, int slot, DpsStats? stats, DateTimeOffset now)
+    {
+        if (slot is < 1 or > Max) return false;
+        var all = Load(path).Where(x => x.Slot != slot).ToList();
+        if (stats != null) all.Add(new(slot, now, stats with { Now = 0 }));
+        try { AtomicFile.WriteAllText(path, JsonSerializer.Serialize(all.OrderBy(x => x.Slot))); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+}
+
 /// <summary>ไฟล์ dps.json แยกตามตัวละคร (ย้ายตามตัวเหมือนผลทดสอบแมป) · เริ่มคืนใหม่ไม่ล้าง กดเริ่มนับใหม่ในหน้า DPS เท่านั้น</summary>
 public static class DpsStore
 {
