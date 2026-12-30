@@ -10,14 +10,8 @@ public sealed partial class Engine
     /// <summary>ไฟล์สื่อสารกลางระหว่าง 2 จอ (null = ไม่ได้เปิดใช้)</summary>
     public PartySyncStore? PartySync { get; set; }
 
-    /// <summary>ห้องข้ามเครื่อง ใช้แทนไฟล์กลางเมื่อตั้งว่าอยู่คนละเครื่อง</summary>
-    public PartyCloud? PartyCloud { get; set; }
-
-    public void StopPartySync()
-    {
+    public void StopPartySync() =>
         PartySync?.MarkStopped(State.Character ?? _s.CharacterName, _clock.UtcNow);
-        PartyCloud?.MarkStopped(_clock.UtcNow);
-    }
 
     void SyncPartyState(Observation obs, DateTimeOffset now)
     {
@@ -33,7 +27,7 @@ public sealed partial class Engine
             if (obs.Screen == GameScreen.InGame && !string.IsNullOrWhiteSpace(self))
             {
                 var target = _boss is { } tb ? BossMap(tb) : FarmTarget;
-                var state = new PartyLeaderState(
+                PartySync.PublishLeader(new PartyLeaderState(
                     Character: self,
                     Channel: obs.Channel,
                     TargetMap: target,
@@ -43,13 +37,11 @@ public sealed partial class Engine
                     AtCamp: IsCamp(obs.MapName),
                     BossHunting: _boss != null,
                     Running: true,
-                    UpdatedUtc: now);
-                PartySync.PublishLeader(state);
-                PartyCloud?.Publish(state);
+                    UpdatedUtc: now));
             }
             return;
         }
-        _followLeader = PartyCloud is { On: true } cloud ? cloud.GetLeader(now) : PartySync.GetLeader(_s.PartyLeaderName, self, now);
+        _followLeader = PartySync.GetLeader(_s.PartyLeaderName, self, now);
         var nextMap = _followLeader?.TargetMap?.Name;
         if (_followPrevMap != null && nextMap != null && _followPrevMap != nextMap)
         {
@@ -68,13 +60,6 @@ public sealed partial class Engine
     (string, GameCommand?, (string, ExpectKind, string?, TimeSpan)?)? FollowWaitStep(Observation o, DateTimeOffset now)
     {
         if (_s.PartySync != PartySyncMode.Follower || _followLeader != null) return null;
-        if (PartyCloud is { On: true } cloud)
-        {
-            // เพิ่งเริ่ม ยังไม่ได้คำตอบแรกจากห้อง: อยู่เฉย ๆ ก่อน ไม่รีบวาร์ปกลับแคมป์
-            if (!cloud.Answered) return ("ลูกตี้ · กำลังเชื่อมห้องปาร์ตี้", null, null);
-            var why = $"ลูกตี้ · รอหัวตี้อีกเครื่อง · {cloud.Status}";
-            return IsCamp(o.MapName) ? (why, null, null) : ToCamp(why, now);
-        }
         var label = string.IsNullOrWhiteSpace(_s.PartyLeaderName) ? "หัวตี้อีกจอ" : _s.PartyLeaderName.Trim();
         if (!IsCamp(o.MapName))
             return ToCamp($"ลูกตี้ · รอสัญญาณจาก {label} · วาร์ปกลับแคมป์รอ", now);

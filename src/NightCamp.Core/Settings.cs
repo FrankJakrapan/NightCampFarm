@@ -182,14 +182,6 @@ public sealed class AppSettings
     public bool PartyWarpViaFriend { get; set; } = true;
     /// <summary>ลูกตี้ย้าย CH ตามหัวตี้อัตโนมัติเมื่ออยู่นอก CH หัวตี้</summary>
     public bool PartyFollowChannel { get; set; } = true;
-    /// <summary>หัวตี้กับลูกตี้อยู่คนละเครื่อง: เชื่อมผ่านห้องบน Cloudflare (<see cref="PartyCloud"/>) แทนไฟล์ในเครื่อง</summary>
-    public bool PartyCloudOn { get; set; }
-    /// <summary>(หัวตี้) ที่อยู่เซิร์ฟเวอร์ห้อง</summary>
-    public string PartyCloudServer { get; set; } = "";
-    /// <summary>(หัวตี้) รหัสลับสำหรับส่งสถานะ · ห้ามส่งให้ใคร เพื่อนใช้รหัสห้องที่คำนวณจากตัวนี้</summary>
-    public string PartyCloudKey { get; set; } = "";
-    /// <summary>(ลูกตี้) รหัสห้องที่ได้จากหัวตี้</summary>
-    public string PartyCloudInvite { get; set; } = "";
     /// <summary>เปิดใช้พรีเซ็ทปาร์ตี้ + ชวน/รับตี้กลับอัตโนมัติเมื่อปาร์ตี้หลุด</summary>
     public bool PartyAutoRejoin { get; set; }
     /// <summary>(ฝั่งหัวตี้) รายชื่อลูกตี้ที่จะชวนกลับอัตโนมัติ คั่นด้วยจุลภาค เช่น "Z3ez"</summary>

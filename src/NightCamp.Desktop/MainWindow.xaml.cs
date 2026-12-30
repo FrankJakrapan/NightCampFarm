@@ -205,10 +205,7 @@ public partial class MainWindow : Window
             var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.UIThread.Post(() => AddLogLine(line));
-            if (_cloud != null) await _cloud.DisposeAsync(); // ค้างจากรอบที่เริ่มไม่สำเร็จ
-            _cloud = new PartyCloud(_settings, _clock);
-            _cloud.Start();
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath), PartyCloud = _cloud };
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
             _engine.StoreChecked += r => Dispatcher.UIThread.Post(() => StoreChecked(r));
             _engine.MailRead += m => Dispatcher.UIThread.Post(() => TakeMail(m));
             _engine.DailyRead += d => Dispatcher.UIThread.Post(() => TakeDaily(d));
@@ -259,8 +256,6 @@ public partial class MainWindow : Window
         if (_engine != null)
             try { using var rc = new CancellationTokenSource(TimeSpan.FromSeconds(4)); await _engine.ReleaseGameAsync(rc.Token); } catch { }
         _engine?.Shutdown(reason);
-        if (_cloud != null) await _cloud.DisposeAsync(); // บอกลูกตี้ว่าหยุดแล้ว
-        _cloud = null;
         _log?.Dispose();
         if (_cdp != null) await _cdp.DisposeAsync();
         _runner = null;
@@ -434,7 +429,6 @@ public partial class MainWindow : Window
     void ShowTick(TickReport r)
     {
         TxtSeen.Text = r.Seen;
-        if (_cloud is { On: true, Status.Length: > 0 }) TxtPartyCloud.Text = _cloud.Status;
         TxtPlan.Text = r.Plan;
         _lastSeen = r.Observation; _lastPlanText = r.Plan; _lastTickAt = DateTimeOffset.UtcNow; _fault = null;
         ShowLive(r.Observation);
@@ -595,7 +589,6 @@ public partial class MainWindow : Window
         TbPartyLeader.Text = s.PartyLeaderName;
         CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
         CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
-        LoadPartyCloud(s);
         TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
         TbHopWait.Text = s.HopWaitAtCampSeconds.ToString();
@@ -957,7 +950,6 @@ public partial class MainWindow : Window
             s.PartyLeaderName = TbPartyLeader.Text.Trim();
             s.PartyWarpViaFriend = CbPartyWarpFriend.IsChecked == true;
             s.PartyFollowChannel = CbPartyFollowCh.IsChecked == true;
-            SavePartyCloud(s);
             s.HopMinOthers = I(TbHopMinOthers.Text, 1, 20);
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
