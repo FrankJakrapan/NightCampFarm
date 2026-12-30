@@ -1003,6 +1003,12 @@
                                                                     </WrapPanel>
                                                                 </Border>
                                                                 <TextBlock Text="ปิด = เล่นแยกปกติ · หัวตี้ = ส่งแมป (รวมแมปย้ายโควต้า) และ CH ให้จอลูกตี้ (ไม่นับคนในตี้เวลาตรวจย้าย CH)" Classes="label" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                <CheckBox x:Name="CbPartyBoss" Classes="switch" IsVisible="{Binding !#RbPartyOff.IsChecked}" Margin="0,0,0,12">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="ล่าบอสปาร์ตี้" TextWrapping="Wrap"/>
+                                                                        <TextBlock Text="หัวตี้ออกไปหาบอสที่เลือกไว้คนเดียว เจอตัวแล้วค่อยเรียกลูกตี้วาร์ปตาม ระหว่างนั้นลูกตี้ฟาร์มแมปเดิมรอ ไม่เสียค่าวาร์ปถ้าไม่เจอบอส · ต้องเปิดทั้งสองจอ และเปิดล่าบอสที่จอหัวตี้" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                                                                    </StackPanel>
+                                                                </CheckBox>
                                                                 <StackPanel IsVisible="{Binding #RbPartyFollower.IsChecked}">
                                                                     <TextBlock Text="ชื่อตัวละครหัวตี้ (เว้นว่าง = หาจากจอหัวตี้อีกจอให้อัตโนมัติ)" Classes="flabel"/>
                                                                     <TextBox x:Name="TbPartyLeader" Margin="0,0,0,12"/>

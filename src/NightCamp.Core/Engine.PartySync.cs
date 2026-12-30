@@ -13,17 +13,42 @@ public sealed partial class Engine
     public void StopPartySync() =>
         PartySync?.MarkStopped(State.Character ?? _s.CharacterName, _clock.UtcNow);
 
+    /// <summary>ลูกตี้ในโหมดล่าบอสปาร์ตี้ (เปิดทั้งสองจอ): ล่าเฉพาะตัวที่หัวตี้เรียก ไม่ใช้รายการบอสของตัวเอง</summary>
+    bool PartyBossFollower => _s.PartySync == PartySyncMode.Follower && _s.PartyBossHunt && _followLeader?.PartyBoss == true;
+
+    /// <summary>แมปที่ลูกตี้ต้องไป: ปกติ = แมปของหัวตี้ · ล่าบอสปาร์ตี้ = แมปฟาร์มเดิม จนกว่าหัวตี้จะเจอบอสแล้วเรียก</summary>
+    MapRef? FollowTarget => _s.PartySync != PartySyncMode.Follower || _followLeader is not { } l ? null
+        : !PartyBossFollower ? l.TargetMap
+        : _boss != null && l.BossCall is { } c && c.Boss.Key == _boss.Key ? c.Map
+        : l.FarmMap ?? l.TargetMap;
+
+    /// <summary>บอสที่หัวตี้เรียกให้ไปช่วยตอนนี้ · Area = null: รู้แมปแน่แล้ว ไม่ต้องไล่ดูทั้งย่าน</summary>
+    BossInfo? CalledBoss(DateTimeOffset now)
+    {
+        if (_followLeader?.BossCall is not { } c || !c.Boss.LiveAt(now) || State.BossSkip.ContainsKey(c.Boss.Key)) return null;
+        return c.Boss with { MapId = c.Map.Id ?? c.Boss.MapId, MapName = c.Map.Name, Area = null };
+    }
+
+    string FollowText(PartyLeaderState l, MapRef target) =>
+        !PartyBossFollower ? $"ตามหัวตี้ {l.Character} ({target.Name})"
+        : _boss is { } b ? $"ล่าบอสปาร์ตี้ {b.Name} · หัวตี้ {l.Character} เจอแล้วที่ {target.Name}"
+        : l.BossHunting ? $"ฟาร์มรอที่ {target.Name} · หัวตี้ {l.Character} กำลังหาบอส"
+        : $"ตามหัวตี้ {l.Character} ({target.Name})";
+
+    /// <summary>ลูกตี้อ่านสถานะหัวตี้ก่อนเลือกบอส จะได้ไปตามสัญญาณในรอบเดียวกัน</summary>
+    void ReadPartyLeader(Observation obs, DateTimeOffset now)
+    {
+        if (PartySync == null || _s.PartySync != PartySyncMode.Follower) { _followLeader = null; return; }
+        var self = obs.CharName is { Length: > 0 } cn ? cn : State.Character ?? _s.CharacterName;
+        _followLeader = PartySync.GetLeader(_s.PartyLeaderName, self, now);
+    }
+
     void SyncPartyState(Observation obs, DateTimeOffset now)
     {
-        if (PartySync == null || _s.PartySync == PartySyncMode.Off)
-        {
-            _followLeader = null;
-            return;
-        }
+        if (PartySync == null || _s.PartySync == PartySyncMode.Off) return;
         var self = obs.CharName is { Length: > 0 } cn ? cn : State.Character ?? _s.CharacterName;
         if (_s.PartySync == PartySyncMode.Leader)
         {
-            _followLeader = null;
             if (obs.Screen == GameScreen.InGame && !string.IsNullOrWhiteSpace(self))
             {
                 var target = _boss is { } tb ? BossMap(tb) : FarmTarget;
@@ -37,15 +62,17 @@ public sealed partial class Engine
                     AtCamp: IsCamp(obs.MapName),
                     BossHunting: _boss != null,
                     Running: true,
-                    UpdatedUtc: now));
+                    UpdatedUtc: now,
+                    PartyBoss: _s.PartyBossHunt,
+                    FarmMap: FarmTarget,
+                    BossCall: _s.PartyBossHunt && _boss is { } called && State.BossEverSeen ? new(called, target) : null));
             }
             return;
         }
-        _followLeader = PartySync.GetLeader(_s.PartyLeaderName, self, now);
-        var nextMap = _followLeader?.TargetMap?.Name;
+        var nextMap = FollowTarget?.Name;
         if (_followPrevMap != null && nextMap != null && _followPrevMap != nextMap)
         {
-            if (State.FarmingMap != null) EndFarm($"หัวตี้ย้ายแมปไป {nextMap}");
+            if (State.FarmingMap != null) EndFarm($"ตามหัวตี้ไป {nextMap}");
             State.LeftFarmMap ??= _followPrevMap;
             if (State.StuckStep is "travel" or "friend-warp")
             {

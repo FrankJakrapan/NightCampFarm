@@ -163,7 +163,7 @@ public sealed partial class Engine
         return (what + " · ไปหาลุงโกโก้", new CheckStoreCmd(_s.CampMap, put), ("store-check", ExpectKind.AtCamp, null, TimeSpan.FromSeconds(20)));
     }
 
-    MapRef Target => _s.PartySync == PartySyncMode.Follower && _followLeader?.TargetMap is { } tm
+    MapRef Target => FollowTarget is { } tm
         ? tm
         : (_boss is { } tb ? BossMap(tb) : FarmTarget);
     MapRef? _bossMap;
@@ -238,7 +238,7 @@ public sealed partial class Engine
     bool IsCamp(string? map) => map != null && _s.CampNames.Contains(map);
     bool IsKnownFarmMap(string? map) => map != null &&
         (map == _s.MainMap.Name || map == State.AutoMain?.Name || map == State.QuotaMap?.Name || _s.BackupMaps.Any(b => b.Name == map) || map == State.LeftFarmMap
-         || (_s.PartySync == PartySyncMode.Follower && (map == _followLeader?.TargetMap?.Name || map == _followPrevMap))
+         || (_s.PartySync == PartySyncMode.Follower && (map == FollowTarget?.Name || map == _followPrevMap))
          || State.MapStats.ContainsKey(map) || State.TestQueue?.Any(m => m.Name == map) == true
          || (_s.BossHuntOn || SeasonWantsBoss) && State.BossList?.Any(b => b.MapName == map || b.Area?.Any(a => a.Name == map) == true) == true);
 
@@ -366,6 +366,7 @@ public sealed partial class Engine
         if (obs.Screen == GameScreen.InGame && !obs.IsDead) { await MaybeReadSeasonAsync(now, ct); await MaybeReadBossesAsync(now, ct); await MaybeReadMapBookAsync(obs, now, ct); await MaybeReadBossWikiAsync(now, ct); await MaybeReadDungeonsAsync(obs, now, ct); await MaybeReadMonBookAsync(now, ct); await MaybeReadMatEconomyAsync(now, ct); }
         CheckMatQuota(now);
         _fightBoss = obs.Screen == GameScreen.InGame && !obs.IsDead && obs.FightingBoss is { Length: > 0 } fid ? (fid, obs.FightingBossName ?? fid) : null;
+        ReadPartyLeader(obs, now);
         UpdateBoss(now);
         UpdateAvoid(obs, now);
         SyncPartyState(obs, now);
@@ -1082,7 +1083,7 @@ public sealed partial class Engine
         if (FollowWaitStep(o, now) is { } fwait) return fwait;
 
         var target = Target;
-        var goalText = _s.PartySync == PartySyncMode.Follower && _followLeader is { } fl ? $"ตามหัวตี้ {fl.Character} ({target.Name})"
+        var goalText = _s.PartySync == PartySyncMode.Follower && _followLeader is { } fl ? FollowText(fl, target)
             : _boss is { } gb ? $"ล่าบอส {gb.Name}" + (gb.Area is { Count: > 0 } ga ? $" ย่าน{gb.MapName} แมป {Math.Min(State.BossAreaIndex + 1, ga.Count)}/{ga.Count}" : "") + (gb.End is { } ge ? $" (หมดรอบ {ToLocal(ge):HH:mm})" : "")
             : State.Avoid is { } ga2 ? $"หลบบอส {ga2.Boss} Lv {ga2.Lv} ที่ {ga2.From} ถึง {ToLocal(ga2.UntilUtc):HH:mm}"
             : State.QuotaMap is { } qtm ? $"แมปโควต้า {qtm.Name}"
@@ -1104,6 +1105,8 @@ public sealed partial class Engine
             State.CampAutoSinceUtc = null;
             if (_boss is { } hb)
             {
+                // ล่าบอสปาร์ตี้: มาถึงแล้วแต่คนละ CH กับหัวตี้ = ไม่เห็นบอสตัวเดียวกัน ย้ายตามก่อน
+                if (PartyBossFollower && _fightBoss == null && FollowChannelStep(o, now, target) is { } bch) return bch;
                 // แมปบอส: ไม่ย้าย CH (คนอื่นมาตีบอสเหมือนกัน) ไม่นับความคืบหน้า · เปิด AUTO/เดินไปหาบอส/เลือกบอสเป็นเป้า ทำในคำสั่งเดียว
                 State.BossArriveUtc ??= now;
                 if (BossSearch(o, now, hb, goalText) is { } bs) return bs;
@@ -1174,7 +1177,7 @@ public sealed partial class Engine
             if (_s.TravelFightBack && o.HpPercent is { } bhp && bhp < _s.MinTravelHpPercent)
                 return ($"{goalText} · HP {bhp:0}% · สู้/กินยาให้ถึง {_s.MinTravelHpPercent}% ก่อนไป {target.Name}", null, null);
             State.OffTargetSinceUtc = null;
-            return ($"{goalText} · ไป {target.Name}", Travel(o, target), ("travel", ExpectKind.MapIs, target.Name, TimeSpan.FromSeconds(240)));
+            return FollowTravelStep(o, now, target, $"{goalText} · ไป {target.Name}");
         }
         if (o.AutoOn && IsKnownFarmMap(o.MapName))
         {
@@ -2562,7 +2565,8 @@ public sealed partial class Engine
     {
         foreach (var k in State.BossSkip.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList()) State.BossSkip.Remove(k);
         // เกมแจ้งว่าแชนแนลนี้ล้มบอสแล้ว (ตารางบอสยังขึ้นว่าเกิดอยู่ เพราะแชนแนลอื่นยังแข่ง): ข้ามถึงจบรอบ ไม่ไปหา
-        if (State.BossList is { } bl)
+        // (ลูกตี้ล่าบอสปาร์ตี้: เชื่อหัวตี้ เพราะตัวเองอาจยังอยู่คนละ CH)
+        if (!PartyBossFollower && State.BossList is { } bl)
             foreach (var d in bl.Where(x => x.DownHere && x.LiveAt(now) && !State.BossSkip.ContainsKey(x.Key)))
             {
                 var until = d.End ?? now + TimeSpan.FromMinutes(30);
@@ -2571,7 +2575,8 @@ public sealed partial class Engine
             }
         BossInfo? want = null;
         bool inHours = _s.BossHoursAllow(ToLocal(now).TimeOfDay);
-        if (_s.BossHuntOn && inHours && State.BossList is { } list && State.TestQueue == null)
+        if (PartyBossFollower) want = CalledBoss(now);
+        else if (_s.BossHuntOn && inHours && State.BossList is { } list && State.TestQueue == null)
             foreach (var p in _s.BossPicks.ToArray())
             {
                 var b = list.FirstOrDefault(x => x.Key == p.Key);
@@ -2581,21 +2586,21 @@ public sealed partial class Engine
             }
         // Auto Season ข้อล้มบอส: ไม่มีบอสที่ผู้ใช้เลือกเกิดอยู่ = บอสเลเวลต่ำสุดที่เกิดอยู่
         bool fromSeason = false;
-        if (want == null && SeasonBossNow(now) is { } sb) { want = sb; fromSeason = true; }
+        if (want == null && !PartyBossFollower && SeasonBossNow(now) is { } sb) { want = sb; fromSeason = true; }
         // ไปล่า/กำลังตีตัวนี้อยู่ แล้วตัวที่ลำดับมาก่อนเกิด (หรือผู้ใช้สลับลำดับ): ทำตัวนี้ให้จบก่อน (ล้ม/หาย/ข้าม/หมดรอบเกิด) ค่อยไปตัวนั้น
-        if (want != null && State.BossKey is { } cur && want.Key != cur && !State.BossSkip.ContainsKey(cur)
+        if (want != null && !PartyBossFollower && State.BossKey is { } cur && want.Key != cur && !State.BossSkip.ContainsKey(cur)
             && State.BossList?.FirstOrDefault(x => x.Key == cur) is { } cb && cb.LiveAt(now) && cb.Start == State.BossRound)
         {
             if (cur == State.SeasonBossKey ? SeasonWantsBoss && SeasonBossCandidates().Any(x => x.Key == cur)
                 : _s.BossHuntOn && inHours && State.TestQueue == null && _s.BossPicks.Any(p => p.Key == cur))
             { want = cb; fromSeason = cur == State.SeasonBossKey; }
         }
-        if (BossWaitsPotions(want, now) || BossRestHolds(want, now)) { want = null; fromSeason = false; }
+        if (BossWaitsPotions(want, now) || !PartyBossFollower && BossRestHolds(want, now)) { want = null; fromSeason = false; }
         if (want?.Key != State.BossKey || want != null && want.Start != State.BossRound)
         {
             if (State.BossKey is { } old && want?.Key != old)
             {
-                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : BossResting(now) ? "พักตีบอส" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : !inHours && old != State.SeasonBossKey ? "นอกช่วงเวลาล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
+                _log.Write("boss_hunt", new { action = "end", key = old, reason = State.BossSkip.ContainsKey(old) ? "ข้ามแล้ว" : PartyBossFollower ? "หัวตี้เลิกเรียกแล้ว" : BossResting(now) ? "พักตีบอส" : old == State.SeasonBossKey ? "จบรอบ Auto Season" : !_s.BossHuntOn ? "ปิดล่าบอส" : !inHours && old != State.SeasonBossKey ? "นอกช่วงเวลาล่าบอส" : want != null ? "บอสตัวที่มาก่อนเกิด" : "หมดรอบเกิด / ไม่มีบอสที่เลือกเกิดอยู่" });
                 // หมดรอบเกิดทั้งที่เห็นบอสยังไม่ล้ม (ข้อเดิม ความคืบหน้าเท่าเดิม) = ตีไม่ลง 1 ครั้ง
                 if (old == State.SeasonBossKey && !State.BossSkip.ContainsKey(old) && State.BossEverSeen
                     && State.Season?.Current is { Kind: "boss" } sc && State.SeasonBossHave == new SeasonMark(sc.No, sc.Have)
@@ -3136,6 +3141,8 @@ public sealed partial class Engine
             if (State.BossSeenUtc is { } seen && now - seen > wait) SkipBoss(b, "บอสหายไปแล้ว (ถูกล้ม)", now);
             return null;
         }
+        // หัวตี้ยังเห็นบอสอยู่: หาต่อ ไม่ข้ามเอง · หัวตี้ล้มบอสหรือข้ามแล้วสัญญาณหายไปเอง
+        if (PartyBossFollower) return null;
         var looked = State.BossLookSinceUtc is { } look ? now - look : TimeSpan.Zero;
         if (b.Area is { Count: > 0 } area)
         {

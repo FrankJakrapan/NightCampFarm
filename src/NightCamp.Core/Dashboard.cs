@@ -228,7 +228,8 @@ public static class Dashboard
     {
         string Hm(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, tz).ToString("HH:mm", CultureInfo.InvariantCulture);
         var rows = new List<DashRow>();
-        if (!s.BossHuntOn) rows.Add(new("บอส", "ปิดล่าบอสอยู่"));
+        if (s is { PartyBossHunt: true, PartySync: PartySyncMode.Follower }) rows.Add(new("บอส", "ล่าบอสปาร์ตี้ · รอหัวตี้เรียก"));
+        else if (!s.BossHuntOn) rows.Add(new("บอส", "ปิดล่าบอสอยู่"));
         else if (s.BossPicks.Count == 0) rows.Add(new("บอส", "ยังไม่ได้เลือกบอส"));
         else if (s.BossRestOn && st?.BossRestUntilUtc is { } rest && rest > now) rows.Add(new("พักตีบอส", $"ถึง {Hm(rest)}"));
         else if (NextBoss(bosses, s, st?.BossSkip, now, current) is { } nb)

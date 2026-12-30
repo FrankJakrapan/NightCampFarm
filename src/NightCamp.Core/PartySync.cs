@@ -15,7 +15,13 @@ public sealed record PartyLeaderState(
     bool AtCamp,
     bool BossHunting,
     bool Running,
-    DateTimeOffset UpdatedUtc);
+    DateTimeOffset UpdatedUtc,
+    bool PartyBoss = false,
+    MapRef? FarmMap = null,
+    PartyBossCall? BossCall = null);
+
+/// <summary>หัวตี้เห็นตัวบอสแล้ว เรียกลูกตี้มาช่วย · Map = แมปที่บอสอยู่จริง (บอสย่านคือแมปที่เจอ)</summary>
+public sealed record PartyBossCall(BossInfo Boss, MapRef Map);
 
 /// <summary>ไฟล์สื่อสารกลางระหว่างแอป 2 จอ (อ่าน-เขียนข้ามโปรเซสด้วย lock + retry)</summary>
 public sealed class PartySyncStore
@@ -41,7 +47,7 @@ public sealed class PartySyncStore
     public void PublishLeader(PartyLeaderState state, bool force = false)
     {
         if (string.IsNullOrWhiteSpace(state.Character)) return;
-        var sig = $"{state.Character}|{state.Channel}|{state.TargetMap?.Name}|{state.TargetMap?.Id}|{state.CurrentMap}|{state.Farming}|{state.AtCamp}|{state.BossHunting}|{state.Running}";
+        var sig = $"{state.Character}|{state.Channel}|{state.TargetMap?.Name}|{state.TargetMap?.Id}|{state.CurrentMap}|{state.Farming}|{state.AtCamp}|{state.BossHunting}|{state.Running}|{state.PartyBoss}|{state.FarmMap?.Name}|{state.BossCall?.Boss.Key}|{state.BossCall?.Boss.Start:O}|{state.BossCall?.Map.Name}";
         lock (_gate)
         {
             if (!force && sig == _lastSig && state.UpdatedUtc - _lastWrite < TimeSpan.FromSeconds(4)) return;

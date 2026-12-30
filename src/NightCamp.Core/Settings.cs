@@ -182,6 +182,8 @@ public sealed class AppSettings
     public bool PartyWarpViaFriend { get; set; } = true;
     /// <summary>ลูกตี้ย้าย CH ตามหัวตี้อัตโนมัติเมื่ออยู่นอก CH หัวตี้</summary>
     public bool PartyFollowChannel { get; set; } = true;
+    /// <summary>ล่าบอสปาร์ตี้ (เปิดทั้งสองจอ): หัวตี้ไปหาบอสคนเดียว เจอแล้วค่อยเรียกลูกตี้วาร์ปตาม · ลูกตี้ฟาร์มแมปเดิมรอ</summary>
+    public bool PartyBossHunt { get; set; }
     /// <summary>เปิดใช้พรีเซ็ทปาร์ตี้ + ชวน/รับตี้กลับอัตโนมัติเมื่อปาร์ตี้หลุด</summary>
     public bool PartyAutoRejoin { get; set; }
     /// <summary>(ฝั่งหัวตี้) รายชื่อลูกตี้ที่จะชวนกลับอัตโนมัติ คั่นด้วยจุลภาค เช่น "Z3ez"</summary>

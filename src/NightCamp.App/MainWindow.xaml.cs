@@ -523,6 +523,7 @@ public partial class MainWindow : Window
         TbPartyLeader.Text = s.PartyLeaderName;
         CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
         CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
+        CbPartyBoss.IsChecked = s.PartyBossHunt;
         LoadPartyExtras();
         TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
@@ -938,6 +939,7 @@ public partial class MainWindow : Window
             s.PartyLeaderName = TbPartyLeader.Text.Trim();
             s.PartyWarpViaFriend = CbPartyWarpFriend.IsChecked == true;
             s.PartyFollowChannel = CbPartyFollowCh.IsChecked == true;
+            s.PartyBossHunt = CbPartyBoss.IsChecked == true;
             s.HopMinOthers = I(TbHopMinOthers.Text, 1, 20);
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
