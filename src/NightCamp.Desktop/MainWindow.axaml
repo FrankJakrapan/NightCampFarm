@@ -994,18 +994,45 @@
                                                         </Border>
                                                         <Border Classes="setcard" local:ResponsiveColumns.Column="1">
                                                             <StackPanel>
-                                                                <TextBlock Text="🤝  เชื่อม 2 จอ (เล่นตี้ตามกัน)" Classes="cardtitle"/>
+                                                                <TextBlock Text="🤝  เชื่อมปาร์ตี้ (เล่นตี้ตามกัน)" Classes="cardtitle"/>
                                                                 <Border Classes="chipbox" Margin="0,0,0,10">
                                                                     <WrapPanel x:Name="ChipPartySync">
-                                                                        <RadioButton x:Name="RbPartyOff" GroupName="ChipPartySync" Tag="off" Content="ปิด (เล่นแยก)" Classes="chipbtn" IsChecked="True"/>
-                                                                        <RadioButton x:Name="RbPartyLeader" GroupName="ChipPartySync" Tag="leader" Content="👑 จอหัวตี้" Classes="chipbtn"/>
-                                                                        <RadioButton x:Name="RbPartyFollower" GroupName="ChipPartySync" Tag="follower" Content="🐾 จอลูกตี้" Classes="chipbtn"/>
+                                                                        <RadioButton x:Name="RbPartyOff" Click="PartyCloud_Changed" GroupName="ChipPartySync" Tag="off" Content="ปิด (เล่นแยก)" Classes="chipbtn" IsChecked="True"/>
+                                                                        <RadioButton x:Name="RbPartyLeader" Click="PartyCloud_Changed" GroupName="ChipPartySync" Tag="leader" Content="👑 จอหัวตี้" Classes="chipbtn"/>
+                                                                        <RadioButton x:Name="RbPartyFollower" Click="PartyCloud_Changed" GroupName="ChipPartySync" Tag="follower" Content="🐾 จอลูกตี้" Classes="chipbtn"/>
                                                                     </WrapPanel>
                                                                 </Border>
                                                                 <TextBlock Text="ปิด = เล่นแยกปกติ · หัวตี้ = ส่งแมป (รวมแมปย้ายโควต้า) และ CH ให้จอลูกตี้ (ไม่นับคนในตี้เวลาตรวจย้าย CH)" Classes="label" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                <StackPanel x:Name="PanPartyCloud" IsVisible="False">
+                                                                    <CheckBox x:Name="CbPartyCloud" Classes="switch" Click="PartyCloud_Changed" AutomationProperties.Name="หัวตี้กับลูกตี้อยู่คนละเครื่อง" Margin="0,0,0,10">
+                                                                        <StackPanel>
+                                                                            <TextBlock Text="หัวตี้กับลูกตี้อยู่คนละเครื่อง" TextWrapping="Wrap"/>
+                                                                            <TextBlock Text="เชื่อมผ่านห้องบนอินเทอร์เน็ต ส่งแค่ชื่อตัวละคร แมป CH และกำลังฟาร์มหรือล่าบอส" Classes="label" FontSize="13" TextWrapping="Wrap"/>
+                                                                        </StackPanel>
+                                                                    </CheckBox>
+                                                                    <StackPanel x:Name="PanPartyCloudLead" IsVisible="False">
+                                                                        <TextBlock Text="ที่อยู่เซิร์ฟเวอร์ห้อง" Classes="flabel"/>
+                                                                        <TextBox x:Name="TbPartyServer" TextChanged="PartyServer_Changed" AutomationProperties.Name="ที่อยู่เซิร์ฟเวอร์ห้อง" Margin="0,0,0,10"/>
+                                                                        <TextBlock Text="รหัสห้องสำหรับส่งให้เพื่อน (ใครมีรหัสนี้เห็นว่าเราอยู่แมปไหน)" Classes="flabel" TextWrapping="Wrap"/>
+                                                                        <TextBox x:Name="TbPartyShare" IsReadOnly="True" AutomationProperties.Name="รหัสห้องสำหรับส่งให้เพื่อน" Margin="0,0,0,8"/>
+                                                                        <WrapPanel Margin="0,0,0,8">
+                                                                            <Button x:Name="BtnPartyRoom" Content="สร้างห้อง" Click="PartyRoom_Click" Classes="btn2" Padding="12,4" Margin="0,0,8,4"/>
+                                                                            <Button x:Name="BtnPartyCopy" Content="คัดลอกรหัส" Click="PartyCopy_Click" Classes="btn2" Padding="12,4" Margin="0,0,0,4"/>
+                                                                            <Button x:Name="BtnPartyUsage" Content="ดูโควตา Cloudflare" Click="PartyUsage_Click" Classes="btn2" Padding="12,4" Margin="8,0,0,4"/>
+                                                                        </WrapPanel>
+                                                                    </StackPanel>
+                                                                    <StackPanel x:Name="PanPartyCloudFollow" IsVisible="False">
+                                                                        <TextBlock Text="รหัสห้องที่ได้จากหัวตี้" Classes="flabel"/>
+                                                                        <TextBox x:Name="TbPartyInvite" AutomationProperties.Name="รหัสห้องที่ได้จากหัวตี้" Margin="0,0,0,8"/>
+                                                                    </StackPanel>
+                                                                    <Button x:Name="BtnPartyTest" Content="ลองเชื่อม" Click="PartyTest_Click" Classes="btn2" IsVisible="False" Padding="12,4" Margin="0,0,0,6" HorizontalAlignment="Left"/>
+                                                                    <TextBlock x:Name="TxtPartyCloud" Classes="label" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                                                </StackPanel>
                                                                 <StackPanel IsVisible="{Binding #RbPartyFollower.IsChecked}">
-                                                                    <TextBlock Text="ชื่อตัวละครหัวตี้ (เว้นว่าง = หาจากจอหัวตี้อีกจอให้อัตโนมัติ)" Classes="flabel"/>
-                                                                    <TextBox x:Name="TbPartyLeader" Margin="0,0,0,12"/>
+                                                                    <StackPanel x:Name="PanPartyLocalName">
+                                                                        <TextBlock Text="ชื่อตัวละครหัวตี้ (เว้นว่าง = หาจากจอหัวตี้อีกจอให้อัตโนมัติ)" Classes="flabel"/>
+                                                                        <TextBox x:Name="TbPartyLeader" Margin="0,0,0,12"/>
+                                                                    </StackPanel>
                                                                     <CheckBox x:Name="CbPartyWarpFriend" Classes="switch" Margin="0,0,0,10">
                                                                         <StackPanel>
                                                                             <TextBlock Text="กด &quot;วาร์ป&quot; หน้าเพื่อน (P → เพื่อน → วาร์ป) ตามหัวตี้ก่อน" TextWrapping="Wrap"/>
