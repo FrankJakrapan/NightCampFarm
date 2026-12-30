@@ -52,4 +52,13 @@
     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#2A1300"/>
     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#2A1300"/>
     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#2A1300"/>
+    <!-- สีไอคอนเมนู (WPF วาดอีโมจิได้สีเดียว) -->
+    <SolidColorBrush x:Key="IconRed" Color="#FF7A75"/>
+    <SolidColorBrush x:Key="IconOrange" Color="#FF9F5A"/>
+    <SolidColorBrush x:Key="IconYellow" Color="#FFCF4D"/>
+    <SolidColorBrush x:Key="IconGreen" Color="#66D991"/>
+    <SolidColorBrush x:Key="IconTeal" Color="#4FD6CC"/>
+    <SolidColorBrush x:Key="IconBlue" Color="#6FB4FF"/>
+    <SolidColorBrush x:Key="IconPurple" Color="#B794FF"/>
+    <SolidColorBrush x:Key="IconPink" Color="#FF8CC3"/>
 </ResourceDictionary>

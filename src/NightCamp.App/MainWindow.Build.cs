@@ -39,6 +39,7 @@ public partial class MainWindow
         {
             if (cmd.Plan != null) { var now = await game.ExecuteAsync(new BuildCmd(), ct); if (Must(now, now.Build).Now.Character != who) return now.Build! with { Note = "ในเกมเป็นตัวละครอื่น · อ่านค่าของตัวนี้ให้ใหม่แล้ว ยังไม่ได้กดอะไร" }; }
             var r = await game.ExecuteAsync(cmd, ct);
+            if (r.Build is { } got) await LoadIconsAsync(game, [.. got.Now.IconKeys], ct);
             return Must(r, r.Build);
         });
         if (b == null) return;
@@ -113,6 +114,21 @@ public partial class MainWindow
         PnlStat.Children.Add(CardOf(others));
     }
 
+    string? _skillClass;
+
+    Image? PicOf(string? key, double size) => key != null && IconOf(key) is { } img
+        ? new Image { Source = img, Width = size, Height = size, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center } : null;
+
+    /// <summary>รูปนำหน้าข้อความ · ยังไม่มีรูป = เว้นที่ไว้ แถวจะได้ตรงกัน</summary>
+    DockPanel WithIcon(string key, double size, StackPanel text)
+    {
+        var box = new Border { Width = size, Height = size, Margin = new Thickness(0, 2, 12, 2), VerticalAlignment = VerticalAlignment.Top, Child = PicOf(key, size) };
+        DockPanel.SetDock(box, Dock.Left);
+        var row = new DockPanel();
+        row.Children.Add(box); row.Children.Add(text);
+        return row;
+    }
+
     void RenderSkills()
     {
         PnlSkill.Children.Clear();
@@ -144,7 +160,7 @@ public partial class MainWindow
             var s = b.Skill(g.Id);
             int max = s?.Max ?? g.Level, now = s?.Level ?? 0;
             var state = s == null ? "อาชีพตอนนี้ไม่มีสกิลนี้" : now >= g.Level ? "ครบแล้ว" : !b.Met(s) ? "รอ " + NeedText(b, s) : s == next ? "อัปต่อไป" : "รอคิว";
-            queue.Children.Add(LineRow(Lines(($"{i + 1}. {g.Name}", "Ink", 14.5), ($"ตอนนี้ Lv {now} → ตั้งไว้ Lv {g.Level} (สูงสุด {max}) · {state}", s == next && s != null || now >= g.Level ? "GoodText" : "Muted", 13)),
+            queue.Children.Add(LineRow(WithIcon("skill:" + g.Id, 36, Lines(($"{i + 1}. {g.Name}", "Ink", 14.5), ($"ตอนนี้ Lv {now} → ตั้งไว้ Lv {g.Level} (สูงสุด {max}) · {state}", s == next && s != null || now >= g.Level ? "GoodText" : "Muted", 13))),
                 SmallButton("−", "ลดเลเวลที่ตั้งของ " + g.Name, () => EditPlan(p => p.SkillQueue[at].Level--), g.Level > 1),
                 SmallButton("+", "เพิ่มเลเวลที่ตั้งของ " + g.Name, () => EditPlan(p => p.SkillQueue[at].Level++), g.Level < max),
                 SmallButton("▲", "เลื่อน " + g.Name + " ขึ้น", () => EditPlan(p => Shift(p.SkillQueue, at, -1)), at > 0),
@@ -159,14 +175,28 @@ public partial class MainWindow
         queue.Children.Add(acts);
         PnlSkill.Children.Add(CardOf(queue));
 
-        foreach (var group in b.Skills.GroupBy(s => s.Group))
+        var classes = b.Classes;
+        if (classes.All(g => g.Key != _skillClass)) _skillClass = null;
+        if (classes.Count > 1)
+        {
+            var tabs = new WrapPanel { Margin = new Thickness(0, 4, 0, 10) };
+            foreach (var name in classes.Select(g => (string?)g.Key).Prepend(null))
+            {
+                var tab = new RadioButton { Content = name == null ? $"ทุกคลาส ({b.Skills.Count})" : $"{name} ({classes.First(g => g.Key == name).Count()})", GroupName = "SkillClass", IsChecked = name == _skillClass, Style = (Style)FindResource("ChipBtn") };
+                tab.Click += (_, _) => { _skillClass = name; RenderSkills(); };
+                tabs.Children.Add(tab);
+            }
+            PnlSkill.Children.Add(tabs);
+        }
+        foreach (var group in classes.Where(g => _skillClass == null || g.Key == _skillClass))
         {
             var body = new StackPanel();
-            body.Children.Add(Lines((group.Key, "Ink", 16)));
+            body.Children.Add(Lines((group.Key, "Ink", 18), ($"เรียนแล้ว {group.Count(s => s.Level > 0)} จาก {group.Count()} สกิล · ลงไป {group.Sum(s => s.Level):N0} แต้ม", "Muted", 13)));
             foreach (var s in group)
             {
-                var left = Lines((s.Name, "Ink", 14.5), ($"Lv {s.Level} / {s.Max}" + (b.Met(s) ? "" : " · ต้องมี " + NeedText(b, s)), "Muted", 13));
-                if (s.Slots.Count > 0) left.Children.Add(RunePickers(b, plan, s));
+                var info = Lines((s.Name, "Ink", 14.5), ($"Lv {s.Level} / {s.Max}" + (b.Met(s) ? "" : " · ต้องมี " + NeedText(b, s)), "Muted", 13));
+                if (s.Slots.Count > 0) info.Children.Add(RunePickers(b, plan, s));
+                var left = WithIcon(s.IconKey, 44, info);
                 bool queued = plan.SkillQueue.Any(g => g.Id == s.Id);
                 body.Children.Add(LineRow(left, s.Level >= s.Max ? Text("เต็มแล้ว", "GoodText", 13) : queued ? Text("อยู่ในคิว", "Muted", 13)
                     : SmallButton("+ เพิ่มในคิว", "เพิ่ม " + s.Name + " ในคิว", () => EditPlan(p => p.AddSkill(b, s.Id, s.Max)))));
@@ -198,6 +228,8 @@ public partial class MainWindow
             var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 4) };
             var label = Text($"ช่อง {slot + 1}" + (it.Rune != null ? $": {it.Rune}" : s.Level < it.Need ? $" (เปิดที่ Lv {it.Need})" : ""), it.Rune != null ? "GoodText" : "Muted", 13);
             label.VerticalAlignment = VerticalAlignment.Center;
+            var wish = plan.Runes.FirstOrDefault(w => w.Skill == s.Id && w.Slot == slot);
+            if (PicOf(it.IconKey ?? (wish != null ? RunePiece.KeyOf(wish.Kind, 1) : null), 24) is { } pic) { pic.Margin = new Thickness(0, 0, 6, 0); if (it.Rune == null) pic.Opacity = 0.55; line.Children.Add(pic); }
             line.Children.Add(label);
             {
                 var kinds = b.Kinds.Where(k => s.Fits.Contains(k.Id)).ToList();

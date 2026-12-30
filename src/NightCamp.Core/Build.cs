@@ -3,15 +3,22 @@ namespace NightCamp.Core;
 /// <summary>Base = แต้มที่ลงเอง · Total = รวมของสวมใส่และบัฟ (ตัวที่เกมเทียบกับเพดาน) · Cost = แต้มที่ใช้เพิ่มอีก 1</summary>
 public sealed record BuildStat(string Id, string Name, int Base, double Total, int Cost);
 /// <summary>Need = เลเวลสกิลที่ช่องนี้เปิด · Rune = ชื่อรูนที่ใส่อยู่ (null = ว่าง) · Cost = เหรียญค่าถอดที่เกมคิด</summary>
-public sealed record RuneSlot(int Need, string? Rune, string? Kind = null, int Tier = 0, double Cost = 0);
+public sealed record RuneSlot(int Need, string? Rune, string? Kind = null, int Tier = 0, double Cost = 0)
+{
+    public string? IconKey => Kind == null ? null : RunePiece.KeyOf(Kind, Tier);
+}
 /// <summary>ถอดรูนเดิมแล้วใส่ใหม่ ที่ผู้เล่นกดยืนยันแล้ว · Cost = ค่าถอดที่ยืนยัน เกมคิดแพงกว่านี้ = ไม่ถอด</summary>
 public sealed record RuneSwap(string Skill, string SkillName, int Slot, string Old, RunePiece Piece, double Cost);
 public sealed record SkillNeed(string Id, int Level);
-public sealed record BuildSkill(string Id, string Name, string Group, int Level, int Max, IReadOnlyList<SkillNeed> Needs, bool AnyNeed, IReadOnlyList<RuneSlot> Slots, IReadOnlyList<string> Fits);
+public sealed record BuildSkill(string Id, string Name, string Group, int Level, int Max, IReadOnlyList<SkillNeed> Needs, bool AnyNeed, IReadOnlyList<RuneSlot> Slots, IReadOnlyList<string> Fits)
+{
+    public string IconKey => "skill:" + Id;
+}
 /// <summary>รูนหนึ่งเม็ดในถุงรูน · เรียงดีสุดก่อนตามที่เกมเรียง</summary>
 public sealed record RunePiece(long Id, string Kind, int Tier, string Name, string Words, string Grade, bool Bound)
 {
-    public string MarketKey => $"rune:bl_rune_{Kind}_{Tier}";
+    public string MarketKey => KeyOf(Kind, Tier);
+    public static string KeyOf(string kind, int tier) => $"rune:bl_rune_{kind}_{Math.Max(1, tier)}";
 }
 public sealed record RuneKind(string Id, string Name);
 
@@ -19,6 +26,10 @@ public sealed record BuildSnapshot(DateTimeOffset AtUtc, string? Character, stri
     IReadOnlyList<BuildStat> Stats, IReadOnlyList<BuildSkill> Skills, IReadOnlyList<RuneKind> Kinds, IReadOnlyList<RunePiece> Runes, double? Coins = null)
 {
     public BuildSkill? Skill(string id) => Skills.FirstOrDefault(s => s.Id == id);
+    /// <summary>รูปที่หน้าสกิลใช้: ทุกสกิล รูนที่ใส่อยู่ และรูนทุกชนิดที่เลือกได้</summary>
+    public IEnumerable<string> IconKeys => Skills.Select(s => s.IconKey).Concat(Skills.SelectMany(s => s.Slots).Select(x => x.IconKey).OfType<string>()).Concat(Kinds.Select(k => RunePiece.KeyOf(k.Id, 1))).Distinct();
+    /// <summary>สกิลแยกตามคลาส ตามลำดับในเกม · "ทั่วไป" อยู่ท้าย</summary>
+    public IReadOnlyList<IGrouping<string, BuildSkill>> Classes => [.. Skills.GroupBy(s => s.Group).OrderBy(g => g.Key == "ทั่วไป")];
     /// <summary>สกิลที่ต้องเรียนก่อนครบแล้วไหม</summary>
     public bool Met(BuildSkill s) => s.Needs.Count == 0 || (s.AnyNeed ? s.Needs.Any(Has) : s.Needs.All(Has));
     bool Has(SkillNeed n) => (Skill(n.Id)?.Level ?? 0) >= n.Level;
