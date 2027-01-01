@@ -93,7 +93,7 @@ public partial class MainWindow
     async Task LoadArtIconsAsync()
     {
         if (_artIconBusy || DateTime.UtcNow - _artIconAt < TimeSpan.FromMinutes(1)) return;
-        var miss = (DungeonState()?.Arts?.Cards ?? []).Select(c => c.IconKey).Where(k => IconPath(k) is { } p && !System.IO.File.Exists(p)).ToList();
+        var miss = (DungeonState()?.Arts?.Cards ?? []).Concat((ArtOwnedNow().Cards ?? []).Select(c => c.Card)).Select(c => c.IconKey).Distinct().Where(k => IconPath(k) is { } p && !System.IO.File.Exists(p)).ToList();
         if (miss.Count == 0) return;
         _artIconBusy = true;
         _artIconAt = DateTime.UtcNow;
@@ -108,7 +108,7 @@ public partial class MainWindow
     }
 
     string ArtSig() => DungeonState() is { Arts: { } a } st
-        ? $"{a.Day}|{a.Open}|{string.Join(",", a.Slots)}|{string.Join(",", a.Cards.Select(c => $"{c.Id}{c.Points}/{c.Used}{c.Passive}{c.Cd}{c.Passives?.Count}"))}|{string.Join(",", st.ArtStalled)}|{DateTimeOffset.UtcNow.AddHours(7):yyyyMMdd}" : "";
+        ? $"{a.Day}|{a.Open}|{string.Join(",", a.Slots)}|{string.Join(",", a.Cards.Select(c => $"{c.Id}{c.Points}/{c.Used}{c.Passive}{c.Cd}{c.Passives?.Count}"))}|{string.Join(",", st.ArtStalled)}|{DateTimeOffset.UtcNow.AddHours(7):yyyyMMdd}|{string.Join(",", (a.Owned ?? []).Select(c => $"{c.Card.Id}{c.Bag}/{c.Store}"))}" : "";
 
     void FillArtMain(ComboBox cb, int i, IEnumerable<ArtCard> cards)
     {
@@ -136,6 +136,7 @@ public partial class MainWindow
             var (head, rows) = ArtToday.Of(st, _artMain, _artSkip, DateTimeOffset.UtcNow);
             TxtArtHead.Text = head;
             foreach (var r in rows) LstArts.Children.Add(ArtRowView(r));
+            RenderArtOwned();
         }
         finally { _loadingUi = was; }
     }
@@ -165,13 +166,7 @@ public partial class MainWindow
             row.Children.Add(cb);
         }
         else Cell(0, r.Done ? "✓" : "★", r.Done ? "GoodText" : "Ember", true);
-        var pic = new Border { Width = 68, Height = 68, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-        if (IconOf(r.Card.IconKey) is { } img) pic.Child = new Image { Source = img, Stretch = Avalonia.Media.Stretch.Uniform };
-        else
-        {
-            pic.SetResourceReference(Border.BackgroundProperty, "InputBg");
-            pic.Child = new TextBlock { Text = "🎴", FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        }
+        var pic = ArtPic(r.Card);
         Grid.SetColumn(pic, 1);
         Grid.SetRowSpan(pic, 2);
         row.Children.Add(pic);
@@ -179,6 +174,31 @@ public partial class MainWindow
         Cell(3, r.Level, "Muted");
         Cell(4, r.Today, r.Done ? "GoodText" : "Ink");
         Cell(5, r.Status, r.Slot != null ? "Ember" : r.Done ? "GoodText" : "Muted");
+        var info = ArtInfo(r.Card);
+        Grid.SetRow(info, 1);
+        Grid.SetColumn(info, 2);
+        Grid.SetColumnSpan(info, 4);
+        row.Children.Add(info);
+        var bg = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(8, 8, 8, 8), Child = row };
+        if (r.Slot != null) bg.SetResourceReference(Border.BackgroundProperty, "InputBg");
+        return bg;
+    }
+
+    Border ArtPic(ArtCard c)
+    {
+        var pic = new Border { Width = 68, Height = 68, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        if (IconOf(c.IconKey) is { } img) pic.Child = new Image { Source = img, Stretch = Avalonia.Media.Stretch.Uniform };
+        else
+        {
+            pic.SetResourceReference(Border.BackgroundProperty, "InputBg");
+            pic.Child = new TextBlock { Text = "🎴", FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        }
+        return pic;
+    }
+
+    /// <summary>ความสามารถของการ์ด: ท่ากดใช้ ผลเสริม และพาสซีฟ</summary>
+    StackPanel ArtInfo(ArtCard c)
+    {
         var info = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         void Line(string label, string text, string color)
         {
@@ -195,15 +215,86 @@ public partial class MainWindow
             line.Children.Add(b);
             info.Children.Add(line);
         }
-        Line("กดใช้", r.Card.PressText, "Ember");
-        Line("ผลเสริม", r.Card.PerkText, "Muted");
-        foreach (var p in r.Card.Passives ?? []) Line(p.Kind, p.Text, "InfoText");
-        Grid.SetRow(info, 1);
-        Grid.SetColumn(info, 2);
-        Grid.SetColumnSpan(info, 4);
-        row.Children.Add(info);
-        var bg = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(8, 8, 8, 8), Child = row };
-        if (r.Slot != null) bg.SetResourceReference(Border.BackgroundProperty, "InputBg");
-        return bg;
+        Line("กดใช้", c.PressText, "Ember");
+        Line("ผลเสริม", c.PerkText, "Muted");
+        foreach (var p in c.Passives ?? []) Line(p.Kind, p.Text, "InfoText");
+        return info;
+    }
+
+    // ---------- การ์ดในตัวและคลัง ----------
+
+    ArtBook? _artRead;
+    DateTimeOffset _artReadUtc;
+    ArtShow _artShow;
+
+    /// <summary>ที่อ่านล่าสุด: กดอ่านเองในหน้านี้ หรือ engine อ่านให้ระหว่างฟาร์ม</summary>
+    (IReadOnlyList<ArtOwned>? Cards, DateTimeOffset At) ArtOwnedNow()
+    {
+        var st = DungeonState();
+        var at = st?.ArtsUtc ?? default;
+        return _artRead is { } r && _artReadUtc >= at ? (r.Owned, _artReadUtc) : (st?.Arts?.Owned, at);
+    }
+
+    void ArtView_Click(object? sender, RoutedEventArgs e) => ShowArtView(RbArtOwned.IsChecked == true);
+
+    void ShowArtView(bool owned)
+    {
+        RbArtOwned.IsChecked = owned;
+        RbArtBook.IsChecked = !owned;
+        PanArtBook.IsVisible = !owned;
+        PanArtOwned.IsVisible = owned;
+        if (owned) RenderArtOwned();
+    }
+
+    void ArtFind_Changed(object? sender, TextChangedEventArgs e) { if (LstArtOwned != null) RenderArtOwned(); }
+
+    async void ArtOwnedRead_Click(object? sender, RoutedEventArgs e)
+    {
+        var got = await AskGameAsync(TxtArtOwnedState, "กำลังอ่านการ์ดจากเกม...", async (game, ct) =>
+        {
+            var b = await game.ReadArtBookAsync(ct);
+            if (b?.Owned is { } own) await LoadIconsAsync(game, [.. own.Select(c => c.Card.IconKey)], ct);
+            return b;
+        });
+        if (got == null) return;
+        (_artRead, _artReadUtc) = (got, DateTimeOffset.UtcNow);
+        RenderArtOwned();
+    }
+
+    void RenderArtOwned()
+    {
+        LstArtOwned.Children.Clear();
+        PnlArtShow.Children.Clear();
+        var (cards, at) = ArtOwnedNow();
+        RbArtOwned.Content = cards == null ? "การ์ดในตัวและคลัง" : $"การ์ดในตัวและคลัง ({cards.Sum(c => c.Total):N0})";
+        if (cards == null)
+        {
+            TxtArtOwnedHead.Text = "ยังไม่ได้อ่านการ์ด";
+            LstArtOwned.Children.Add(Text("เข้าเกมแล้วกด \"อ่านจากเกม\" จะเห็นการ์ดทุกใบในตัวและคลัง พร้อมความสามารถ", "Muted", 14));
+            return;
+        }
+        TxtArtOwnedHead.Text = cards.Count == 0 ? "ไม่มีการ์ดในตัวและคลัง" : $"มี {cards.Sum(c => c.Total):N0} ใบ · {cards.Count:N0} แบบ";
+        TxtArtOwnedState.Text = $"อ่านล่าสุด {at.ToLocalTime():HH:mm}";
+        if (cards.Count == 0) return;
+        foreach (var (show, name) in new[] { (ArtShow.All, "ทั้งหมด"), (ArtShow.Bag, "ในตัว"), (ArtShow.Store, "ในคลัง"), (ArtShow.New, "ยังไม่ได้เรียน") })
+        {
+            var chip = new RadioButton { Content = $"{name} ({cards.Count(c => ArtShelf.In(c, show)):N0})", GroupName = "ArtShow", IsChecked = show == _artShow, Classes = { "chipbtn" } };
+            chip.Click += (_, _) => { _artShow = show; RenderArtOwned(); };
+            PnlArtShow.Children.Add(chip);
+        }
+        var rows = ArtShelf.Find(cards, _artShow, TbArtFind.Text);
+        if (rows.Count == 0) LstArtOwned.Children.Add(Text("ไม่มีการ์ดที่ตรงกับที่ค้นหา", "Muted", 14));
+        foreach (var c in rows)
+        {
+            var body = Lines(($"{c.Card.Mon} · {c.Card.Name}", "Ink", 15), ($"ธาตุ{c.Card.Element}" + (c.Boss ? " · การ์ดบอส" : "") + $" · {c.Status}", "Muted", 13));
+            body.Children.Add(ArtInfo(c.Card));
+            var pic = ArtPic(c.Card);
+            pic.Margin = new Thickness(0, 2, 12, 2);
+            DockPanel.SetDock(pic, Dock.Left);
+            var left = new DockPanel();
+            left.Children.Add(pic);
+            left.Children.Add(body);
+            LstArtOwned.Children.Add(LineRow(left, Text(c.Where, "Ink", 14, weight: FontWeight.SemiBold)));
+        }
     }
 }

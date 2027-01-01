@@ -114,6 +114,7 @@ public partial class MainWindow
     {
         TbFind.Clear();
         OpenPathTo(target);
+        if (Tabs.SelectedItem == TabArts) ShowArtView(false); // ช่องตั้งค่าของหน้านี้อยู่มุมมองแรกทั้งหมด
         Dispatcher.BeginInvoke(() =>
         {
             if (target is CheckBox) target.Focus();

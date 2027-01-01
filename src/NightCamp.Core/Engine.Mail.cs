@@ -8,11 +8,11 @@ public sealed partial class Engine
 
     /// <summary>
     /// รับจดหมายอัตโนมัติเมื่อใกล้เต็ม: เปิดกล่องดูทุก 30 นาทีเมื่อมีฉบับที่ยังไม่รับ (จำนวนที่ยังไม่รับถึงเกณฑ์แล้ว = ทุก 10 นาที · ไม่มีให้รับแต่ตั้งให้ลบ = ทุก 2 ชั่วโมง)
-    /// ไม่ทำตอนสู้บอส เลือดน้อย หรือมีขั้นอื่นค้างอยู่
+    /// ไม่ทำตอนสู้บอส (เจอตัวแล้วหรือกำลังตี) เลือดน้อย หรือมีขั้นอื่นค้างอยู่ · ระหว่างเดินทางไปหาบอสทำได้: ล่าบอสต่อเนื่องแทบไม่มีช่วงว่าง
     /// </summary>
     async Task<TickReport?> MaybeMailAsync(Observation o, DateTimeOffset now, CancellationToken ct)
     {
-        if (!_s.MailAuto || o.MailOpen is not { } open || open == 0 && !_s.MailAutoDelete || State.Pending != null || State.TestQueue != null || State.BossKey != null || _fightBoss != null || o.HpPercent is < 50) return null;
+        if (!_s.MailAuto || o.MailOpen is not { } open || open == 0 && !_s.MailAutoDelete || State.Pending != null || State.TestQueue != null || State.BossKey != null && State.BossEverSeen || _fightBoss != null || o.HpPercent is < 50) return null;
         int at = Math.Clamp(_s.MailAutoAt, 1, MailSnapshot.Cap);
         if (_mailAt is { } last && now - last < TimeSpan.FromMinutes(open >= at ? 10 : open > 0 ? 30 : 120)) return null;
         _mailAt = now;
