@@ -289,6 +289,7 @@ public sealed partial class FakeWorld : IGame
 
     public Task<Observation> ObserveAsync(CancellationToken ct)
     {
+        if (AutoOn && Map != Camp) _foughtAt = _clock.UtcNow;
         Simulate();
         if (PageHung) return Task.FromResult(new Observation { Screen = GameScreen.Blocked, Unreadable = true, BlockReason = "อ่านหน้าเกมไม่ได้: หน้าเกมไม่ตอบ" });
         var o = Screen switch
@@ -403,6 +404,7 @@ public sealed partial class FakeWorld : IGame
             SetArtsCmd when ArtSwapFails-- > 0 => CommandResult.Fail("เกมยังไม่ให้สลับการ์ด"),
             SetArtsCmd c when Arts != null => Do(() => Arts = Arts with { Slots = [.. Arts.Slots.Select((s, i) => i < c.Slots.Count && c.Slots[i] is { } w ? w : c.Slots.Contains(s) ? null : s)] }),
             PressArtsCmd c when Arts != null => Do(() => Arts = Arts with { Cards = [.. Arts.Cards.Select(x => c.Ids.Contains(x.Id) && !ArtDead.Contains(x.Id) && x.Used < Arts.UseDay ? x with { Used = x.Used + 1, Points = x.Points + 1 } : x)] }),
+            WearSetCmd when SetInCombatAlways || SetNeedsCalm && _clock.UtcNow - _foughtAt < TimeSpan.FromSeconds(5) => CommandResult.Fail(Engine.SetInCombat),
             WearSetCmd when SetSwapFails-- > 0 => CommandResult.Fail("เกมยังไม่ให้สลับ"),
             WearSetCmd c when Screen == GameScreen.InGame => Do(() => WearSet(c.No)),
             SetAutoPotionCmd c when Screen == GameScreen.InGame => Do(() => AutoHp = c.HpFraction),
@@ -466,6 +468,10 @@ public sealed partial class FakeWorld : IGame
     public List<WeaponSet>? Sets { get; set; }
     public Dictionary<string, int> SetsByMap { get; } = [];
     public int SetSwapFails { get; set; }
+    /// <summary>กติกาจริงของเกม: สลับได้เมื่อไม่ได้ต่อสู้ 5 วินาที · AUTO เปิดนอกแคมป์ = ต่อสู้อยู่</summary>
+    public bool SetNeedsCalm { get; set; }
+    public bool SetInCombatAlways { get; set; }
+    DateTimeOffset _foughtAt;
     string? _setMap;
     public int? SetWorn => Sets?.First(s => s.On).No;
     void WearSet(int no) { Sets = [.. Sets!.Select(s => s with { On = s.No == no })]; SetsByMap[Map] = no; }

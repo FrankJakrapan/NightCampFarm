@@ -43,8 +43,8 @@ public sealed partial class CdpGame
           if (!on || !on.FreeTo.includes(no) && !(pay && no in on.CostTo)) return 'ต้องถอดรูนออก (เสียเหรียญ) จึงไม่สลับ';
           NC.wearWeaponSetTo(g, no - 1);
           for (let i = 0; i < 25; i++) { await new Promise(r => setTimeout(r, 100)); if ((g.player.wset | 0) === no - 1) return ''; }
-          return 'เกมยังไม่ให้สลับ (ต้องไม่ได้ต่อสู้ 5 วินาที)'; })()
-        """;
+          return 'IN_COMBAT'; })()
+        """.Replace("IN_COMBAT", Engine.SetInCombat);
 
     async Task<CommandResult> WearSet(WearSetCmd c, CancellationToken ct) =>
         await EvalAsync<string>(WearSetJs(c.No, c.Pay), ct, awaitPromise: true) is { } why

@@ -78,7 +78,7 @@ public partial class MainWindow : Window
             ContentRendered += (_, _) =>
             {
                 try { File.Delete(FirstRunMarker); } catch (IOException) { }
-                Tabs.SelectedIndex = 1;
+                Tabs.SelectedItem = TabSettings;
                 AppDialog.Show(this,
                     "ยินดีต้อนรับ! ก่อนเริ่มฟาร์มให้ตั้งค่า 3 อย่างนี้แล้วกด \"บันทึกการตั้งค่า\":\n\n" +
                     "1. เริ่มต้น → เลือกเซิร์ฟเวอร์ และช่องตัวละคร\n" +
@@ -124,7 +124,7 @@ public partial class MainWindow : Window
         if (!_settings.HasMainMap)
         {
             TxtRun.Text = "ยังไม่ได้เลือกแมปหลัก";
-            Tabs.SelectedIndex = 1;
+            Tabs.SelectedItem = TabSettings;
             ShowError(_mainMapErr, CbMainMap.SelectedItem is MapItem ? "เลือกแมปแล้ว กด 💾 บันทึกการตั้งค่า ก่อนเริ่มฟาร์ม" : "เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร แล้วกด 💾 บันทึกการตั้งค่า ก่อนเริ่มฟาร์ม");
             RevealField(CbMainRegion);
             return;
@@ -140,7 +140,7 @@ public partial class MainWindow : Window
             var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath), Party = _extras?.StartParty(_settings, _clock) };
             _engine.StoreChecked += r => Dispatcher.BeginInvoke(() => StoreChecked(r));
             _engine.MailRead += m => Dispatcher.BeginInvoke(() => TakeMail(m));
             _engine.DailyRead += d => Dispatcher.BeginInvoke(() => TakeDaily(d));
@@ -191,6 +191,7 @@ public partial class MainWindow : Window
         if (_engine != null)
             try { using var rc = new CancellationTokenSource(TimeSpan.FromSeconds(4)); await _engine.ReleaseGameAsync(rc.Token); } catch { }
         _engine?.Shutdown(reason);
+        if (_engine?.Party is { } party) await party.DisposeAsync();
         _log?.Dispose();
         if (_cdp != null) await _cdp.DisposeAsync();
         _runner = null;
@@ -305,6 +306,7 @@ public partial class MainWindow : Window
         BoxBrand.Margin = new Thickness(10, 0, 0, on ? 6 : 14);
         BoxFind.Width = on ? 170 : 210;
         BtnHelp.Content = on ? "❓" : "❓ คำอธิบาย";
+        _navCompact = on; DrawProfileButton();
         BtnThemeLight.Content = on ? "☀" : "☀ สว่าง";
         BtnThemeDark.Content = on ? "🌙" : "🌙 มืด";
         BtnThemeCustom.Visibility = names;
@@ -367,7 +369,7 @@ public partial class MainWindow : Window
     void ShowTick(TickReport r)
     {
         TxtSeen.Text = r.Seen;
-        TxtPlan.Text = r.Plan;
+        TxtPlan.Text = r.Plan; RefreshExtraNotes();
         _lastSeen = r.Observation; _lastPlanText = r.Plan; _lastTickAt = DateTimeOffset.UtcNow; _fault = null;
         FollowCharacter(_engine?.State.Character);
         ShowLive(r.Observation);
@@ -523,7 +525,7 @@ public partial class MainWindow : Window
         TbPartyLeader.Text = s.PartyLeaderName;
         CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
         CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
-        CbPartyBoss.IsChecked = s.PartyBossHunt;
+        LoadExtras(s);
         LoadPartyExtras();
         TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
@@ -939,7 +941,7 @@ public partial class MainWindow : Window
             s.PartyLeaderName = TbPartyLeader.Text.Trim();
             s.PartyWarpViaFriend = CbPartyWarpFriend.IsChecked == true;
             s.PartyFollowChannel = CbPartyFollowCh.IsChecked == true;
-            s.PartyBossHunt = CbPartyBoss.IsChecked == true;
+            SaveExtras(s);
             s.HopMinOthers = I(TbHopMinOthers.Text, 1, 20);
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);
@@ -1692,7 +1694,7 @@ public partial class MainWindow : Window
         if (IsLoaded)
         {
             RefreshDashIfShown(); RefreshSummaryIfShown();
-            if (Tabs.SelectedItem == TabDps) RenderDps();
+            if (Tabs.SelectedItem == TabDummy) RenderDummy(); if (Tabs.SelectedItem == TabDps) RenderDps();
             if (Tabs.SelectedItem == TabClear) OpenClear();
             if (Tabs.SelectedItem == TabMail) OpenMail(); if (Tabs.SelectedItem == TabDaily) OpenDaily(); if (Tabs.SelectedItem == TabStat || Tabs.SelectedItem == TabSkill) RenderBuild(); if (Tabs.SelectedItem == TabRune) RenderRunes();
         }

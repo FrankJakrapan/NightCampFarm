@@ -20,6 +20,8 @@ public sealed record DpsStats
     public long Damage { get; init; }
     /// <summary>ส่วนที่เป็นดาเมจต่อเนื่อง (พิษ ไฟเผา เลือดไหล) · รวมอยู่ใน Damage แล้ว</summary>
     public long DotDamage { get; init; }
+    /// <summary>ส่วนที่มาจากคริ · ผลที่เซฟไว้ก่อนมีช่องนี้เป็น 0</summary>
+    public long CritDamage { get; init; }
     /// <summary>ตีโดนกี่ครั้ง ติดคริกี่ครั้ง พลาดกี่ครั้ง (ไม่นับดาเมจต่อเนื่อง)</summary>
     public int Hits { get; init; }
     public int Crits { get; init; }
@@ -50,6 +52,7 @@ public sealed record DpsStats
         Last = next.Last ?? Last,
         Damage = Damage + next.Damage,
         DotDamage = DotDamage + next.DotDamage,
+        CritDamage = CritDamage + next.CritDamage,
         Hits = Hits + next.Hits,
         Crits = Crits + next.Crits,
         Misses = Misses + next.Misses,

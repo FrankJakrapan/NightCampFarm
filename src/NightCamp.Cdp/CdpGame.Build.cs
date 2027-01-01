@@ -10,7 +10,7 @@ public sealed partial class CdpGame
     const string StatWin = "#sq .win[data-sq=status]", SkillWin = "#sq .win[data-sq=skill]";
     const string RuneListJs = """
         const pieces = () => { const R = NC.RunePouch, B = NC.BL; return !R || !R.list ? [] : R.list().map(r => ({ Id: +r.id, Kind: String(r.kind), Tier: +r.tier || 1, Name: String(R.name ? R.name(r) : (B.RUNES[r.kind] || {}).n || r.kind),
-          Words: String((R.words && R.words(r)) || ((B.RUNES[r.kind] || {}).t || [])[r.tier - 1] || ''), Grade: String((R.gradeWord && R.gradeWord(r)) || ''), Bound: !!r.lk })); };
+          Words: String((R.words && R.words(r)) || ((B.RUNES[r.kind] || {}).t || [])[r.tier - 1] || ''), Grade: String((R.gradeWord && R.gradeWord(r)) || ''), Bound: !!r.lk, Base: String(((B.RUNES[r.kind] || {}).t || [])[r.tier - 1] || '') })); };
         """;
     internal const string BuildJs = "(() => { try { " + RuneListJs + """
           const g = window.__nc.game, p = g.player, N = NC, SK = N.SKILLS, B = N.BL; if (!p || !p.base || !SK) return '';
@@ -149,8 +149,13 @@ public sealed partial class CdpGame
 
     internal const string RunesJs = "(() => { try { " + RuneListJs + """
           const p = window.__nc.game.player, M = NC.MATERIALS || {}, R = NC.RunePouch; if (!p || !R) return '';
+          // รูนที่ใส่อยู่: เซิร์ฟเวอร์บอกมา (self.buildLoot.runes) · ไม่มี = ถามเกมทีละสกิล · ค่าในช่อง "ชนิด:ขั้น:โบนัส:ข้อเสีย"
+          const B = NC.BL || {}, SK = NC.SKILLS || {}, RO = ['', 'I', 'II', 'III', 'IV', 'V'], self = ((NC.OnlineWorld || {}).snap || {}).self, live = self && self.buildLoot && self.buildLoot.runes;
+          const worn = () => { const by = {}; if (live && typeof live === 'object') Object.assign(by, live); else if (B.runesOf) for (const id of new Set([...(NC.jobSkills ? NC.jobSkills(p) : []), (B.S2B || {}).basicId || 'bl_basic'])) by[id] = B.runesOf(id); else return null;
+            const out = []; for (const id of Object.keys(by)) (Array.isArray(by[id]) ? by[id] : []).forEach((c, i) => { if (!c) return; const [k, t, qb, qd] = String(c).split(':'), R = (B.RUNES || {})[k] || {}, tier = +t || 1, base = String((R.t || [])[tier - 1] || ''); let w = ''; try { w = qb !== undefined && B.rollText ? B.rollText(k, tier, +qb || 0, +qd || 0) : ''; } catch (e) {}
+              out.push({ Skill: id, SkillName: String((SK[id] || {}).name || (id === 'bl_basic' ? 'ตีปกติ' : id)), Slot: i, Piece: { Id: 0, Kind: k, Tier: tier, Name: String(R.n || k) + ' ' + (RO[tier] || tier), Words: String(w || base), Grade: '', Bound: false, Base: base } }); }); return out; };
           const ids = Object.keys(M).filter(id => /^(bl|fl)_runebox$/.test(id)), n = (o, id) => Math.max(0, +((o || {})[id]) || 0);
-          return JSON.stringify({ AtUtc: new Date().toISOString(), Character: p.name || null, Cap: +(typeof R.max === 'function' ? R.max() : R.max) || 0, Boxes: ids.map(id => ({ Id: id, Name: String(M[id].name || id), Bag: n(p.mats, id), Store: n(p.matStore, id) })), Pieces: pieces() }); } catch (e) { return ''; } })()
+          return JSON.stringify({ AtUtc: new Date().toISOString(), Character: p.name || null, Cap: +(typeof R.max === 'function' ? R.max() : R.max) || 0, Boxes: ids.map(id => ({ Id: id, Name: String(M[id].name || id), Bag: n(p.mats, id), Store: n(p.matStore, id) })), Pieces: pieces(), Worn: worn() }); } catch (e) { return ''; } })()
         """;
 
     /// <summary>กล่องรูนและรูนในถุง พร้อมราคาตลาดกลาง · อ่านอย่างเดียว ไม่เปิดกล่อง · null = ยังไม่ได้อยู่ในเกม</summary>

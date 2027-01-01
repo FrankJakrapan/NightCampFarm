@@ -15,7 +15,7 @@ public sealed record BuildSkill(string Id, string Name, string Group, int Level,
     public string IconKey => "skill:" + Id;
 }
 /// <summary>รูนหนึ่งเม็ดในถุงรูน · เรียงดีสุดก่อนตามที่เกมเรียง</summary>
-public sealed record RunePiece(long Id, string Kind, int Tier, string Name, string Words, string Grade, bool Bound)
+public sealed record RunePiece(long Id, string Kind, int Tier, string Name, string Words, string Grade, bool Bound, string Base = "")
 {
     public string MarketKey => KeyOf(Kind, Tier);
     public static string KeyOf(string kind, int tier) => $"rune:bl_rune_{kind}_{Math.Max(1, tier)}";

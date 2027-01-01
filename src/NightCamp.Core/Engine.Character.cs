@@ -117,7 +117,7 @@ public sealed partial class Engine
         _mailAt = null;
         _lifeSpotSkip.Clear();
         _avoidBad.Clear(); _avoidNone = null;
-        _followLeader = null; _followPrevMap = null; _friendWarpCooldownUntil = default;
+        _followLeader = null; _plan = null; _followPrevMap = null; _friendWarpCooldownUntil = default;
         _partyMaintainAt = default;
     }
 }
