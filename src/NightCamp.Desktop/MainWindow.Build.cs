@@ -61,7 +61,7 @@ public partial class MainWindow
     /// <summary>เปลี่ยนตัวละคร: ของตัวก่อนไม่ใช่ของตัวนี้</summary>
     void ForgetPages()
     {
-        _daily = null; _build = null; _runes = null;
+        _daily = null; _build = null; _runes = null; _artRead = null;
         TxtDailyState.Text = TxtStatState.Text = TxtSkillState.Text = TxtRuneState.Text = "";
         RenderDaily(); RenderBuild(); RenderRunes();
     }

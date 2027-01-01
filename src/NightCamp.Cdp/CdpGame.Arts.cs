@@ -10,17 +10,22 @@ public sealed partial class CdpGame
         (() => { const g = window.__nc && window.__nc.game, A = ((window.NC || {}).BL || {}).arts, self = ((NC.OnlineWorld || {}).snap || {}).self;
           if (!g || !g.player || !A || !A.got || !A.LV || !A.dayOf || !self || !self.buildLoot) return '';
           const S = A.got, LV = A.LV, MA = NC.MirrorArts, plain = s => String(s || '').replace(/<[^>]*>/g, ''), day = A.dayOf(Date.now()), pas = Array.isArray(S.pas) ? S.pas : [], cards = [];
-          for (const t of Object.keys(S.got || {})) { if (!(S.got[t] > 0)) continue;
-            try { const a = A.artOf(t), pts = S.pts[t] | 0, el = a.el || 'neutral', next = LV.pts.find(n => n > pts), L = A.levelOfPts(pts), mirror = a.fam === 'mirror' && MA && MA.sections;
+          // การ์ด 1 ใบพร้อมความสามารถ · วิชาที่ยังไม่ได้เรียน = เลเวล 0 และใช้ตัวเลขของ Lv 1
+          const one = (t, got) => { const a = A.artOf(t), pts = got ? S.pts[t] | 0 : 0, el = a.el || 'neutral', next = LV.pts.find(n => n > pts), L = A.levelOfPts(pts), mirror = a.fam === 'mirror' && MA && MA.sections;
               const [does, slotPas] = mirror ? MA.sections(plain(a.d)) : [plain(a.d)], row = A.apRow ? A.apRow(t) : null;
-              const pk = A.paramsOf ? A.paramsOf(a, L).pk || 1 : 1, k = A.powerOf ? A.powerOf(t) : 1;
+              const pk = A.paramsOf ? A.paramsOf(a, L).pk || 1 : 1, k = got && A.powerOf ? A.powerOf(t) : 1;
               const pas2 = slotPas ? [{ Kind: 'ค่าติดตัว', Text: slotPas }] : row && A.apWords ? A.apWords(t).map((w, i) => ({ Kind: row[i][0] === 'P' ? 'ลุ้นโอกาส' : 'ค่าติดตัว', Text: w.join(' · ') })).sort((x, y) => (x.Kind === 'ลุ้นโอกาส') - (y.Kind === 'ลุ้นโอกาส')) : [];
-              cards.push({ Id: t, Name: String(a.n || t), Mon: String(a.mon || a.n || t), Element: String(((NC.ELEMENT_INFO || {})[el] || {}).th || el), Level: L, Points: pts,
+              return { Id: t, Name: String(a.n || t), Mon: String(a.mon || a.n || t), Element: String(((NC.ELEMENT_INFO || {})[el] || {}).th || el), Level: got ? L : 0, Points: pts,
                 NextAt: next == null ? null : next, Used: S.day === day ? (S.use || {})[t] | 0 : 0, Passive: pas.includes(t), Does: does,
                 Power: a.fam === 'heal' || a.mul === 0 ? 1 : Math.round(k * pk * 1000) / 1000, Cd: Math.round((A.cdOf ? A.cdOf(t) : a.cd || 0) * 10) / 10,
-                Perks: A.perksOf ? A.perksOf(t, L).filter(p => p[1]).map(([At, Text, On]) => ({ At, Text, On: !!On })) : [], Passives: pas2 }); } catch (e) {} }
+                Perks: A.perksOf ? A.perksOf(t, got ? L : 0).filter(p => p[1]).map(([At, Text, On]) => ({ At, Text, On: !!On })) : [], Passives: pas2 }; };
+          for (const t of Object.keys(S.got || {})) if (S.got[t] > 0) try { cards.push(one(t, true)); } catch (e) {}
+          // การ์ดที่เป็นของ: ในตัว (mats) และคลัง (matStore)
+          const p = g.player, pre = (LV.card || {}).pre || 'bl_card_', n = (o, id) => Math.max(0, +((o || {})[id]) || 0), owned = [];
+          for (const id of new Set([...Object.keys(p.mats || {}), ...Object.keys(p.matStore || {})])) { if (!id.startsWith(pre) || !(n(p.mats, id) + n(p.matStore, id) > 0)) continue;
+            const t = id.slice(pre.length); try { owned.push({ Card: one(t, (S.got || {})[t] > 0), Bag: n(p.mats, id), Store: n(p.matStore, id), Boss: !!A.artOf(t).boss }); } catch (e) {} }
           const open = [0, 1].filter(i => !A.slotOpen || A.slotOpen('act', i)).length;
-          return JSON.stringify({ Cards: cards, Slots: [0, 1].map(i => (S.slots || [])[i] || null), Open: open, UseDay: LV.useDay || 30, Day: day }); })()
+          return JSON.stringify({ Cards: cards, Slots: [0, 1].map(i => (S.slots || [])[i] || null), Open: open, UseDay: LV.useDay || 30, Day: day, Owned: owned }); })()
         """;
 
     public async Task<ArtBook?> ReadArtBookAsync(CancellationToken ct)
@@ -37,10 +42,10 @@ public sealed partial class CdpGame
     internal static string SetArtsJs(IReadOnlyList<string?> slots) => $"(async () => {{ const want = {JsonSerializer.Serialize(slots)};" + """
          const A = ((window.NC || {}).BL || {}).arts; if (!A || !A.got || !A.setSlot) return 'เปิดสมุดวิชามอนไม่ได้';
           const S = A.got, sleep = ms => new Promise(r => setTimeout(r, ms));
-          for (let i = 0; i < want.length; i++) { const t = want[i]; if (!t || S.slots[i] === t) continue;
-            if (!(S.got[t] > 0)) return 'ยังไม่ได้เรียนการ์ดนี้'; if ((S.pas || []).includes(t)) return 'การ์ดนี้ใส่ช่องพาสซีฟอยู่';
+          for (let i = 0; i < want.length; i++) { const t = want[i]; if (t == null || (S.slots[i] || '') === t) continue; // '' = ถอดออก
+            if (t && !(S.got[t] > 0)) return 'ยังไม่ได้เรียนการ์ดนี้'; if (t && (S.pas || []).includes(t)) return 'การ์ดนี้ใส่ช่องพาสซีฟอยู่';
             if (A.setSlot(t, i) === false) return 'เกมยังไม่รับคำสั่งสลับการ์ด';
-            let ok = false; for (let n = 0; n < 25 && !ok; n++) { await sleep(100); ok = S.slots[i] === t; }
+            let ok = false; for (let n = 0; n < 25 && !ok; n++) { await sleep(100); ok = (S.slots[i] || '') === t; }
             if (!ok) return 'เกมยังไม่ให้สลับการ์ด'; }
           return ''; })()
         """;

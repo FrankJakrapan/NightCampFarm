@@ -31,7 +31,44 @@ public sealed record ArtPerk(int At, string Text, bool On);
 public sealed record ArtPassive(string Kind, string Text);
 
 /// <summary>สมุดวิชามอนที่อ่านจากเกม · Slots = การ์ดในปุ่ม 7 และ 8 (null = ว่าง) · Open = ใช้ได้กี่ปุ่ม · UseDay = แต้มจากการกดใช้ต่อใบต่อวัน · Day = วันของเกม (เวลาไทย)</summary>
-public sealed record ArtBook(IReadOnlyList<ArtCard> Cards, IReadOnlyList<string?> Slots, int Open, int UseDay, int Day);
+public sealed record ArtBook(IReadOnlyList<ArtCard> Cards, IReadOnlyList<string?> Slots, int Open, int UseDay, int Day, IReadOnlyList<ArtOwned>? Owned = null);
+
+/// <summary>การ์ดวิชามอนที่เป็นของอยู่ในตัวและคลัง (ยังไม่ได้กดใช้) · Card.Level = 0 เมื่อยังไม่ได้เรียนวิชานี้</summary>
+public sealed record ArtOwned(ArtCard Card, int Bag, int Store, bool Boss = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Total => Bag + Store;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Learned => Card.Level > 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Where => string.Join(" · ", new[] { Bag > 0 ? $"ในตัว {Bag:N0}" : "", Store > 0 ? $"ในคลัง {Store:N0}" : "" }.Where(x => x.Length > 0));
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Status => !Learned ? "ยังไม่ได้เรียน" : Card.Max ? $"เรียนแล้ว Lv {Card.Level} (สูงสุด)" : $"เรียนแล้ว Lv {Card.Level}";
+
+    /// <summary>ทุกคำของการ์ดใบนี้ ไว้ค้นหา</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Words => string.Join(" ", new[] { Card.Mon, Card.Name, "ธาตุ" + Card.Element, Boss ? "บอส" : "", Card.PressText, string.Join(" ", (Card.Perks ?? []).Select(p => p.Text)) }
+        .Concat((Card.Passives ?? []).Select(p => p.Kind + " " + p.Text)));
+}
+
+public enum ArtShow { All, Bag, Store, New }
+
+/// <summary>รายการการ์ดในตัวและคลัง: กรอง ค้นหา และเรียง</summary>
+public static class ArtShelf
+{
+    public static bool In(ArtOwned c, ArtShow show) => show switch { ArtShow.Bag => c.Bag > 0, ArtShow.Store => c.Store > 0, ArtShow.New => !c.Learned, _ => true };
+
+    /// <summary>ค้นหลายคำได้ ต้องเจอทุกคำ · เรียงการ์ดบอสก่อน แล้วตามชื่อมอน</summary>
+    public static List<ArtOwned> Find(IEnumerable<ArtOwned> all, ArtShow show, string? search)
+    {
+        var words = (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return [.. all.Where(c => c.Total > 0 && In(c, show) && words.All(w => c.Words.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(c => c.Boss).ThenBy(c => c.Card.Mon, StringComparer.Ordinal).ThenBy(c => c.Card.Id, StringComparer.Ordinal)];
+    }
+}
 
 /// <summary>เลือกการ์ดใส่ปุ่ม 7 / 8: เก็บแต้มรายวันทีละใบจนครบทุกใบ แล้วใส่การ์ดประจำ</summary>
 public static class ArtPlan
@@ -41,7 +78,10 @@ public static class ArtPlan
         [.. book.Cards.Where(c => !c.Max && !c.Passive && c.Used < book.UseDay && !main.Contains(c.Id) && !skip.Contains(c.Id))
             .OrderByDescending(c => c.Points).ThenBy(c => c.Id, StringComparer.Ordinal)];
 
-    /// <summary>การ์ดที่ควรอยู่ในแต่ละปุ่ม · null = ปล่อยไว้ตามเดิม · mainOnly = ใช้การ์ดประจำเลย</summary>
+    /// <summary>
+    /// การ์ดที่ควรอยู่ในแต่ละปุ่ม · null = ปล่อยไว้ตามเดิม · "" = ถอดออกให้ปุ่มว่าง · mainOnly = ใช้การ์ดประจำเลย
+    /// การ์ดเลเวลสูงสุดที่ไม่ได้ตั้งเป็นการ์ดประจำไม่ค้างในปุ่ม: ใส่ใบที่ยังไม่เต็มแทน ไม่มีเลยก็ถอด
+    /// </summary>
     public static string?[] Want(ArtBook book, IReadOnlyList<string> main, IReadOnlyCollection<string> skip, bool mainOnly)
     {
         var want = new string?[Math.Min(book.Open, book.Slots.Count)];
@@ -56,11 +96,18 @@ public static class ArtPlan
             // การ์ดประจำที่ตัวละครนี้ไม่มี หรือใส่ช่องพาสซีฟไว้ = ไม่ยุ่งกับปุ่มนั้น
             else if (i < main.Count && book.Cards.Any(c => c.Id == main[i] && !c.Passive)) want[i] = main[i];
         }
+        // ใช้การ์ดประจำอยู่ (ล่าบอส/ทดสอบแมป) ไม่ยุ่ง: ปุ่มที่ไม่ได้ตั้งไว้ใช้ใบที่ใส่อยู่
+        for (int i = 0; !mainOnly && i < want.Length; i++)
+        {
+            if (want[i] != null || !book.Cards.Any(c => c.Id == book.Slots[i] && c.Max && !main.Contains(c.Id))) continue;
+            want[i] = book.Cards.Where(c => !c.Max && !c.Passive && !skip.Contains(c.Id) && !want.Contains(c.Id) && !book.Slots.Contains(c.Id))
+                .OrderByDescending(c => c.Points).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault()?.Id ?? "";
+        }
         return want;
     }
 
     public static bool Matches(ArtBook book, IReadOnlyList<string?> want) =>
-        want.Select((w, i) => w == null || book.Slots[i] == w).All(x => x);
+        want.Select((w, i) => w == null || (book.Slots[i] ?? "") == w).All(x => x);
 }
 
 /// <summary>แถวในหน้าสมุดวิชามอน · CanPick = ติ๊กเก็บแต้มได้ (การ์ดประจำ ช่องพาสซีฟ และเลเวลสูงสุดไม่ต้องติ๊ก) · Slot = ปุ่มที่ใส่อยู่ (7 / 8)</summary>

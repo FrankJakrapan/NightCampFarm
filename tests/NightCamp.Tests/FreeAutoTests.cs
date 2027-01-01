@@ -615,6 +615,23 @@ public sealed class FreeAutoTests : IDisposable
         return b;
     }
 
+    [Fact]
+    public async Task Mail_NonStopBossHunting_StillChecksOnTheWay_NotWhileFightingTheBoss()
+    {
+        (_s.MailAuto, _s.MailAutoAt) = (true, 150);
+        _w.MailOpen = 190;
+        AddBoss(TimeSpan.FromHours(2));
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        int Sent() => _w.Commands.Select(c => c.cmd).OfType<MailCmd>().Count();
+        await Run(e, TimeSpan.FromMinutes(2));
+        Assert.Equal(1, Sent()); // มีบอสเป็นเป้าตั้งแต่รอบแรก ก็ยังได้ตรวจระหว่างทาง
+        Assert.True(e.State.BossEverSeen);
+        await Run(e, TimeSpan.FromMinutes(30));
+        log.Dispose();
+        Assert.Equal(1, Sent()); // ตีบอสอยู่ ไม่เปิดกล่อง
+    }
+
     static SeasonInfo SeasonAt(string kind, int need, bool firstClaimable = false) => new("ซีซัน 1", null, false,
     [
         new SeasonStep(1, "kill", "ล่ามอนสเตอร์ 300 ตัว", 300, 300, true, true, firstClaimable, "ยาแดงกลาง ×50"),

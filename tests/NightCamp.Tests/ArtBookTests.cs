@@ -34,6 +34,41 @@ public sealed class ArtBookTests : IDisposable
         Assert.Equal((string?[])[null, null], ArtPlan.Want(Book("full", null, 2, cards), ["หาย", "pas"], ["no", "a", "b", "c", "m1", "m2"], false));
     }
 
+    [Fact]
+    public void Shelf_FiltersByPlace_AndSearchesNamesAndAbilities()
+    {
+        ArtCard C(string id, int level, string does, params ArtPassive[] pas) => new(id, "วิชา " + id, "มอน " + id, "ไฟ", level, 0, 25, 0, Does: does, Passives: pas);
+        ArtOwned[] all = [new(C("b", 0, "ฟื้นเลือด 8%"), 2, 0), new(C("a", 3, "ตีรอบตัว", new ArtPassive("ลุ้นโอกาส", "ตีติดพิษ")), 1, 4), new(C("z", 0, "ฟันแรง"), 0, 1, Boss: true), new(C("gone", 0, ""), 0, 0)];
+        string[] Ids(ArtShow show, string? find = null) => [.. ArtShelf.Find(all, show, find).Select(c => c.Card.Id)];
+        Assert.Equal(["z", "a", "b"], Ids(ArtShow.All)); // การ์ดบอสก่อน แล้วตามชื่อ
+        Assert.Equal(["a", "b"], Ids(ArtShow.Bag));
+        Assert.Equal(["z", "a"], Ids(ArtShow.Store));
+        Assert.Equal(["z", "b"], Ids(ArtShow.New));
+        Assert.Equal(["a"], Ids(ArtShow.All, "พิษ"));
+        Assert.Equal(["b"], Ids(ArtShow.All, " ธาตุไฟ  ฟื้นเลือด "));
+        Assert.Empty(Ids(ArtShow.Store, "ฟื้นเลือด"));
+        Assert.Equal(("ในตัว 1 · ในคลัง 4", "เรียนแล้ว Lv 3", "ยังไม่ได้เรียน"), (all[1].Where, all[1].Status, all[0].Status));
+        // เก็บลงไฟล์สถานะแล้วอ่านกลับได้ครบ · ไฟล์จากแอปรุ่นก่อนไม่มีรายการนี้
+        var back = System.Text.Json.JsonSerializer.Deserialize<ArtBook>(System.Text.Json.JsonSerializer.Serialize(Book(null, null, 2) with { Owned = all }))!;
+        Assert.Equal((4, "ตีติดพิษ"), (back.Owned!.Count, back.Owned[1].Card.Passives![0].Text));
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<ArtBook>("""{"Cards":[],"Slots":[null,null],"Open":2,"UseDay":30,"Day":1}""")!.Owned);
+    }
+
+    [Fact]
+    public void Want_TakesOutMaxedCards_UnlessTheyAreMainCards()
+    {
+        var cards = new[] { Card("top", 900, max: true), Card("top2", 900, max: true), Card("done", 40, 30), Card("done2", 10, 30), Card("a", 5) };
+        // มีใบให้เก็บแต้ม = เข้าแทน · อีกปุ่มใช้ใบที่ยังไม่เต็มแม้วันนี้ครบแล้ว
+        Assert.Equal((string?[])["a", "done"], ArtPlan.Want(Book("top", "top2", 2, cards), ["", ""], [], false));
+        // ไม่มีใบอื่นเลย = ถอดให้ว่าง
+        Assert.Equal((string?[])["", null], ArtPlan.Want(Book("top", "done", 2, cards), ["", ""], ["done2", "a"], false));
+        // ตั้งเป็นการ์ดประจำไว้ = ใส่ต่อได้ · ตอนใช้การ์ดประจำ (ล่าบอส) ไม่ยุ่งกับปุ่มที่ไม่ได้ตั้ง
+        Assert.Equal((string?[])["top", null], ArtPlan.Want(Book("top", "done", 2, cards), ["top", ""], ["a"], false));
+        Assert.Equal((string?[])[null, null], ArtPlan.Want(Book("top", "top2", 2, cards), ["", ""], [], true));
+        Assert.True(ArtPlan.Matches(Book(null, "done", 2, cards), ["", null]));
+        Assert.False(ArtPlan.Matches(Book("top", null, 2, cards), ["", null]));
+    }
+
     Engine NewEngine(EventLog log) => new(_w, _clock, _s, new StateStore(Path.Combine(_dir, "state.json")), log);
     EventLog NewLog() => new(Path.Combine(_dir, "logs"), _clock, _s.Log, "boot");
     async Task Run(Engine e, double minutes)

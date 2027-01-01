@@ -1711,7 +1711,7 @@ public partial class MainWindow : Window
         CbLvRange.Click += (_, _) => RefreshBackupWarns();
         void typed(object? sender, TextChangedEventArgs e)
         {
-            if (sender is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind)
+            if (sender is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind && tb != TbArtFind)
             {
                 Validate(tb); if (tb == TbMinRed) Validate(TbBuyRed); MarkDirty();
                 if (tb == TbLvBelow || tb == TbLvAbove) RefreshBackupWarns();

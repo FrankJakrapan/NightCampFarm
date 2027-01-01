@@ -3431,7 +3431,11 @@
                                     <TextBlock Text="สลับการ์ดเก็บแต้มให้ครบทุกใบในแต่ละวัน แล้วกลับมาใช้การ์ดประจำ" Classes="label" FontSize="14.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                 </DockPanel>
                                 <TextBlock x:Name="NavArts" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap" Margin="0,-6,0,14"/>
-                                <local:ResponsiveColumns MinColumnWidth="400" MaxColumns="2">
+                                <WrapPanel Margin="0,0,0,12">
+                                    <RadioButton x:Name="RbArtBook" GroupName="ArtView" Content="การ์ดที่เรียนแล้ว" IsChecked="True" Click="ArtView_Click" Classes="chipbtn"/>
+                                    <RadioButton x:Name="RbArtOwned" GroupName="ArtView" Content="การ์ดในตัวและคลัง" Click="ArtView_Click" Classes="chipbtn"/>
+                                </WrapPanel>
+                                <local:ResponsiveColumns x:Name="PanArtBook" MinColumnWidth="400" MaxColumns="2">
                                     <Border Classes="setcard" local:ResponsiveColumns.Column="0">
                                         <StackPanel>
                                             <TextBlock Text="🔒  การ์ดประจำ" Classes="cardtitle"/>
@@ -3470,6 +3474,19 @@
                                         </StackPanel>
                                     </Border>
                                 </local:ResponsiveColumns>
+                                <Border x:Name="PanArtOwned" Classes="setcard" IsVisible="False">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <Button DockPanel.Dock="Right" Content="🔄 อ่านจากเกม" Click="ArtOwnedRead_Click" Classes="btn2" Padding="10,4" Margin="8,0,0,0"/>
+                                            <TextBlock x:Name="TxtArtOwnedHead" Text="การ์ดในตัวและคลัง" Classes="h" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtArtOwnedState" Classes="label" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <TextBlock Text="ค้นหาชื่อมอนหรือความสามารถ" Classes="label" FontSize="13" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="TbArtFind" Text="" TextChanged="ArtFind_Changed" AutomationProperties.Name="ค้นหาการ์ดจากชื่อมอนหรือความสามารถ" Width="360" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                        <WrapPanel x:Name="PnlArtShow" Margin="0,0,0,8"/>
+                                        <StackPanel x:Name="LstArtOwned"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>

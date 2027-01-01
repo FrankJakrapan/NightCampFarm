@@ -1740,7 +1740,7 @@ public partial class MainWindow : Window
         }
         TextChangedEventHandler typed = (_, e) =>
         {
-            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind && tb != TbBaseColor && tb != TbAccentColor)
+            if (e.OriginalSource is TextBox tb && tb != TbMapSearch && tb != TbBossFind && tb != TbExpFind && tb != TbMoneyFind && tb != TbArtFind && tb != TbBaseColor && tb != TbAccentColor)
             {
                 Validate(tb); if (tb == TbMinRed) Validate(TbBuyRed); MarkDirty();
                 if (tb == TbLvBelow || tb == TbLvAbove) RefreshBackupWarns();

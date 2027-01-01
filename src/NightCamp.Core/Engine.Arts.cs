@@ -71,7 +71,7 @@ public sealed partial class Engine
         _artTriedAt = now;
         _artTries++;
         var res = await _game.ExecuteAsync(new SetArtsCmd(want), ct);
-        var names = string.Join(" · ", want.Select((id, i) => id == null || book.Slots[i] == id ? null : $"ปุ่ม {7 + i} {book.Cards.First(c => c.Id == id).Mon}").OfType<string>());
+        var names = string.Join(" · ", want.Select((id, i) => id == null || (book.Slots[i] ?? "") == id ? null : $"ปุ่ม {7 + i} " + (id.Length == 0 ? "ถอดการ์ดเลเวลเต็ม" : book.Cards.First(c => c.Id == id).Mon)).OfType<string>());
         if (res.Ok || _artNote != res.Detail)
             _log.Write("art_swap", new { slot7 = want.ElementAtOrDefault(0), slot8 = want.ElementAtOrDefault(1), left = todo.Count, main = mainOnly || todo.Count == 0, ok = res.Ok, detail = res.Detail, map = o.MapName });
         _artNote = res.Ok ? null : res.Detail;
