@@ -390,40 +390,50 @@
             </Setter>
         </Style>
         <!-- เมนูหลักด้านซ้าย: Tag = หัวข้อกลุ่ม (ใส่ที่รายการแรกของกลุ่ม) · หน้าต่างแคบ (ListBox.Tag = compact) เหลือแต่ไอคอน หัวข้อกลุ่มเป็นเส้นคั่น -->
-        <Style x:Key="MainNavItem" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource HeaderInk}"/>
+        <!-- ปุ่มในเมนูซ้าย · Tag="on" = หน้าที่เปิดอยู่ -->
+        <Style x:Key="MenuBtn" TargetType="Button">
             <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="12,0,8,0"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.35"/></Trigger>
+                            <Trigger Property="Tag" Value="on"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavSelectedBg}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="on"><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- การ์ดลัดบนหน้าแรก -->
+        <Style x:Key="HomeCard" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Width" Value="190"/>
+            <Setter Property="Margin" Value="0,0,12,12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <StackPanel>
-                            <Grid IsHitTestVisible="False">
-                                <TextBlock x:Name="G" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" Foreground="{DynamicResource HeaderMuted}" Margin="12,8,0,2"/>
-                                <Border x:Name="L" Height="1" Background="{DynamicResource HeaderBorder}" Margin="8,6" Visibility="Collapsed"/>
-                            </Grid>
-                            <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,0" MinHeight="30" Margin="0,1">
-                                <ContentPresenter VerticalAlignment="Center"/>
-                            </Border>
-                        </StackPanel>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="12" Padding="16,14">
+                            <ContentPresenter/>
+                        </Border>
                         <ControlTemplate.Triggers>
-                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="compact">
-                                <Setter TargetName="G" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="L" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="L" Property="Margin" Value="10,3"/>
-                                <Setter TargetName="B" Property="MinHeight" Value="29"/>
-                                <Setter TargetName="B" Property="Margin" Value="0"/>
-                            </DataTrigger>
-                            <Trigger Property="Tag" Value="{x:Null}">
-                                <Setter TargetName="G" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="L" Property="Visibility" Value="Collapsed"/>
-                            </Trigger>
-                            <Trigger SourceName="B" Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="B" Property="Background" Value="{DynamicResource NavSelectedBg}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource NavSelectedFg}"/>
-                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource NavHover}"/>
+                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -435,12 +445,14 @@
     <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideCol" Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
-        <!-- เมนูหลัก: เห็นทุกหน้าพร้อมกัน จัดเป็นกลุ่ม · ลำดับต้องตรงกับ Tabs -->
+        <!-- เมนูหลัก: ปุ่มสร้างใน MainWindow.Menu.cs -->
         <Border Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,1,0">
             <DockPanel x:Name="SideBox" Margin="10,14,10,12">
                 <DockPanel x:Name="BoxBrand" DockPanel.Dock="Top" Margin="10,0,0,14">
-                    <TextBlock DockPanel.Dock="Left" Text="🔥" FontSize="20" Width="32" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TxtBrand" Text="Night Camp Farm" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}" VerticalAlignment="Center"/>
+                    <Button x:Name="BtnSide" DockPanel.Dock="Right" Content="«" Click="ToggleSide_Click" Style="{StaticResource MenuBtn}" Foreground="{DynamicResource HeaderMuted}"
+                            Padding="0" Width="30" FontSize="18" HorizontalContentAlignment="Center" ToolTip="ย่อเมนู" AutomationProperties.Name="ย่อหรือขยายเมนู"/>
+                    <TextBlock x:Name="TxtFire" DockPanel.Dock="Left" Text="🔥" FontSize="20" Width="32" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtBrand" Text="Night Camp Farm" FontSize="15" TextTrimming="CharacterEllipsis" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <Button x:Name="BtnHelp" Content="❓ คำอธิบาย" Click="Help_Click" Tag="overview" Style="{StaticResource HelpBtn}" Margin="0,0,0,8"
@@ -459,75 +471,9 @@
                     <Button x:Name="BtnVersion" Content="v0.0.0" Click="CheckUpdate_Click" Style="{StaticResource HelpBtn}" MinHeight="30" Padding="4,3" FontSize="13" Margin="0" BorderThickness="0"
                             ToolTip="คลิกเพื่อเช็กเวอร์ชันล่าสุดและอัปเดต" AutomationProperties.Name="เช็กเวอร์ชันและอัปเดต"/>
                 </StackPanel>
-                <ListBox x:Name="LstMain" SelectedIndex="{Binding SelectedIndex, ElementName=Tabs, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0"
-                         ItemContainerStyle="{StaticResource MainNavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="เมนูหลัก">
-                    <ListBoxItem AutomationProperties.Name="แดชบอร์ด">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏠" Foreground="{DynamicResource IconOrange}" FontSize="16" Width="30"/><TextBlock Text="แดชบอร์ด" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="DPS">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚔" Foreground="{DynamicResource IconRed}" FontSize="16" Width="30"/><TextBlock Text="DPS" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="DPS หุ่นไล่กา">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎯" Foreground="{DynamicResource IconOrange}" FontSize="16" Width="30"/><TextBlock Text="DPS หุ่นไล่กา" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="สรุป">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📊" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="สรุป" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="ตั้งค่า">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚙" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="ตั้งค่า" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="ของ" AutomationProperties.Name="กระเป๋าและคลัง">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎒" Foreground="{DynamicResource IconRed}" FontSize="16" Width="30"/><TextBlock Text="กระเป๋าและคลัง" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="สวมใส่">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🛡" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="สวมใส่" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="สเตตัส">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📊" Foreground="{DynamicResource IconGreen}" FontSize="16" Width="30"/><TextBlock Text="สเตตัส" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="สกิล">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="✨" Foreground="{DynamicResource IconYellow}" FontSize="16" Width="30"/><TextBlock Text="สกิล" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="รูน">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🔮" Foreground="{DynamicResource IconPurple}" FontSize="16" Width="30"/><TextBlock Text="รูน" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="เคลียร์ของ">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🧹" Foreground="{DynamicResource IconOrange}" FontSize="16" Width="30"/><TextBlock Text="เคลียร์ของ" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="ตลาดกลาง">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏪" Foreground="{DynamicResource IconTeal}" FontSize="16" Width="30"/><TextBlock Text="ตลาดกลาง" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="จดหมาย">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="✉" Foreground="{DynamicResource IconPink}" FontSize="16" Width="30"/><TextBlock Text="จดหมาย" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="กิจกรรม" AutomationProperties.Name="เช็คอินและรายวัน">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📅" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="เช็คอินและรายวัน" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="ล่าบอส">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="👑" Foreground="{DynamicResource IconYellow}" FontSize="16" Width="30"/><TextBlock Text="ล่าบอส" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="ดันเจี้ยน">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🗝" Foreground="{DynamicResource IconOrange}" FontSize="16" Width="30"/><TextBlock Text="ดันเจี้ยน" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="สมุดวิชามอน">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📖" Foreground="{DynamicResource IconGreen}" FontSize="16" Width="30"/><TextBlock Text="สมุดวิชามอน" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="Season">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎟" Foreground="{DynamicResource IconRed}" FontSize="16" Width="30"/><TextBlock Text="Season" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="ปาร์ตี้">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🤝" Foreground="{DynamicResource IconTeal}" FontSize="16" Width="30"/><TextBlock Text="ปาร์ตี้" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="หาแมปที่คุ้ม" AutomationProperties.Name="ทดสอบแมป EXP">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⏱" Foreground="{DynamicResource IconGreen}" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมป EXP" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="ทดสอบแมปเงิน">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="💰" Foreground="{DynamicResource IconYellow}" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมปเงิน" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="รายงาน" AutomationProperties.Name="บันทึกเหตุการณ์">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📜" Foreground="{DynamicResource IconPink}" FontSize="16" Width="30"/><TextBlock Text="บันทึกเหตุการณ์" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                </ListBox>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel x:Name="MenuPanel" Margin="0,0,6,0" AutomationProperties.Name="เมนูหลัก"/>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -617,12 +563,33 @@
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
                         <Grid>
-                            <!-- เมนูจริงคือ LstMain ด้านซ้าย หัวแท็บในนี้ไม่แสดง -->
+                            <!-- เมนูจริงอยู่ด้านซ้าย หัวแท็บในนี้ไม่แสดง -->
                             <StackPanel IsItemsHost="True" Height="0" VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False" KeyboardNavigation.TabNavigation="None"/>
                             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
                         </Grid>
                     </ControlTemplate>
                 </TabControl.Template>
+            <!-- ================= หน้าแรก ================= -->
+            <TabItem x:Name="TabHome" Header="หน้าแรก">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,4,0">
+                        <DockPanel Margin="0,0,0,14">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="BtnHomeReset" Content="คืนค่าเริ่มต้น" Click="HomeReset_Click" Style="{StaticResource Btn2}" Visibility="Collapsed"/>
+                                <Button x:Name="BtnHomeEdit" Content="✏ ปรับการ์ด" Click="HomeEdit_Click" Style="{StaticResource Btn2}" Margin="0"/>
+                            </StackPanel>
+                            <TextBlock Text="กดการ์ดเพื่อไปหน้านั้น" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="TxtHomeEmpty" Text="ยังไม่มีการ์ด · กด ปรับการ์ด เพื่อเพิ่ม" Style="{StaticResource Label}" Visibility="Collapsed"/>
+                        <WrapPanel x:Name="WrapHome"/>
+                        <StackPanel x:Name="BoxHomeHidden" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock Text="เพิ่มการ์ด" Style="{StaticResource H}" Margin="0,0,0,10"/>
+                            <WrapPanel x:Name="WrapHomeHidden"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- ================= DASHBOARD ================= -->
             <TabItem x:Name="TabDash" Header="แดชบอร์ด">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1000,14 +967,20 @@
             <TabItem x:Name="TabSummary" Header="สรุป">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Button Content="🔃 โหลดสรุปล่าสุด" Click="Summary_Click" Style="{StaticResource Btn2}"/>
-                            <Button Content="📂 เปิดโฟลเดอร์ log" Click="OpenLogs_Click" Style="{StaticResource Btn2}"/>
-                            <Button x:Name="BtnCopySummary" Content="📋 คัดลอกเป็นข้อความ" Click="CopySummary_Click" Style="{StaticResource Btn2}"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="🔃" Click="Summary_Click" Style="{StaticResource Btn2}" Padding="10,6" ToolTip="โหลดใหม่ตอนนี้ (หน้านี้รีเฟรชเองทุก 1 นาที)" AutomationProperties.Name="โหลดใหม่ตอนนี้"/>
                             <Button x:Name="BtnSumReset" Content="↺ รีเซ็ตค่า" Click="SummaryReset_Click" Style="{StaticResource Btn2}" ToolTip="เริ่มนับสรุปใหม่จากตอนนี้ · ไฟล์ log ไม่ถูกลบ กลับไปดูทั้งรอบได้"/>
                             <Button x:Name="BtnSumAll" Content="ดูทั้งรอบ" Click="SummaryAll_Click" Style="{StaticResource Btn2}" Visibility="Collapsed" ToolTip="ยกเลิกการรีเซ็ต กลับไปนับตั้งแต่ต้นรอบ"/>
+                            <Button x:Name="BtnCopySummary" Content="📋 คัดลอก" Click="CopySummary_Click" Style="{StaticResource Btn2}" ToolTip="คัดลอกสรุปเป็นข้อความ"/>
+                            <Button Content="⋯" Click="SummaryMore_Click" Style="{StaticResource Btn2}" Padding="10,6" Margin="0" ToolTip="เพิ่มเติม" AutomationProperties.Name="เพิ่มเติม">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="📂 เปิดโฟลเดอร์ log" Click="OpenLogs_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
                         </StackPanel>
-                        <TextBlock x:Name="SumSession" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                        <TextBlock x:Name="SumSession" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
                                    Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
                     </DockPanel>
 
@@ -1176,31 +1149,43 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border x:Name="BoxSumBossKills" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
-                                    <StackPanel>
-                                        <TextBlock Text="บอสที่ฆ่าในรอบนี้" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                        <StackPanel x:Name="SumBossKills"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border x:Name="BoxSumKillers" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
-                                    <StackPanel>
-                                        <TextBlock Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                        <StackPanel x:Name="SumKillers"/>
-                                    </StackPanel>
-                                </Border>
+                                <!-- บอสที่ฆ่า | ตายเพราะอะไร: คนละครึ่ง สูงจำกัด รายการยาวเลื่อนในการ์ด -->
+                                <Grid x:Name="BoxSumFights" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Border x:Name="BoxSumBossKills" Grid.Column="0" Style="{StaticResource Card}" Margin="0">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Text="บอสที่ฆ่าในรอบนี้" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <ScrollViewer Height="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="InnerList_Wheel">
+                                                <StackPanel x:Name="SumBossKills" Margin="0,0,12,0"/>
+                                            </ScrollViewer>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border x:Name="BoxSumKillers" Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <ScrollViewer Height="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="InnerList_Wheel">
+                                                <StackPanel x:Name="SumKillers" Margin="0,0,12,0"/>
+                                            </ScrollViewer>
+                                        </DockPanel>
+                                    </Border>
+                                </Grid>
                                 <Grid Margin="0,16,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Border Style="{StaticResource Card}" Margin="0">
-                                        <StackPanel>
-                                            <TextBlock Text="เวลาฟาร์มแต่ละแมป" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                            <StackPanel x:Name="SumMaps"/>
-                                        </StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Text="เวลาฟาร์มแต่ละแมป" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <ScrollViewer Height="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="InnerList_Wheel">
+                                                <StackPanel x:Name="SumMaps" Margin="0,0,12,0"/>
+                                            </ScrollViewer>
+                                        </DockPanel>
                                     </Border>
                                     <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
-                                        <StackPanel>
-                                            <TextBlock Text="เหตุการณ์ระหว่างคืน" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                            <StackPanel x:Name="SumEvents"/>
-                                        </StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Text="เหตุการณ์ระหว่างคืน" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <ScrollViewer Height="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="InnerList_Wheel">
+                                                <StackPanel x:Name="SumEvents" Margin="0,0,12,0"/>
+                                            </ScrollViewer>
+                                        </DockPanel>
                                     </Border>
                                 </Grid>
                             </StackPanel>
@@ -1213,8 +1198,8 @@
             <TabItem x:Name="TabSettings" Header="ตั้งค่า">
                 <DockPanel>
 
-                    <!-- เมนูหมวด (เห็นตลอด) -->
-                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,6,14">
+                    <!-- หมวดของหน้าตั้งค่า: กดจากเมนูย่อยด้านซ้าย รายการนี้ซ่อนไว้เก็บว่าเปิดหมวดไหน -->
+                    <Border DockPanel.Dock="Top" Visibility="Collapsed">
                         <ListBox x:Name="LstNav" SelectionChanged="Nav_Changed" Background="Transparent" BorderThickness="0"
                                  Padding="0" ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>

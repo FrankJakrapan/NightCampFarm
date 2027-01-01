@@ -2045,6 +2045,7 @@ public partial class MainWindow : Window
             ("ซื้อขนนกไออุ่น", n.FeathersSpent),
             ("ค่าซ่อมอุปกรณ์", n.RepairSpent),
             ("ค่าวาร์ปเดินทาง", n.WarpSpent),
+            ("เสียตอนตาย (ประมาณจากเงินที่ลดหลังตาย)", n.DeathSpent),
             ("มัดจำวางขายตลาดกลาง (2%)", n.MarketDepositSpent),
             ("ซื้อของอาชีพเสริม (เมล็ด/วัตถุดิบ)", n.LifeBuySpent),
             ("ใช้จ่ายเองในเกมนอกระบบแอป", n.OtherSpent),

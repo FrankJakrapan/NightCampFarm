@@ -93,7 +93,9 @@ public sealed class NightSummary
     /// <summary>ค่าซื้อเมล็ดผัก/วัตถุดิบอาชีพเสริม</summary>
     public long LifeBuySpent { get; init; }
     /// <summary>รายจ่ายในเกมนอกระบบแอป (ซื้อของเอง/บริจาคกิลด์/ชุบ/ฯลฯ)</summary>
-    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent - WarpSpent - MarketDepositSpent - LifeBuySpent);
+    /// <summary>เงินที่เกมหักตอนตาย · log ไม่มียอดตรง ๆ คิดจากเงินที่ลดโดยไม่มีรายการอื่นในช่วงที่มีการตาย</summary>
+    public long DeathSpent { get; init; }
+    public long OtherSpent => Math.Max(0, GoldSpent - ShopPotionsSpent - RepairSpent - WarpSpent - MarketDepositSpent - LifeBuySpent - DeathSpent);
     public int ShopTrips { get; init; }
     public long? Kills { get; init; }
     public double? KillsPerHour => Kills is { } k && (FarmTotal.TotalHours > 0 ? FarmTotal.TotalHours : ((End ?? Start ?? default) - (Start ?? default)).TotalHours) is > 0 and var hrs ? k / hrs : null;
@@ -135,6 +137,8 @@ public sealed class NightSummary
         var seenVaultKeys = new HashSet<string>();
         var seenMailKeys = new HashSet<string>();
         bool hasKills = false;
+        long deathSpent = 0;
+        int unpaidDeaths = 0; // ตายแล้วแต่ยังไม่เห็นยอดเงินรอบใหม่
 
         void CloseFarm(DateTimeOffset at)
         {
@@ -161,6 +165,7 @@ public sealed class NightSummary
             earned = spent = sold = pickSold = mailMarket = mailOther = vaultIn = vaultOut = 0;
             brewSpent = buyPotionsSpent = feathersSpent = repairSpent = warpSpent = marketDepositSpent = lifeBuySpent = killsTotal = 0;
             pendingShopSold = pendingShopPaid = pendingPickSold = pendingWarpCost = pendingMailGold = pendingVaultIn = pendingVaultOut = 0;
+            deathSpent = 0; unpaidDeaths = 0;
         }
 
         bool reset = since == null;
@@ -216,6 +221,11 @@ public sealed class NightSummary
                             if (prevGold is { } pg)
                             {
                                 var rawDelta = gold - pg;
+                                // เกมหักราว 1% ของเงินในตัวต่อการตาย · เพดาน 2% กันรายจ่ายอื่นในช่วงเดียวกันถูกนับเป็นค่าตาย
+                                void TakeDeathLoss(long lost)
+                                {
+                                    if (unpaidDeaths > 0) deathSpent += Math.Min(lost, pg / 50 * unpaidDeaths);
+                                }
                                 var knownNet = (pendingShopSold + pendingPickSold + pendingMailGold + pendingVaultOut)
                                              - (pendingShopPaid + pendingWarpCost + pendingVaultIn);
                                 if (pendingShopSold > 0 || pendingShopPaid > 0 || pendingPickSold > 0 || pendingWarpCost > 0
@@ -226,18 +236,19 @@ public sealed class NightSummary
                                     spent += pendingShopPaid + pendingWarpCost;
                                     var otherDelta = rawDelta - knownNet;
                                     if (otherDelta > 0) earned += otherDelta;
-                                    else if (otherDelta < 0) spent += -otherDelta;
+                                    else if (otherDelta < 0) { spent += -otherDelta; TakeDeathLoss(-otherDelta); }
                                     pendingShopSold = 0; pendingShopPaid = 0; pendingPickSold = 0; pendingWarpCost = 0;
                                     pendingMailGold = 0; pendingVaultIn = 0; pendingVaultOut = 0;
                                 }
                                 else
                                 {
                                     if (rawDelta > 0) earned += rawDelta;
-                                    else if (rawDelta < 0) spent += -rawDelta;
+                                    else if (rawDelta < 0) { spent += -rawDelta; TakeDeathLoss(-rawDelta); }
                                 }
                             }
                             prevGold = gold;
                             lastGold = gold;
+                            unpaidDeaths = 0;
                         }
                     }
                     if (long.TryParse(S(e, "kills"), out var kl))
@@ -336,6 +347,7 @@ public sealed class NightSummary
                     break;
                 case "dead":
                     deaths++;
+                    unpaidDeaths++;
                     deathNotes.Add(new DeathNote(t, e["map"]?.ToString(), e["by"]?.ToString() is { Length: > 0 } by ? by : null,
                         int.TryParse(e["by_lv"]?.ToString(), out var byLv) ? byLv : null, e["by_kind"]?.ToString(), e["cause"]?.ToString(), e["boss"]?.ToString()));
                     break;
@@ -418,6 +430,7 @@ public sealed class NightSummary
             FeathersSpent = feathersSpent,
             RepairSpent = repairSpent,
             WarpSpent = warpSpent,
+            DeathSpent = deathSpent,
             MarketDepositSpent = marketDepositSpent,
             LifeBuySpent = lifeBuySpent,
             ShopTrips = trips,
@@ -460,6 +473,7 @@ public sealed class NightSummary
                 if (FeathersSpent > 0) outs.Add($"ขนนกไออุ่น -{FeathersSpent:N0}");
                 if (RepairSpent > 0) outs.Add($"ซ่อมอุปกรณ์ -{RepairSpent:N0}");
                 if (WarpSpent > 0) outs.Add($"ค่าวาร์ป -{WarpSpent:N0}");
+                if (DeathSpent > 0) outs.Add($"เสียตอนตาย -{DeathSpent:N0}");
                 if (MarketDepositSpent > 0) outs.Add($"มัดจำตลาดกลาง -{MarketDepositSpent:N0}");
                 if (LifeBuySpent > 0) outs.Add($"อาชีพเสริม -{LifeBuySpent:N0}");
                 if (OtherSpent > 0) outs.Add($"ใช้จ่ายในเกมนอกระบบแอป -{OtherSpent:N0}");
