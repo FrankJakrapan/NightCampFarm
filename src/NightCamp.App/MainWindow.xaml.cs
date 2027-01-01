@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         SetupDirtyTracking();
         UpdateNavSummaries();
         LstNav.SelectedIndex = 0;
+        SetupMenu();
         if (firstRun)
             ContentRendered += (_, _) =>
             {
@@ -283,33 +284,32 @@ public partial class MainWindow : Window
         Pill.Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
     }
 
-    /// <summary>หน้าต่างแคบ: เมนูหลักเหลือแต่ไอคอน (ชื่ออยู่ใน tooltip) ให้เนื้อหากว้างขึ้น</summary>
-    void CompactNav(bool on)
+    /// <summary>หน้าต่างแคบ หรือกดย่อเมนูเอง: เมนูหลักเหลือแต่ไอคอน (ชื่ออยู่ใน tooltip) ให้เนื้อหากว้างขึ้น</summary>
+    void CompactNav(bool narrow)
     {
-        SideCol.Width = new GridLength(on ? 74 : 212);
-        LstMain.Tag = on ? "compact" : null;
-        var names = on ? Visibility.Collapsed : Visibility.Visible;
-        TxtBrand.Visibility = names;
-        foreach (var item in LstMain.Items.OfType<ListBoxItem>())
-        {
-            var name = ((DockPanel)item.Content).Children.OfType<TextBlock>().Last();
-            name.Visibility = names;
-            item.ToolTip = on ? name.Text : null;
-        }
-        // ไอคอนหมวดตั้งค่ากินที่จนตกบรรทัด · ตารางกระเป๋าแคบเกินจะใส่ทุกคอลัมน์
-        foreach (var item in LstNav.Items.OfType<ListBoxItem>())
-            ((DockPanel)item.Content).Children.OfType<TextBlock>().First().Visibility = names;
-        Resources["BagStatW"] = new GridLength(on ? 0 : 1, GridUnitType.Star);
+        bool side = _menu.SideCompact ?? narrow;
+        _compact = side;
+        SideCol.Width = new GridLength(side ? 74 : 212);
+        TxtBrand.Visibility = TxtFire.Visibility = side ? Visibility.Collapsed : Visibility.Visible;
+        BtnSide.Content = side ? "»" : "«";
+        BtnSide.ToolTip = side ? "ขยายเมนู" : "ย่อเมนู";
+        BuildMenu();
+        // เมนูย่อแล้ว: ปุ่มท้ายเมนูต้องย่อตาม
+        var wide = side ? Visibility.Collapsed : Visibility.Visible;
+        SideBox.Margin = side ? new Thickness(10, 8, 10, 6) : new Thickness(10, 14, 10, 12);
+        BoxBrand.Margin = new Thickness(side ? 0 : 4, 0, 0, side ? 6 : 14);
+        BtnSide.Width = side ? 54 : 30;
+        BtnHelp.Content = side ? "❓" : "❓ คำอธิบาย";
+        BtnThemeLight.Content = side ? "☀" : "☀ สว่าง";
+        BtnThemeDark.Content = side ? "🌙" : "🌙 มืด";
+        BtnThemeCustom.Visibility = wide;
+        BtnVersion.FontSize = side ? 11 : 13;
+        // ตารางกระเป๋าแคบเกินจะใส่ทุกคอลัมน์ · ขึ้นกับความกว้างหน้าต่าง ไม่ใช่การย่อเมนู
+        var names = narrow ? Visibility.Collapsed : Visibility.Visible;
+        Resources["BagStatW"] = new GridLength(narrow ? 0 : 1, GridUnitType.Star);
         Resources["BagStatVis"] = names;
-        SideBox.Margin = on ? new Thickness(10, 8, 10, 6) : new Thickness(10, 14, 10, 12);
-        BoxBrand.Margin = new Thickness(10, 0, 0, on ? 6 : 14);
-        BoxFind.Width = on ? 170 : 210;
-        BtnHelp.Content = on ? "❓" : "❓ คำอธิบาย";
-        BtnThemeLight.Content = on ? "☀" : "☀ สว่าง";
-        BtnThemeDark.Content = on ? "🌙" : "🌙 มืด";
-        BtnThemeCustom.Visibility = names;
-        BtnVersion.FontSize = on ? 11 : 13;
-        TxtInstance.MaxWidth = on ? 80 : 160;
+        BoxFind.Width = narrow ? 170 : 210;
+        TxtInstance.MaxWidth = narrow ? 80 : 160;
     }
 
     void SetProblem(string? text)
@@ -1640,6 +1640,7 @@ public partial class MainWindow : Window
             if (p is Panel { IsVisible: true } on)
                 foreach (var c in on.Children) ScrollTop(c);
         }
+        MenuFollowPage();
     }
 
     /// <summary>เลื่อนเนื้อหากลับบนสุด · แท็บย่อยมีตัวเลื่อนอยู่ในเทมเพลต (ก่อนแสดงครั้งแรกยังไม่มี)</summary>
@@ -1689,6 +1690,7 @@ public partial class MainWindow : Window
     {
         if (e.OriginalSource != sender) return;
         ShowSaveBar();
+        MenuFollowPage();
         if (IsLoaded)
         {
             RefreshDashIfShown(); RefreshSummaryIfShown();
@@ -1957,6 +1959,14 @@ public partial class MainWindow : Window
 
     void Summary_Click(object sender, RoutedEventArgs e) => ShowSummary();
 
+    void SummaryMore_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
+    }
+
     NightSummary? _lastSummary;
     /// <summary>หน้าสรุปเปิดอยู่ = อ่าน log ใหม่ทุก 1 นาที</summary>
     System.Windows.Threading.DispatcherTimer? _sumClock;
@@ -2072,6 +2082,7 @@ public partial class MainWindow : Window
             ("ซื้อขนนกไออุ่น", n.FeathersSpent),
             ("ค่าซ่อมอุปกรณ์", n.RepairSpent),
             ("ค่าวาร์ปเดินทาง", n.WarpSpent),
+            ("เสียตอนตาย (ประมาณจากเงินที่ลดหลังตาย)", n.DeathSpent),
             ("มัดจำวางขายตลาดกลาง (2%)", n.MarketDepositSpent),
             ("ซื้อของอาชีพเสริม (เมล็ด/วัตถุดิบ)", n.LifeBuySpent),
             ("ใช้จ่ายเองในเกมนอกระบบแอป", n.OtherSpent),
@@ -2097,11 +2108,20 @@ public partial class MainWindow : Window
         return tb;
     }
 
+    /// <summary>รายการในการ์ดเลื่อนสุดแล้ว: ส่งล้อเมาส์ต่อให้ทั้งหน้าเลื่อน ไม่ให้ค้างอยู่ในการ์ด</summary>
+    void InnerList_Wheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        var list = (ScrollViewer)sender;
+        if (e.Delta > 0 ? list.VerticalOffset > 0 : list.VerticalOffset < list.ScrollableHeight) return;
+        e.Handled = true;
+        ((UIElement)list.Parent).RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+    }
+
     /// <summary>ตายเพราะตัวอะไร: รวมตามตัวที่ตีเราตาย มากสุดก่อน พร้อมเวลาและแมปของ 5 ครั้งล่าสุด · ไม่ตายเลย = ไม่โชว์การ์ด</summary>
     void RenderDeaths(NightSummary n, Func<DateTimeOffset, string> at)
     {
-        BoxSumKillers.Visibility = n.DeathNotes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SumKillers.Children.Clear();
+        if (n.DeathNotes.Count == 0) SumKillers.Children.Add(Text("ยังไม่ตายเลย", "Muted"));
         foreach (var (killer, known, notes) in n.DeathsByKiller)
         {
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
@@ -2120,8 +2140,8 @@ public partial class MainWindow : Window
     /// <summary>บอสที่ล้มในรอบนี้: รวมตามตัว มากสุดก่อน พร้อมเวลาและแมปของ 5 ครั้งล่าสุด · ไม่มี = ไม่โชว์การ์ด</summary>
     void RenderBossKills(NightSummary n, Func<DateTimeOffset, string> at)
     {
-        BoxSumBossKills.Visibility = n.BossKills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SumBossKills.Children.Clear();
+        if (n.BossKills.Count == 0) SumBossKills.Children.Add(Text("ยังไม่ได้ฆ่าบอส", "Muted"));
         foreach (var (name, total, times) in n.BossKillsByName)
         {
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
@@ -2210,6 +2230,7 @@ public partial class MainWindow : Window
 
         RenderDeaths(n, At);
         RenderBossKills(n, At);
+        BoxSumFights.Visibility = n.DeathNotes.Count > 0 || n.BossKills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         SumMaps.Children.Clear();
         var maps = n.FarmByMap.Where(kv => kv.Value > TimeSpan.Zero).OrderByDescending(kv => kv.Value).ToList();
@@ -2272,7 +2293,7 @@ public partial class MainWindow : Window
         Clipboard.SetText(_lastSummary.ToThaiText(Tz()));
         BtnCopySummary.Content = "✔ คัดลอกแล้ว";
         var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        t.Tick += (_, _) => { t.Stop(); BtnCopySummary.Content = "📋 คัดลอกเป็นข้อความ"; };
+        t.Tick += (_, _) => { t.Stop(); BtnCopySummary.Content = "📋 คัดลอก"; };
         t.Start();
     }
 
