@@ -1452,7 +1452,7 @@
                                                                     </WrapPanel>
                                                                 </Border>
                                                                 <TextBlock Text="ปิด = เล่นแยกปกติ · หัวตี้ = ส่งแมป (รวมแมปย้ายโควต้า) และ CH ให้จอลูกตี้ (ไม่นับคนในตี้เวลาตรวจย้าย CH)" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                                                <CheckBox x:Name="CbPartyBoss" AutomationProperties.Name="ล่าบอสปาร์ตี้" Margin="0,0,0,12">
+                                                                <CheckBox x:Name="CbPartyBoss" Visibility="Collapsed" AutomationProperties.Name="ล่าบอสปาร์ตี้" Margin="0,0,0,12">
                                                                     <CheckBox.Style>
                                                                         <Style TargetType="CheckBox" BasedOn="{StaticResource Switch}">
                                                                             <Style.Triggers>

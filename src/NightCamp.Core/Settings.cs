@@ -541,6 +541,7 @@ public sealed class AppSettings
         if (!File.Exists(path)) return new AppSettings();
         var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
         s.ExpTestMinutes = Math.Max(s.ExpTestMinutes, MinExpTestMinutes); // ตั้งไว้ก่อนมีขั้นต่ำ
+        s.PartyBossHunt = false; // ล่าบอสปาร์ตี้ยังไม่เปิดให้ใช้: เอาบรรทัดนี้ออกพร้อมคืนสวิตช์ในการ์ดเชื่อม 2 จอ
         return s;
     }
 

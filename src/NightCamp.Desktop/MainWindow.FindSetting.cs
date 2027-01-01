@@ -61,6 +61,8 @@ public partial class MainWindow
                 // รายชื่อแมปให้ติ๊ก: ไม่ใช่การตั้งค่า
                 case Panel p when p == ExpMapList || p == MoneyMapList || p == LstArts:
                     break;
+                case CheckBox cb when cb == CbPartyBoss: // ยังไม่เปิดให้ใช้
+                    break;
                 case CheckBox cb:
                     var words = Words(cb);
                     if (words.Count > 0) into.Add((new(Bare(words[0]), path, string.Join(" ", words.Skip(1).Append(card))), cb));
