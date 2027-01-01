@@ -464,6 +464,15 @@
                     <ListBoxItem AutomationProperties.Name="แดชบอร์ด">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="🏠" Foreground="{DynamicResource IconOrange}" FontSize="16" Width="30"/><TextBlock Text="แดชบอร์ด" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="DPS">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚔" Foreground="{DynamicResource IconRed}" FontSize="16" Width="30"/><TextBlock Text="DPS" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="DPS หุ่นไล่กา">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="🎯" Foreground="{DynamicResource IconOrange}" FontSize="16" Width="30"/><TextBlock Text="DPS หุ่นไล่กา" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="สรุป">
+                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📊" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="สรุป" VerticalAlignment="Center"/></DockPanel>
+                    </ListBoxItem>
                     <ListBoxItem AutomationProperties.Name="ตั้งค่า">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚙" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="ตั้งค่า" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
@@ -515,13 +524,7 @@
                     <ListBoxItem AutomationProperties.Name="ทดสอบแมปเงิน">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="💰" Foreground="{DynamicResource IconYellow}" FontSize="16" Width="30"/><TextBlock Text="ทดสอบแมปเงิน" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
-                    <ListBoxItem Tag="รายงาน" AutomationProperties.Name="DPS">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="⚔" Foreground="{DynamicResource IconRed}" FontSize="16" Width="30"/><TextBlock Text="DPS" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="สรุป">
-                        <DockPanel><TextBlock DockPanel.Dock="Left" Text="📊" Foreground="{DynamicResource IconBlue}" FontSize="16" Width="30"/><TextBlock Text="สรุป" VerticalAlignment="Center"/></DockPanel>
-                    </ListBoxItem>
-                    <ListBoxItem AutomationProperties.Name="บันทึกเหตุการณ์">
+                    <ListBoxItem Tag="รายงาน" AutomationProperties.Name="บันทึกเหตุการณ์">
                         <DockPanel><TextBlock DockPanel.Dock="Left" Text="📜" Foreground="{DynamicResource IconPink}" FontSize="16" Width="30"/><TextBlock Text="บันทึกเหตุการณ์" VerticalAlignment="Center"/></DockPanel>
                     </ListBoxItem>
                 </ListBox>
@@ -864,6 +867,346 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <!-- ================= DPS ================= -->
+            <TabItem x:Name="TabDps" Header="DPS">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                            <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Style="{StaticResource Btn2}"/>
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="dps" Style="{StaticResource HelpBtn}"/>
+                            <TextBlock Text="เซ็ต" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="6,0,8,0"/>
+                            <StackPanel x:Name="PnlDpsSets" Orientation="Horizontal"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtDpsSince" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,14,12">
+                        <StackPanel x:Name="PnlDpsView" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                            <Button x:Name="BtnDpsOver" Content="เซฟทับ" Click="DpsOver_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
+                            <Button Content="ลบ" Click="DpsDelete_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtDpsSets" Style="{StaticResource Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Margin="0,0,14,0">
+                            <Border x:Name="BoxDpsEmpty" Style="{StaticResource Card}" Padding="28">
+                                <StackPanel>
+                                    <TextBlock Text="ยังไม่มีข้อมูลดาเมจ" Style="{StaticResource Title}"/>
+                                    <TextBlock Text="กด ▶ เริ่มฟาร์ม แล้วแอปจะนับดาเมจทุกครั้งที่ตัวละครตี · อยากวัดกับหุ่น ไปที่เมนู DPS หุ่นไล่กา ได้เลยโดยไม่ต้องเริ่มฟาร์ม" Style="{StaticResource Label}" FontSize="15" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="BoxDpsBody" Visibility="Collapsed">
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <StackPanel>
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="DPS ตอนนี้" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsLive" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ember}"/>
+                                        <TextBlock Text="เฉลี่ย 10 วิล่าสุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                        <TextBlock Text="DPS เฉลี่ย" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsAvg" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsAvgFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                        <TextBlock Text="DPS สูงสุด" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsBest" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock Text="เฉลี่ย 10 วิที่ดีที่สุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Margin="0,0,14,0">
+                                        <TextBlock Text="ดาเมจสูงสุดใน 1 วินาที" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsBestSec" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock Text="ทุกครั้งที่ตีรวมกัน" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <StackPanel>
+                                    <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="คริแรงสุด" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsCrit" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ember}"/>
+                                        <TextBlock x:Name="DpsCritFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                        <TextBlock Text="แรงสุดต่อครั้ง (ไม่คริ)" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsHit" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsHitFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                        <TextBlock Text="ดาเมจพิษรวม" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsPoison" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsPoisonFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Margin="0,0,14,0">
+                                        <TextBlock Text="อัตราคริ" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DpsRate" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="DpsRateFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    </Grid>
+                                    <TextBlock x:Name="DpsTotal" Style="{StaticResource Label}" Margin="0,12,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource Card}" Margin="0">
+                                        <StackPanel>
+                                            <TextBlock Text="ดาเมจแยกตามธาตุ" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <StackPanel x:Name="DpsElements"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                                        <StackPanel>
+                                            <TextBlock Text="ดาเมจแยกตามสกิล" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <StackPanel x:Name="DpsSkills"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= DPS หุ่นไล่กา ================= -->
+            <TabItem x:Name="TabDummy" Header="DPS หุ่นไล่กา">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,14,10">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                            <Button x:Name="BtnDummyAll" Content="▶ ทดสอบทั้ง 3 ตัว" Click="DummyAll_Click" Style="{StaticResource Btn}"/>
+                            <Button x:Name="BtnDummyStop" Content="หยุด" Click="DummyStop_Click" Style="{StaticResource Btn2}" Visibility="Collapsed"/>
+                            <Button Content="? อธิบาย" Click="Help_Click" Tag="dummy" Style="{StaticResource HelpBtn}"/>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBlock Text="ตีตัวละ" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <StackPanel x:Name="PnlDummySecs" Orientation="Horizontal"/>
+                        </StackPanel>
+                        <TextBlock/>
+                    </DockPanel>
+                    <TextBlock x:Name="TxtDummyState" DockPanel.Dock="Top" Style="{StaticResource Label}" FontSize="14" TextWrapping="Wrap" Margin="0,0,14,12" AutomationProperties.LiveSetting="Polite"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid x:Name="PnlDummy" Margin="0,0,14,0"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= SUMMARY ================= -->
+            <TabItem x:Name="TabSummary" Header="สรุป">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                            <Button Content="🔃 โหลดสรุปล่าสุด" Click="Summary_Click" Style="{StaticResource Btn2}"/>
+                            <Button Content="📂 เปิดโฟลเดอร์ log" Click="OpenLogs_Click" Style="{StaticResource Btn2}"/>
+                            <Button x:Name="BtnCopySummary" Content="📋 คัดลอกเป็นข้อความ" Click="CopySummary_Click" Style="{StaticResource Btn2}"/>
+                            <Button x:Name="BtnSumReset" Content="↺ รีเซ็ตค่า" Click="SummaryReset_Click" Style="{StaticResource Btn2}" ToolTip="เริ่มนับสรุปใหม่จากตอนนี้ · ไฟล์ log ไม่ถูกลบ กลับไปดูทั้งรอบได้"/>
+                            <Button x:Name="BtnSumAll" Content="ดูทั้งรอบ" Click="SummaryAll_Click" Style="{StaticResource Btn2}" Visibility="Collapsed" ToolTip="ยกเลิกการรีเซ็ต กลับไปนับตั้งแต่ต้นรอบ"/>
+                        </StackPanel>
+                        <TextBlock x:Name="SumSession" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Margin="0,0,14,0">
+                            <!-- ยังไม่มีบันทึก -->
+                            <Border x:Name="SumEmpty" Style="{StaticResource Card}" Padding="28" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="ยังไม่มีบันทึกคืนไหน" Style="{StaticResource Title}"/>
+                                    <TextBlock x:Name="SumEmptyText" Text="กด ▶ เริ่มฟาร์ม แล้วกลับมาดูสรุปที่นี่ แอปจะสรุปให้จากไฟล์ log ของรอบล่าสุด"
+                                               Style="{StaticResource Label}" FontSize="15" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel x:Name="SumBody">
+                                <!-- หัวเรื่อง: คืนนี้ไปไหนบ้าง (แถบท่อนไฟ) -->
+                                <Border Background="{DynamicResource NightBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="14" Padding="26,22">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SumWhen" Foreground="{DynamicResource Muted}" FontSize="14"/>
+                                        <TextBlock x:Name="SumHeadline" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,4,0,2"/>
+                                        <TextBlock x:Name="SumSubline" FontSize="15" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+
+                                        <Border CornerRadius="8" Background="{DynamicResource Track}" Height="22" Margin="0,18,0,10" ClipToBounds="True">
+                                            <Grid x:Name="SumBar" RenderTransformOrigin="0,0.5">
+                                                <Grid.RenderTransform><ScaleTransform x:Name="SumBarScale" ScaleX="1"/></Grid.RenderTransform>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="SumColFarm" Width="0*"/>
+                                                    <ColumnDefinition x:Name="SumColWait" Width="0*"/>
+                                                    <ColumnDefinition x:Name="SumColDisc" Width="0*"/>
+                                                    <ColumnDefinition x:Name="SumColRest" Width="1*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" ToolTip="ฟาร์มที่ยืนยันได้">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                            <GradientStop Color="#E0662A" Offset="0"/>
+                                                            <GradientStop Color="#FFB43B" Offset="0.65"/>
+                                                            <GradientStop Color="#FFE08A" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                </Border>
+                                                <Border Grid.Column="1" Background="{DynamicResource Coal}" ToolTip="เดินทาง / รอ / สถานะไม่ชัด"/>
+                                                <Border Grid.Column="2" ToolTip="หลุดจากเกม">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="8,8" MappingMode="Absolute" SpreadMethod="Repeat">
+                                                            <GradientStop Color="#A84456" Offset="0"/>
+                                                            <GradientStop Color="#A84456" Offset="0.5"/>
+                                                            <GradientStop Color="#7A2F3D" Offset="0.5"/>
+                                                            <GradientStop Color="#7A2F3D" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                        <WrapPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{DynamicResource Ember}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="ฟาร์ม" Foreground="{DynamicResource Muted}" FontSize="14" Margin="7,0,6,0"/>
+                                                <TextBlock x:Name="SumLegFarm" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="14" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
+                                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{DynamicResource Coal}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="เดินทาง / รอ" Foreground="{DynamicResource Muted}" FontSize="14" Margin="7,0,6,0"/>
+                                                <TextBlock x:Name="SumLegWait" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="14" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{DynamicResource Danger}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="หลุดจากเกม" Foreground="{DynamicResource Muted}" FontSize="14" Margin="7,0,6,0"/>
+                                                <TextBlock x:Name="SumLegDisc" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="14" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- ตัวเลขหลักของคืน -->
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*" MinWidth="158"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="0.75*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="1.15*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="4,0,16,0">
+                                        <TextBlock Text="EXP ที่ได้" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumExp" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ember}"/>
+                                        <TextBlock x:Name="SumExpFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="2" Margin="18,0,16,0">
+                                        <TextBlock Text="เงินที่ได้ (สุทธิ)" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumGold" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource GoodText}"/>
+                                        <TextBlock x:Name="SumGoldFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="4" Margin="18,0,16,0">
+                                        <TextBlock Text="ฆ่ามอน" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumKills" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumKillsRate" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="6" Margin="14,0,8,0">
+                                        <TextBlock Text="ฆ่าบอส" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumBossTotal" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumBossKinds" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="8" Margin="14,0,8,0">
+                                        <TextBlock Text="ตาย" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumDeaths" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="10" Margin="14,0,6,0">
+                                        <TextBlock Text="กินยาแดง" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumPotions" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="11" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
+                                    <StackPanel Grid.Column="12" Margin="14,0,0,0">
+                                        <TextBlock Text="แก้ปัญหาเอง" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SumRecover" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
+                                        <TextBlock x:Name="SumRecoverFail" Style="{StaticResource Label}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border x:Name="BoxSumMoney" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,10">
+                                            <TextBlock x:Name="TxtSumMoneyRemain" DockPanel.Dock="Right" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI" VerticalAlignment="Center"/>
+                                            <TextBlock Text="💰  สรุปการเงิน (รายรับ – รายจ่าย)" Style="{StaticResource H}" Margin="0"/>
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource Track}" CornerRadius="6" Height="12" ClipToBounds="True" Margin="0,0,0,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="SumColEarn" Width="*"/>
+                                                    <ColumnDefinition x:Name="SumColSpend" Width="0"/>
+                                                    <ColumnDefinition x:Name="SumColVault" Width="0"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{DynamicResource GoodText}"/>
+                                                <Border Grid.Column="1" Background="{DynamicResource BadText}"/>
+                                                <Border Grid.Column="2" Background="{DynamicResource Accent}"/>
+                                            </Grid>
+                                        </Border>
+                                        <WrapPanel Margin="0,0,0,14">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource GoodText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock x:Name="TxtSumEarnLegend" Style="{StaticResource Label}" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource BadText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock x:Name="TxtSumSpendLegend" Style="{StaticResource Label}" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                            <StackPanel x:Name="SumVaultLegendWrap" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
+                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock x:Name="TxtSumVaultLegend" Style="{StaticResource Label}" Foreground="{DynamicResource DirtyText}" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                            <StackPanel x:Name="SumMoneyIn" Grid.Column="0"/>
+                                            <StackPanel x:Name="SumMoneyOut" Grid.Column="2"/>
+                                        </Grid>
+                                        <StackPanel x:Name="SumMoneyVault" Margin="0,12,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border x:Name="BoxSumBossKills" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="บอสที่ฆ่าในรอบนี้" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                        <StackPanel x:Name="SumBossKills"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="BoxSumKillers" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                        <StackPanel x:Name="SumKillers"/>
+                                    </StackPanel>
+                                </Border>
+                                <Grid Margin="0,16,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource Card}" Margin="0">
+                                        <StackPanel>
+                                            <TextBlock Text="เวลาฟาร์มแต่ละแมป" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <StackPanel x:Name="SumMaps"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                                        <StackPanel>
+                                            <TextBlock Text="เหตุการณ์ระหว่างคืน" Style="{StaticResource H}" Margin="0,0,0,12"/>
+                                            <StackPanel x:Name="SumEvents"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
 
             <!-- ================= SETTINGS ================= -->
@@ -4045,323 +4388,7 @@
                 </DockPanel>
             </TabItem>
 
-            <!-- ================= DPS ================= -->
-            <TabItem x:Name="TabDps" Header="DPS">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Button x:Name="BtnDpsReset" Content="↺ เริ่มนับใหม่" Click="DpsReset_Click" Style="{StaticResource Btn2}"/>
-                            <Button Content="? อธิบาย" Click="Help_Click" Tag="dps" Style="{StaticResource HelpBtn}"/>
-                            <TextBlock Text="เซ็ต" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="6,0,8,0"/>
-                            <StackPanel x:Name="PnlDpsSets" Orientation="Horizontal"/>
-                        </StackPanel>
-                        <TextBlock x:Name="TxtDpsSince" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
-                    </DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,14,12">
-                        <StackPanel x:Name="PnlDpsView" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
-                            <Button x:Name="BtnDpsOver" Content="เซฟทับ" Click="DpsOver_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
-                            <Button Content="ลบ" Click="DpsDelete_Click" Style="{StaticResource Btn2}" Padding="10,4"/>
-                        </StackPanel>
-                        <TextBlock x:Name="TxtDpsSets" Style="{StaticResource Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    </DockPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid Margin="0,0,14,0">
-                            <Border x:Name="BoxDpsEmpty" Style="{StaticResource Card}" Padding="28">
-                                <StackPanel>
-                                    <TextBlock Text="ยังไม่มีข้อมูลดาเมจ" Style="{StaticResource Title}"/>
-                                    <TextBlock Text="กด ▶ เริ่มฟาร์ม แล้วแอปจะนับดาเมจทุกครั้งที่ตัวละครตี · อยากลองกับหุ่นซ้อม กดพักแล้วเข้าไปตีเองได้ แอปยังนับให้" Style="{StaticResource Label}" FontSize="15" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
-                            <StackPanel x:Name="BoxDpsBody" Visibility="Collapsed">
-                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                                    <StackPanel>
-                                    <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                                        <TextBlock Text="DPS ตอนนี้" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsLive" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ember}"/>
-                                        <TextBlock Text="เฉลี่ย 10 วิล่าสุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                                        <TextBlock Text="DPS เฉลี่ย" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsAvg" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="DpsAvgFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
-                                        <TextBlock Text="DPS สูงสุด" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsBest" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock Text="เฉลี่ย 10 วิที่ดีที่สุด" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="3" Margin="0,0,14,0">
-                                        <TextBlock Text="ดาเมจสูงสุดใน 1 วินาที" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsBestSec" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock Text="ทุกครั้งที่ตีรวมกัน" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    </Grid>
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                                    <StackPanel>
-                                    <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                                        <TextBlock Text="คริแรงสุด" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsCrit" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ember}"/>
-                                        <TextBlock x:Name="DpsCritFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                                        <TextBlock Text="แรงสุดต่อครั้ง (ไม่คริ)" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsHit" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="DpsHitFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
-                                        <TextBlock Text="ดาเมจพิษรวม" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsPoison" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="DpsPoisonFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="3" Margin="0,0,14,0">
-                                        <TextBlock Text="อัตราคริ" Style="{StaticResource Label}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="DpsRate" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="30" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="DpsRateFrom" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    </Grid>
-                                    <TextBlock x:Name="DpsTotal" Style="{StaticResource Label}" Margin="0,12,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource Card}" Margin="0">
-                                        <StackPanel>
-                                            <TextBlock Text="ดาเมจแยกตามธาตุ" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                            <StackPanel x:Name="DpsElements"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
-                                        <StackPanel>
-                                            <TextBlock Text="ดาเมจแยกตามสกิล" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                            <StackPanel x:Name="DpsSkills"/>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
-                </DockPanel>
-            </TabItem>
 
-            <!-- ================= SUMMARY ================= -->
-            <TabItem x:Name="TabSummary" Header="สรุป">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Button Content="🔃 โหลดสรุปล่าสุด" Click="Summary_Click" Style="{StaticResource Btn2}"/>
-                            <Button Content="📂 เปิดโฟลเดอร์ log" Click="OpenLogs_Click" Style="{StaticResource Btn2}"/>
-                            <Button x:Name="BtnCopySummary" Content="📋 คัดลอกเป็นข้อความ" Click="CopySummary_Click" Style="{StaticResource Btn2}"/>
-                            <Button x:Name="BtnSumReset" Content="↺ รีเซ็ตค่า" Click="SummaryReset_Click" Style="{StaticResource Btn2}" ToolTip="เริ่มนับสรุปใหม่จากตอนนี้ · ไฟล์ log ไม่ถูกลบ กลับไปดูทั้งรอบได้"/>
-                            <Button x:Name="BtnSumAll" Content="ดูทั้งรอบ" Click="SummaryAll_Click" Style="{StaticResource Btn2}" Visibility="Collapsed" ToolTip="ยกเลิกการรีเซ็ต กลับไปนับตั้งแต่ต้นรอบ"/>
-                        </StackPanel>
-                        <TextBlock x:Name="SumSession" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource Muted}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="13"/>
-                    </DockPanel>
-
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid Margin="0,0,14,0">
-                            <!-- ยังไม่มีบันทึก -->
-                            <Border x:Name="SumEmpty" Style="{StaticResource Card}" Padding="28" Visibility="Collapsed">
-                                <StackPanel>
-                                    <TextBlock Text="ยังไม่มีบันทึกคืนไหน" Style="{StaticResource Title}"/>
-                                    <TextBlock x:Name="SumEmptyText" Text="กด ▶ เริ่มฟาร์ม แล้วกลับมาดูสรุปที่นี่ แอปจะสรุปให้จากไฟล์ log ของรอบล่าสุด"
-                                               Style="{StaticResource Label}" FontSize="15" Margin="0,8,0,0"/>
-                                </StackPanel>
-                            </Border>
-
-                            <StackPanel x:Name="SumBody">
-                                <!-- หัวเรื่อง: คืนนี้ไปไหนบ้าง (แถบท่อนไฟ) -->
-                                <Border Background="{DynamicResource NightBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="2" CornerRadius="14" Padding="26,22">
-                                    <StackPanel>
-                                        <TextBlock x:Name="SumWhen" Foreground="{DynamicResource Muted}" FontSize="14"/>
-                                        <TextBlock x:Name="SumHeadline" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,4,0,2"/>
-                                        <TextBlock x:Name="SumSubline" FontSize="15" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-
-                                        <Border CornerRadius="8" Background="{DynamicResource Track}" Height="22" Margin="0,18,0,10" ClipToBounds="True">
-                                            <Grid x:Name="SumBar" RenderTransformOrigin="0,0.5">
-                                                <Grid.RenderTransform><ScaleTransform x:Name="SumBarScale" ScaleX="1"/></Grid.RenderTransform>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition x:Name="SumColFarm" Width="0*"/>
-                                                    <ColumnDefinition x:Name="SumColWait" Width="0*"/>
-                                                    <ColumnDefinition x:Name="SumColDisc" Width="0*"/>
-                                                    <ColumnDefinition x:Name="SumColRest" Width="1*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border Grid.Column="0" ToolTip="ฟาร์มที่ยืนยันได้">
-                                                    <Border.Background>
-                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                                            <GradientStop Color="#E0662A" Offset="0"/>
-                                                            <GradientStop Color="#FFB43B" Offset="0.65"/>
-                                                            <GradientStop Color="#FFE08A" Offset="1"/>
-                                                        </LinearGradientBrush>
-                                                    </Border.Background>
-                                                </Border>
-                                                <Border Grid.Column="1" Background="{DynamicResource Coal}" ToolTip="เดินทาง / รอ / สถานะไม่ชัด"/>
-                                                <Border Grid.Column="2" ToolTip="หลุดจากเกม">
-                                                    <Border.Background>
-                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="8,8" MappingMode="Absolute" SpreadMethod="Repeat">
-                                                            <GradientStop Color="#A84456" Offset="0"/>
-                                                            <GradientStop Color="#A84456" Offset="0.5"/>
-                                                            <GradientStop Color="#7A2F3D" Offset="0.5"/>
-                                                            <GradientStop Color="#7A2F3D" Offset="1"/>
-                                                        </LinearGradientBrush>
-                                                    </Border.Background>
-                                                </Border>
-                                            </Grid>
-                                        </Border>
-                                        <WrapPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{DynamicResource Ember}" VerticalAlignment="Center"/>
-                                                <TextBlock Text="ฟาร์ม" Foreground="{DynamicResource Muted}" FontSize="14" Margin="7,0,6,0"/>
-                                                <TextBlock x:Name="SumLegFarm" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="14" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{DynamicResource Coal}" VerticalAlignment="Center"/>
-                                                <TextBlock Text="เดินทาง / รอ" Foreground="{DynamicResource Muted}" FontSize="14" Margin="7,0,6,0"/>
-                                                <TextBlock x:Name="SumLegWait" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="14" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal">
-                                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{DynamicResource Danger}" VerticalAlignment="Center"/>
-                                                <TextBlock Text="หลุดจากเกม" Foreground="{DynamicResource Muted}" FontSize="14" Margin="7,0,6,0"/>
-                                                <TextBlock x:Name="SumLegDisc" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Leelawadee UI" FontSize="14" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- ตัวเลขหลักของคืน -->
-                                <Grid Margin="0,14,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*" MinWidth="158"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="0.75*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="1.15*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="4,0,16,0">
-                                        <TextBlock Text="EXP ที่ได้" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumExp" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ember}"/>
-                                        <TextBlock x:Name="SumExpFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
-                                    </StackPanel>
-                                    <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="2" Margin="18,0,16,0">
-                                        <TextBlock Text="เงินที่ได้ (สุทธิ)" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumGold" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource GoodText}"/>
-                                        <TextBlock x:Name="SumGoldFrom" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="4" Margin="18,0,16,0">
-                                        <TextBlock Text="ฆ่ามอน" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumKills" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="SumKillsRate" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
-                                    </StackPanel>
-                                    <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="6" Margin="14,0,8,0">
-                                        <TextBlock Text="ฆ่าบอส" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumBossTotal" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="SumBossKinds" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI"/>
-                                    </StackPanel>
-                                    <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="8" Margin="14,0,8,0">
-                                        <TextBlock Text="ตาย" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumDeaths" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
-                                    </StackPanel>
-                                    <Border Grid.Column="9" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="10" Margin="14,0,6,0">
-                                        <TextBlock Text="กินยาแดง" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumPotions" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock Text="ครั้ง" Style="{StaticResource Label}"/>
-                                    </StackPanel>
-                                    <Border Grid.Column="11" Width="1" Background="{DynamicResource CardBorder}" Margin="0,6"/>
-                                    <StackPanel Grid.Column="12" Margin="14,0,0,0">
-                                        <TextBlock Text="แก้ปัญหาเอง" Style="{StaticResource Label}"/>
-                                        <TextBlock x:Name="SumRecover" FontWeight="Bold" FontFamily="Bahnschrift, Leelawadee UI" FontSize="34" Foreground="{DynamicResource Ink}"/>
-                                        <TextBlock x:Name="SumRecoverFail" Style="{StaticResource Label}"/>
-                                    </StackPanel>
-                                </Grid>
-
-                                <Border x:Name="BoxSumMoney" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,10">
-                                            <TextBlock x:Name="TxtSumMoneyRemain" DockPanel.Dock="Right" Style="{StaticResource Label}" FontFamily="Bahnschrift, Leelawadee UI" VerticalAlignment="Center"/>
-                                            <TextBlock Text="💰  สรุปการเงิน (รายรับ – รายจ่าย)" Style="{StaticResource H}" Margin="0"/>
-                                        </DockPanel>
-                                        <Border Background="{DynamicResource Track}" CornerRadius="6" Height="12" ClipToBounds="True" Margin="0,0,0,10">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition x:Name="SumColEarn" Width="*"/>
-                                                    <ColumnDefinition x:Name="SumColSpend" Width="0"/>
-                                                    <ColumnDefinition x:Name="SumColVault" Width="0"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border Grid.Column="0" Background="{DynamicResource GoodText}"/>
-                                                <Border Grid.Column="1" Background="{DynamicResource BadText}"/>
-                                                <Border Grid.Column="2" Background="{DynamicResource Accent}"/>
-                                            </Grid>
-                                        </Border>
-                                        <WrapPanel Margin="0,0,0,14">
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
-                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource GoodText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                <TextBlock x:Name="TxtSumEarnLegend" Style="{StaticResource Label}" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
-                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource BadText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                <TextBlock x:Name="TxtSumSpendLegend" Style="{StaticResource Label}" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                            <StackPanel x:Name="SumVaultLegendWrap" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
-                                                <Border Width="10" Height="10" CornerRadius="3" Background="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                <TextBlock x:Name="TxtSumVaultLegend" Style="{StaticResource Label}" Foreground="{DynamicResource DirtyText}" FontWeight="SemiBold"/>
-                                            </StackPanel>
-                                        </WrapPanel>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                            <StackPanel x:Name="SumMoneyIn" Grid.Column="0"/>
-                                            <StackPanel x:Name="SumMoneyOut" Grid.Column="2"/>
-                                        </Grid>
-                                        <StackPanel x:Name="SumMoneyVault" Margin="0,12,0,0" Visibility="Collapsed"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border x:Name="BoxSumBossKills" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
-                                    <StackPanel>
-                                        <TextBlock Text="บอสที่ฆ่าในรอบนี้" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                        <StackPanel x:Name="SumBossKills"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border x:Name="BoxSumKillers" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="Collapsed">
-                                    <StackPanel>
-                                        <TextBlock Text="ตายเพราะตัวอะไร" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                        <StackPanel x:Name="SumKillers"/>
-                                    </StackPanel>
-                                </Border>
-                                <Grid Margin="0,16,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource Card}" Margin="0">
-                                        <StackPanel>
-                                            <TextBlock Text="เวลาฟาร์มแต่ละแมป" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                            <StackPanel x:Name="SumMaps"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
-                                        <StackPanel>
-                                            <TextBlock Text="เหตุการณ์ระหว่างคืน" Style="{StaticResource H}" Margin="0,0,0,12"/>
-                                            <StackPanel x:Name="SumEvents"/>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
-                </DockPanel>
-            </TabItem>
 
             <!-- ================= LOG ================= -->
             <TabItem x:Name="TabLog" Header="บันทึกเหตุการณ์">

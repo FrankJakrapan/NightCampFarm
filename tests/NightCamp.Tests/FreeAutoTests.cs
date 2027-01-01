@@ -1534,6 +1534,44 @@ public sealed class FreeAutoTests : IDisposable
     }
 
     [Fact]
+    public async Task BossSet_InCombat_WaitsAtTheBossMapBeforeFighting_AndComesBackToMainSet()
+    {
+        _s.BossSetOn = true;
+        var b = AddBoss(TimeSpan.FromMinutes(30), startsIn: TimeSpan.FromMinutes(6));
+        _w.Bosses[0] = b with { Hits = FireBoss };
+        _w.Sets = [Set(1, "ไฟ", true), Set(2, "น้ำ")];
+        _w.SetNeedsCalm = true; // ฟาร์มอยู่แล้ววาร์ปไปตีต่อเลย: เดิมไม่มีจังหวะให้สลับ
+        _w.BossHp = 4;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.Equal((FakeWorld.Main, true), (_w.Map, _w.AutoOn));
+        for (int i = 0; i < 60 && _w.BossHunts == 0; i++) await Run(e, TimeSpan.FromSeconds(_s.TickSeconds));
+        Assert.Equal((BossMapName, 2), (_w.Map, _w.SetWorn)); // ใส่เซ็ตเสร็จก่อนไปหาบอส
+        _w.BossKilled = true;
+        await Run(e, TimeSpan.FromMinutes(5));
+        Assert.Equal((FakeWorld.Main, 1, true), (_w.Map, _w.SetWorn, _w.AutoOn));
+        log.Dispose();
+    }
+
+    [Fact]
+    public async Task BossSet_GameNeverAllows_StillFightsTheBoss()
+    {
+        _s.BossSetOn = true;
+        var b = AddBoss(TimeSpan.FromMinutes(30));
+        _w.Bosses[0] = b with { Hits = FireBoss };
+        _w.Sets = [Set(1, "ไฟ", true), Set(2, "น้ำ")];
+        _w.SetInCombatAlways = true;
+        _w.BossHp = 4;
+        StartAtCamp();
+        var (e, log) = NewEngine();
+        await Run(e, TimeSpan.FromMinutes(3));
+        log.Dispose();
+        Assert.Equal((BossMapName, 1), (_w.Map, _w.SetWorn));
+        Assert.True(_w.BossHunts > 0);
+    }
+
+    [Fact]
     public async Task BossSet_Off_NeverSwaps()
     {
         var b = AddBoss(TimeSpan.FromMinutes(30));

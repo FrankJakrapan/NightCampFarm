@@ -108,6 +108,19 @@ public sealed class DailyBuildTests : IDisposable
     }
 
     [Fact]
+    public void RuneHelp_PlainWords_ThenGameWords_AndWornIconsAreNotPriced()
+    {
+        RunePiece P(string kind, string words, string text) => new(0, kind, 2, kind, words, "", false, text);
+        Assert.Contains("แรงขึ้น", RuneHelp.About(P("heavy", "ดาเมจ +33%", "ดาเมจ +30%")));
+        Assert.Equal("ได้ผล: ดาเมจ +33%", RuneHelp.Effect(P("heavy", "ดาเมจ +33%", "ดาเมจ +30%")));
+        Assert.Equal("คำของเกม", RuneHelp.About(P("newkind", "+5%", "คำของเกม")));
+        Assert.Equal("", RuneHelp.About(P("newkind", "คำของเกม", "คำของเกม"))); // ไม่พูดซ้ำบรรทัดบน
+        var s = new RuneSnapshot(_clock.UtcNow, "h", 200, [], [], Worn: [new("fire", "ไฟ", 0, P("heavy", "", ""))]);
+        Assert.Empty(s.Keys);
+        Assert.Equal(["rune:bl_rune_heavy_2", "skill:fire"], s.IconKeys);
+    }
+
+    [Fact]
     public void Swaps_OnlyFilledSlotsWithAnotherRuneOrHigherTier()
     {
         RunePiece P(long id, string kind, int tier) => new(id, kind, tier, $"{kind} {tier}", "", "", false);

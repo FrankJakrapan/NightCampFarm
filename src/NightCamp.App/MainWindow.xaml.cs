@@ -78,7 +78,7 @@ public partial class MainWindow : Window
             ContentRendered += (_, _) =>
             {
                 try { File.Delete(FirstRunMarker); } catch (IOException) { }
-                Tabs.SelectedIndex = 1;
+                Tabs.SelectedItem = TabSettings;
                 AppDialog.Show(this,
                     "ยินดีต้อนรับ! ก่อนเริ่มฟาร์มให้ตั้งค่า 3 อย่างนี้แล้วกด \"บันทึกการตั้งค่า\":\n\n" +
                     "1. เริ่มต้น → เลือกเซิร์ฟเวอร์ และช่องตัวละคร\n" +
@@ -124,7 +124,7 @@ public partial class MainWindow : Window
         if (!_settings.HasMainMap)
         {
             TxtRun.Text = "ยังไม่ได้เลือกแมปหลัก";
-            Tabs.SelectedIndex = 1;
+            Tabs.SelectedItem = TabSettings;
             ShowError(_mainMapErr, CbMainMap.SelectedItem is MapItem ? "เลือกแมปแล้ว กด 💾 บันทึกการตั้งค่า ก่อนเริ่มฟาร์ม" : "เลือกแมปหลักที่เหมาะกับเลเวลตัวละคร แล้วกด 💾 บันทึกการตั้งค่า ก่อนเริ่มฟาร์ม");
             RevealField(CbMainRegion);
             return;
@@ -1692,7 +1692,7 @@ public partial class MainWindow : Window
         if (IsLoaded)
         {
             RefreshDashIfShown(); RefreshSummaryIfShown();
-            if (Tabs.SelectedItem == TabDps) RenderDps();
+            if (Tabs.SelectedItem == TabDummy) RenderDummy(); if (Tabs.SelectedItem == TabDps) RenderDps();
             if (Tabs.SelectedItem == TabClear) OpenClear();
             if (Tabs.SelectedItem == TabMail) OpenMail(); if (Tabs.SelectedItem == TabDaily) OpenDaily(); if (Tabs.SelectedItem == TabStat || Tabs.SelectedItem == TabSkill) RenderBuild(); if (Tabs.SelectedItem == TabRune) RenderRunes();
         }

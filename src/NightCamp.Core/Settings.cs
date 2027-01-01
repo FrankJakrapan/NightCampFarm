@@ -295,6 +295,8 @@ public sealed class AppSettings
     public int MailAutoAt { get; set; } = 180;
     /// <summary>รับอัตโนมัติแล้วลบฉบับที่อ่านและรับแล้วด้วย (ฉบับที่รับแล้วยังนับอยู่ในกล่อง)</summary>
     public bool MailAutoDelete { get; set; } = true;
+    /// <summary>ทดสอบ DPS กับหุ่นไล่กา: ตีตัวละกี่วินาที</summary>
+    public int DummySeconds { get; set; } = 30;
     /// <summary>รับเองระหว่างฟาร์ม: เช็คอินประจำวัน · งานรายวันที่ทำครบแล้ว · รวมงานที่ต้องส่งของจากกระเป๋าหรือคลัง</summary>
     public bool DailyCheckIn { get; set; }
     public bool DailyQuests { get; set; }

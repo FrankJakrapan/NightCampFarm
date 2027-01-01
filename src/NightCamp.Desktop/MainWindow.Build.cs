@@ -264,7 +264,7 @@ public partial class MainWindow
         var got = await AskGameAsync(TxtRuneState, "กำลังอ่านรูนและราคาตลาดกลาง...", async (game, ct) =>
         {
             var r = await game.ReadRunesAsync(ct);
-            if (r != null) await LoadIconsAsync(game, [.. r.Keys], ct);
+            if (r != null) await LoadIconsAsync(game, [.. r.IconKeys], ct);
             return r;
         });
         if (got == null) return;
@@ -272,6 +272,8 @@ public partial class MainWindow
         TxtRuneState.Text = $"อ่านล่าสุด {got.AtUtc.ToLocalTime():HH:mm}";
         RenderRunes();
     }
+
+    bool _runeWorn;
 
     void RenderRunes()
     {
@@ -281,6 +283,15 @@ public partial class MainWindow
             PnlRune.Children.Add(CardOf(Lines(("ยังไม่ได้อ่านรูน", "Ink", 17), ("เข้าเกมแล้วกด \"อ่านรูนและราคา\" จะเห็นกล่องรูนที่ยังไม่เปิด รูนที่มี และราคาในตลาดกลาง", "Muted", 14))));
             return;
         }
+        var tabs = new WrapPanel { Margin = new Thickness(0, 4, 0, 10) };
+        foreach (var worn in new[] { false, true })
+        {
+            var tab = new RadioButton { Content = worn ? $"รูนที่ใส่อยู่ ({r.Worn?.Count ?? 0})" : $"รูนที่มี ({r.Pieces.Count})", GroupName = "RuneView", IsChecked = worn == _runeWorn, Classes = { "chipbtn" } };
+            tab.Click += (_, _) => { _runeWorn = worn; RenderRunes(); };
+            tabs.Children.Add(tab);
+        }
+        PnlRune.Children.Add(tabs);
+        if (_runeWorn) { RenderWornRunes(r); return; }
         PnlRune.Children.Add(CardOf(Lines(($"มูลค่าประมาณ {r.Worth:N0} เหรียญ", "Ink", 19),
             ($"กล่องรูน {r.Boxes.Sum(b => b.Total):N0} กล่อง · รูนในถุง {r.Pieces.Count:N0}" + (r.Cap > 0 ? $" / {r.Cap:N0}" : "") + " เม็ด", "Ink", 14),
             ("คิดจากราคากลางที่ขายได้จริง 7 วัน ไม่มีคนซื้อใช้ราคาถูกสุดที่วางอยู่ · ไม่นับรูนที่ผูกตัว · รูนชื่อเดียวกันราคาต่างกันได้ตามค่าที่สุ่มได้", "Muted", 13))));
@@ -295,22 +306,38 @@ public partial class MainWindow
         list.Children.Add(Lines(("รูนที่มี", "Ink", 16), (r.Pieces.Count == 0 ? "ไม่มีรูนในถุง" : "", "Muted", 13.5)));
         foreach (var g in r.Groups)
         {
-            var row = PriceRow(g.Key, g.Name, $"{g.Count:N0} เม็ด" + (g.Bound > 0 ? $" · ผูกตัว {g.Bound:N0} เม็ด ขายไม่ได้" : ""), g.Count - g.Bound, r);
+            var row = PriceRow(g.Key, g.Name, $"{g.Count:N0} เม็ด" + (g.Bound > 0 ? $" · ผูกตัว {g.Bound:N0} เม็ด ขายไม่ได้" : ""), g.Count - g.Bound, r, g.Pieces[0]);
             ToolTip.SetTip(row, string.Join("\n", g.Pieces.Take(12).Select(p => string.Join(" · ", new[] { p.Words, p.Grade, p.Bound ? "ผูกตัว" : "" }.Where(x => x.Length > 0)))));
             list.Children.Add(row);
         }
         PnlRune.Children.Add(CardOf(list));
     }
 
-    Border PriceRow(string key, string name, string have, int sellable, RuneSnapshot r)
+    /// <summary>รูนที่ใส่อยู่ แยกตามสกิล</summary>
+    void RenderWornRunes(RuneSnapshot r)
+    {
+        if (r.Worn is not { Count: > 0 } worn)
+        {
+            PnlRune.Children.Add(CardOf(Lines((r.Worn == null ? "อ่านรูนที่ใส่อยู่ไม่ได้" : "ยังไม่ได้ใส่รูน", "Ink", 17), (r.Worn == null ? "กด \"อ่านรูนและราคา\" อีกครั้งตอนอยู่ในเกม" : "เลือกรูนให้แต่ละสกิลได้ในแท็บสกิล", "Muted", 14))));
+            return;
+        }
+        foreach (var g in worn.GroupBy(w => w.Skill))
+        {
+            var body = new StackPanel();
+            body.Children.Add(WithIcon("skill:" + g.Key, 32, Lines((g.First().SkillName, "Ink", 16))));
+            foreach (var w in g.OrderBy(w => w.Slot))
+                body.Children.Add(LineRow(WithIcon(w.Piece.MarketKey, 36, Lines(($"ช่อง {w.Slot + 1} · {w.Piece.Name}", "Ink", 14.5), (RuneHelp.Effect(w.Piece), "GoodText", 13.5), (RuneHelp.About(w.Piece), "Muted", 13)))));
+            PnlRune.Children.Add(CardOf(body));
+        }
+    }
+
+    Border PriceRow(string key, string name, string have, int sellable, RuneSnapshot r, RunePiece? best = null)
     {
         var sold = r.Sold?.GetValueOrDefault(key);
         var ask = r.Asks?.GetValueOrDefault(key);
         var price = r.Price(key);
         var parts = new[] { sold is { Median: > 0 } ? $"ขายได้จริง ~{sold.Median:N0} ({sold.Sales:N0} ครั้งใน 7 วัน)" : "7 วันยังไม่มีคนซื้อ", ask is { Cheapest: > 0 } ? $"ถูกสุดที่วางอยู่ {ask.Cheapest:N0}" : "ไม่มีคนวางขาย" };
-        var left = new StackPanel { Orientation = Orientation.Horizontal };
-        if (IconOf(key) is { } img) left.Children.Add(new Image { Source = img, Width = 36, Height = 36, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
-        left.Children.Add(Lines((name, "Ink", 14.5), (have, "Muted", 13), (r.Sold == null && r.Asks == null ? "อ่านราคาตลาดไม่ได้" : string.Join(" · ", parts), "Muted", 12.5)));
+        var left = WithIcon(key, 36, Lines((name, "Ink", 14.5), (best == null ? "" : RuneHelp.Effect(best), "GoodText", 13.5), (best == null ? "" : RuneHelp.About(best), "Muted", 13), (have, "Muted", 13), (r.Sold == null && r.Asks == null ? "อ่านราคาตลาดไม่ได้" : string.Join(" · ", parts), "Muted", 12.5)));
         var side = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var one = Text(price is { } v ? $"{v:N0}" : "ไม่มีราคา", price != null ? "Ink" : "Muted", 15, data: true, weight: FontWeight.SemiBold);
         one.TextAlignment = TextAlignment.Right;

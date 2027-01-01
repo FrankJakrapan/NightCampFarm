@@ -9,12 +9,17 @@ public sealed record RuneBoxCount(string Id, string Name, int Bag, int Store)
 /// <summary>รูนชนิดและขั้นเดียวกันรวมเป็นแถวเดียว (ตลาดกลางขายตามชนิดและขั้น)</summary>
 public sealed record RuneGroup(string Key, string Name, int Tier, int Count, int Bound, IReadOnlyList<RunePiece> Pieces);
 
+/// <summary>รูนที่ใส่อยู่ในสกิลจริง · Slot เริ่มที่ 0</summary>
+public sealed record WornRune(string Skill, string SkillName, int Slot, RunePiece Piece);
+
 public sealed record RuneSnapshot(DateTimeOffset AtUtc, string? Character, int Cap, IReadOnlyList<RuneBoxCount> Boxes, IReadOnlyList<RunePiece> Pieces,
-    IReadOnlyDictionary<string, MarketPrice>? Sold = null, IReadOnlyDictionary<string, MarketAsk>? Asks = null)
+    IReadOnlyDictionary<string, MarketPrice>? Sold = null, IReadOnlyDictionary<string, MarketAsk>? Asks = null, IReadOnlyList<WornRune>? Worn = null)
 {
     public IReadOnlyList<RuneGroup> Groups => [.. Pieces.GroupBy(p => p.MarketKey)
         .Select(g => new RuneGroup(g.Key, g.First().Name, g.First().Tier, g.Count(), g.Count(p => p.Bound), [.. g]))
         .OrderByDescending(g => Price(g.Key) ?? 0).ThenByDescending(g => g.Tier).ThenBy(g => g.Name, StringComparer.Ordinal)];
+    /// <summary>รูปที่หน้ารูนใช้ รวมรูนและสกิลที่ใส่อยู่ (ไม่ได้ถามราคาของที่ใส่)</summary>
+    public IEnumerable<string> IconKeys => Keys.Concat((Worn ?? []).SelectMany(w => new[] { w.Piece.MarketKey, "skill:" + w.Skill })).Distinct();
     public IEnumerable<string> Keys => Boxes.Select(b => b.MarketKey).Concat(Pieces.Select(p => p.MarketKey)).Distinct();
     /// <summary>ราคาที่ใช้ประเมิน: ราคากลางที่ขายได้จริง 7 วัน · ไม่มีคนซื้อ = ราคาถูกสุดที่วางอยู่</summary>
     public long? Price(string key) => Sold?.GetValueOrDefault(key) is { Median: > 0 } m ? m.Median : Asks?.GetValueOrDefault(key) is { Cheapest: > 0 } a ? a.Cheapest : null;

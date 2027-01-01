@@ -25,6 +25,43 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
 
     // ---------- observe ----------
 
+    /// <summary>ตัวแยกดาเมจหนึ่งครั้ง (ev) ลงถัง D ใช้ทั้งนับตอนฟาร์มและตอนตีหุ่น · N = window.NC ต้องประกาศไว้ก่อน</summary>
+    const string DpsFeedJs = """
+
+          const fresh = () => ({ Damage: 0, DotDamage: 0, CritDamage: 0, Hits: 0, Crits: 0, Misses: 0, ActiveSeconds: 0, Best10: 0, BestSecond: 0, MaxHit: null, MaxCrit: null, el: {}, sk: {} });
+          const HERO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          const add = (m, k, n) => { const x = m[k] || (m[k] = { Name: k, Damage: 0, Hits: 0, Max: 0 }); x.Damage += n; x.Hits++; if (n > x.Max) x.Max = n; };
+          const sum = (D, ms, now) => { let s = 0; for (let i = D.win.length - 1; i >= 0 && now - D.win[i][0] < ms; i--) s += D.win[i][1]; return s; };
+          const feed = (D, ev) => { if (!ev || ev.type !== 'combat' || ev.pvp) return;
+            const g = window.__nc?.game, p = g && g.player, sn = N.OnlineWorld.snap, me = sn && sn.self && sn.self.id;
+            if (!me || (ev.sourceId !== me && ev.actorId !== me) || ev.targetId === me || HERO.test(ev.targetId)) return;
+            const b = D.b;
+            if (ev.miss || ev.evade || ev.refused) { if (!ev.dot) b.Misses++; return; }
+            const n = Math.round(+ev.damage || 0); if (!(n > 0)) return;
+            const id = ev.skillId ? String(ev.skillId) : '', S = id && N.SKILLS ? N.SKILLS[id] : null;
+            const th = (el) => (N.ELEMENT_INFO && N.ELEMENT_INFO[el] && N.ELEMENT_INFO[el].th) || String(el);
+            let el, what;
+            if (ev.dot) { const o = S && S.element && S.element !== 'neutral' ? S.element : 'poison';
+              what = id === 'burn' ? 'ไฟเผา' : /bleed/.test(id) ? 'เลือดไหล' : S && S.name ? String(S.name) : th(o); el = (id === 'burn' ? 'ไฟเผา' : /bleed/.test(id) ? 'เลือดไหล' : th(o)) + ' (ต่อเนื่อง)'; }
+            else { const o = (S && S.element) || (p && p.d && p.d.atkElement) || 'neutral';
+              what = S && S.name ? String(S.name) : id || 'ตีปกติ'; el = o === 'neutral' ? 'ไม่มีธาตุ' : 'ธาตุ' + th(o); }
+            const now = performance.now(), gap = now - D.last; D.last = now;
+            b.ActiveSeconds += gap <= 3000 ? gap / 1000 : 1;
+            D.win.push([now, n]); while (D.win.length && now - D.win[0][0] >= 10000) D.win.shift();
+            b.BestSecond = Math.max(b.BestSecond, sum(D, 1000, now)); b.Best10 = Math.max(b.Best10, sum(D, 10000, now) / 10);
+            b.Damage += n; add(b.el, el, n); add(b.sk, ev.dot ? what + ' (ต่อเนื่อง)' : what, n);
+            if (ev.dot) { b.DotDamage += n; return; }
+            b.Hits++; if (ev.crit) { b.Crits++; b.CritDamage += n; }
+            const k = ev.crit ? 'MaxCrit' : 'MaxHit';
+            if (!b[k] || n > b[k].Damage) { const e = g && (g.enemies || []).find((q) => q && q.sid === ev.targetId); b[k] = { Damage: n, What: what, Target: e && e.name ? String(e.name) : null }; }
+          };
+          // ฟังตรงจากตัวเชื่อมเซิร์ฟเวอร์ของเกม: 'nightcamp:online-event' ของ window เกมส่งต่อแค่ครั้งที่มอนตายกับบางสกิล · เรียกซ้ำได้ ไม่ฟังซ้อน
+          const tap = (fn) => { const O = N.Online; if (!O || typeof O.on !== 'function') return false;
+            if (!(O.handlers && O.handlers.event || []).includes(fn)) O.on('event', fn); return true; };
+          const untap = (fn) => { const L = N.Online && N.Online.handlers && N.Online.handlers.event, i = L ? L.indexOf(fn) : -1; if (i >= 0) L.splice(i, 1); };
+
+        """;
+
     const string ObserveJs = """
     (() => {
       // แอปอ่านจอจากข้อความภาษาไทย: เบราว์เซอร์ใหม่ (ภาษาอังกฤษ) สลับการแสดงผลของเกมเป็นไทย เป็นแค่ภาษาที่แสดง ไม่ใช่การกดเล่นเกม
@@ -312,38 +349,13 @@ public sealed partial class CdpGame(ICdp cdp, AppSettings settings) : IGame
       // DPS: ฟังเหตุการณ์ดาเมจที่เซิร์ฟเวอร์ส่งให้หน้าเกมอยู่แล้ว (ฟังอย่างเดียว ไม่ส่งอะไรกลับ) สะสมไว้ในหน้า แล้วส่งให้แอปทีละก้อนตอนอ่านจอ
       // เกมไม่บอกธาตุมากับดาเมจ: ใช้ธาตุของสกิล ไม่มีก็ธาตุอาวุธ · ดาเมจต่อเนื่องแยกตามที่เกมแยกสี (ไฟเผา เลือดไหล นอกนั้นพิษ)
       try { const N = window.NC;
-        if (!window.__ncDps && N && N.OnlineWorld) {
-          const fresh = () => ({ Damage: 0, DotDamage: 0, Hits: 0, Crits: 0, Misses: 0, ActiveSeconds: 0, Best10: 0, BestSecond: 0, MaxHit: null, MaxCrit: null, el: {}, sk: {} });
-          const D = window.__ncDps = { b: fresh(), fresh, win: [], last: -1e9 };
-          const HERO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-          const add = (m, k, n) => { const x = m[k] || (m[k] = { Name: k, Damage: 0, Hits: 0, Max: 0 }); x.Damage += n; x.Hits++; if (n > x.Max) x.Max = n; };
-          const sum = (ms, now) => { let s = 0; for (let i = D.win.length - 1; i >= 0 && now - D.win[i][0] < ms; i--) s += D.win[i][1]; return s; };
-          window.addEventListener('nightcamp:online-event', (x) => { try {
-            const ev = x.detail; if (!ev || ev.type !== 'combat' || ev.pvp) return;
-            const g = window.__nc?.game, p = g && g.player, sn = N.OnlineWorld.snap, me = sn && sn.self && sn.self.id;
-            if (!me || (ev.sourceId !== me && ev.actorId !== me) || ev.targetId === me || HERO.test(ev.targetId)) return;
-            const b = D.b;
-            if (ev.miss || ev.evade || ev.refused) { if (!ev.dot) b.Misses++; return; }
-            const n = Math.round(+ev.damage || 0); if (!(n > 0)) return;
-            const id = ev.skillId ? String(ev.skillId) : '', S = id && N.SKILLS ? N.SKILLS[id] : null;
-            const th = (el) => (N.ELEMENT_INFO && N.ELEMENT_INFO[el] && N.ELEMENT_INFO[el].th) || String(el);
-            let el, what;
-            if (ev.dot) { const o = S && S.element && S.element !== 'neutral' ? S.element : 'poison';
-              what = id === 'burn' ? 'ไฟเผา' : /bleed/.test(id) ? 'เลือดไหล' : S && S.name ? String(S.name) : th(o); el = (id === 'burn' ? 'ไฟเผา' : /bleed/.test(id) ? 'เลือดไหล' : th(o)) + ' (ต่อเนื่อง)'; }
-            else { const o = (S && S.element) || (p && p.d && p.d.atkElement) || 'neutral';
-              what = S && S.name ? String(S.name) : id || 'ตีปกติ'; el = o === 'neutral' ? 'ไม่มีธาตุ' : 'ธาตุ' + th(o); }
-            const now = performance.now(), gap = now - D.last; D.last = now;
-            b.ActiveSeconds += gap <= 3000 ? gap / 1000 : 1;
-            D.win.push([now, n]); while (D.win.length && now - D.win[0][0] >= 10000) D.win.shift();
-            b.BestSecond = Math.max(b.BestSecond, sum(1000, now)); b.Best10 = Math.max(b.Best10, sum(10000, now) / 10);
-            b.Damage += n; add(b.el, el, n); add(b.sk, ev.dot ? what + ' (ต่อเนื่อง)' : what, n);
-            if (ev.dot) { b.DotDamage += n; return; }
-            b.Hits++; if (ev.crit) b.Crits++;
-            const k = ev.crit ? 'MaxCrit' : 'MaxHit';
-            if (!b[k] || n > b[k].Damage) { const e = g && (g.enemies || []).find((q) => q && q.sid === ev.targetId); b[k] = { Damage: n, What: what, Target: e && e.name ? String(e.name) : null }; }
-          } catch (e) { } });
+        if (!(window.__ncDps && window.__ncDps.tap) && N && N.OnlineWorld && N.Online && N.Online.handlers) {
+""" + DpsFeedJs + """
+          const D = { b: fresh(), fresh, win: [], last: -1e9 }, hear = (ev) => { try { feed(D, ev); } catch (e) { } };
+          D.tap = () => tap(hear); window.__ncDps = D;
         }
         const D = window.__ncDps;
+        if (D && D.tap) D.tap(); // เกมต่อเซิร์ฟเวอร์ใหม่แล้วล้างตัวฟัง = ฟังใหม่
         if (D && (D.b.Damage > 0 || D.b.Misses > 0)) { const { el, sk, ...b } = D.b, now = performance.now(); let s = 0;
           for (const w of D.win) if (now - w[0] < 10000) s += w[1];
           o.dps = { ...b, Now: s / 10, Elements: Object.values(el), Skills: Object.values(sk) };
