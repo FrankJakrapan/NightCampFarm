@@ -297,6 +297,8 @@ public sealed class AppSettings
     public bool MailAutoDelete { get; set; } = true;
     /// <summary>ทดสอบ DPS กับหุ่นไล่กา: ตีตัวละกี่วินาที</summary>
     public int DummySeconds { get; set; } = 30;
+    /// <summary>เก็บผลตีหุ่นลงชุด A, B หรือ C ไว้เทียบกัน · ว่าง = ไม่เก็บ</summary>
+    public string DummySlot { get; set; } = "";
     /// <summary>รับเองระหว่างฟาร์ม: เช็คอินประจำวัน · งานรายวันที่ทำครบแล้ว · รวมงานที่ต้องส่งของจากกระเป๋าหรือคลัง</summary>
     public bool DailyCheckIn { get; set; }
     public bool DailyQuests { get; set; }

@@ -909,9 +909,16 @@
                         </StackPanel>
                         <TextBlock/>
                     </DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,14,10">
+                        <TextBlock Text="เก็บผลไว้เทียบ" Classes="label" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <StackPanel x:Name="PnlDummySlots" Orientation="Horizontal"/>
+                    </StackPanel>
                     <TextBlock x:Name="TxtDummyState" DockPanel.Dock="Top" Classes="label" FontSize="14" TextWrapping="Wrap" Margin="0,0,14,12"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid x:Name="PnlDummy" Margin="0,0,14,0"/>
+                        <StackPanel Margin="0,0,14,0">
+                            <StackPanel x:Name="PnlDummySets"/>
+                            <Grid x:Name="PnlDummy"/>
+                        </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </TabItem>

@@ -69,3 +69,81 @@ public static class DummyStore
         ];
     }
 }
+
+/// <summary>ผลตีหุ่นหนึ่งตัวที่เก็บไว้ในชุด A, B หรือ C · Stats รวมทุกรอบที่ตีลงชุดนี้ ค่าเฉลี่ยจึงเป็นของทุกรอบ</summary>
+public sealed record DummySet(string Slot, string Type, string Character, DateTimeOffset At, int Rounds, DpsStats Stats);
+
+/// <summary>ชุด A-B-C ไว้เทียบของ (dummy-abc.json) แยกตามตัวละครและหุ่น · ตีซ้ำลงชุดเดิม = รวมรอบ จนกว่าจะกดล้าง</summary>
+public static class DummySets
+{
+    public static readonly string[] Slots = ["A", "B", "C"];
+
+    /// <summary>ต่างไม่ถึงเท่านี้ (%) ถือว่าใกล้กัน · ของชุดเดิมตี 120 วิซ้ำ ๆ ก็ต่างกันได้ราว 8%</summary>
+    public const double Noise = 10;
+
+    public static string PathNextTo(string statePath) => Path.Combine(Path.GetDirectoryName(statePath) ?? ".", "dummy-abc.json");
+
+    public static List<DummySet> Load(string path)
+    {
+        try
+        {
+            var got = File.Exists(path) ? JsonSerializer.Deserialize<List<DummySet?>>(File.ReadAllText(path)) : null;
+            return [.. (got ?? []).OfType<DummySet>().Where(s => s.Stats != null && s.Character != null && Slots.Contains(s.Slot) && DummyKind.All.Any(k => k.Type == s.Type))];
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException) { return []; }
+    }
+
+    /// <summary>รวมรอบนี้เข้าชุด · false = เขียนไฟล์ไม่ได้</summary>
+    public static bool Add(string path, string slot, DummyRun run)
+    {
+        var all = Load(path);
+        var old = all.Find(s => s.Slot == slot && s.Type == run.Type && s.Character == run.Character);
+        if (old != null) all.Remove(old);
+        var stats = old == null ? run.Stats : old.Stats.Merge(run.Stats);
+        all.Add(new(slot, run.Type, run.Character, run.At, (old?.Rounds ?? 0) + 1, stats with { Now = 0 }));
+        return Write(path, all);
+    }
+
+    /// <summary>ล้างชุดนี้ของตัวละครนี้ทุกหุ่น</summary>
+    public static bool Clear(string path, string slot, string character) =>
+        Write(path, Load(path).Where(s => s.Slot != slot || s.Character != character));
+
+    static bool Write(string path, IEnumerable<DummySet> all)
+    {
+        try { AtomicFile.WriteAllText(path, JsonSerializer.Serialize(all)); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>แถวในตารางเทียบของหุ่นหนึ่งตัว · Values เรียงตาม Slots (null = ชุดนั้นยังไม่มีผล)</summary>
+    public static IReadOnlyList<(string Name, string?[] Values)> Rows(IReadOnlyList<DummySet> sets)
+    {
+        (string, string?[]) Row(string name, Func<DummySet, string> value) =>
+            (name, [.. Slots.Select(s => sets.FirstOrDefault(x => x.Slot == s) is { } set ? value(set) : null)]);
+        return
+        [
+            Row("DPS เฉลี่ย", s => s.Stats.Average.ToString("N0")),
+            Row("DPS สูงสุด 10 วิ", s => s.Stats.Best10.ToString("N0")),
+            Row("อัตราคริ", s => $"{s.Stats.CritPercent:0.#}%"),
+            Row("ตีโดนต่อวินาที", s => s.Stats.ActiveSeconds > 0 ? $"{s.Stats.Hits / s.Stats.ActiveSeconds:0.0}" : "–"),
+            Row("ดาเมจต่อเนื่อง", s => s.Stats.Damage > 0 ? $"{100.0 * s.Stats.DotDamage / s.Stats.Damage:0.#}%" : "0%"),
+            Row("ตีไปแล้ว", s => $"{s.Rounds} รอบ · {s.Stats.ActiveSeconds:0} วิ"),
+        ];
+    }
+
+    /// <summary>ชุดที่แรงกว่าที่สองชัดเจน · null = ใกล้กัน หรือมีผลไม่ถึงสองชุด</summary>
+    public static string? Best(IReadOnlyList<DummySet> sets)
+    {
+        var top = sets.OrderByDescending(s => s.Stats.Average).Take(2).ToList();
+        return top.Count == 2 && top[0].Stats.Average >= top[1].Stats.Average * (1 + Noise / 100) ? top[0].Slot : null;
+    }
+
+    /// <summary>ชุดไหนแรงกว่า เทียบที่หนึ่งกับที่สอง · มีผลไม่ถึงสองชุด = ยังเทียบไม่ได้</summary>
+    public static string Verdict(IReadOnlyList<DummySet> sets)
+    {
+        var top = sets.OrderByDescending(s => s.Stats.Average).Take(2).ToList();
+        if (top.Count < 2) return "มีผลชุดเดียว ตีอีกชุดเพื่อเทียบ";
+        if (top[1].Stats.Average <= 0) return $"ชุด {top[0].Slot} แรงสุด";
+        double more = 100 * (top[0].Stats.Average / top[1].Stats.Average - 1);
+        return Best(sets) == null ? $"ชุด {top[0].Slot} กับ {top[1].Slot} ใกล้กัน (ต่าง {more:0.#}%)" : $"ชุด {top[0].Slot} แรงสุด มากกว่าชุด {top[1].Slot} {more:0.#}%";
+    }
+}
