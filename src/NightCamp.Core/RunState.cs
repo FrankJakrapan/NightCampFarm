@@ -150,6 +150,8 @@ public sealed class RunState
     public DateTimeOffset? BossArriveUtc { get; set; }
     public DateTimeOffset? BossSeenUtc { get; set; }
     public bool BossEverSeen { get; set; }
+    /// <summary>ลูกตี้ทำตามแผนของส่วนเสริมอยู่ (ไว้แสดงผล)</summary>
+    public bool FollowsPlan { get; set; }
     /// <summary>เลือดบอส (%) ตอนเห็นครั้งล่าสุดในการล่ารอบนี้ (null = อ่านไม่ได้)</summary>
     public int? BossLastHp { get; set; }
     /// <summary>ถึงจุดเกิด (หรือแมปของบอสที่เดินไปมา) แล้วยังไม่เห็นบอสตั้งแต่เมื่อไหร่</summary>

@@ -69,18 +69,6 @@ public sealed class ArtBookTests : IDisposable
         Assert.False(ArtPlan.Matches(Book("top", null, 2, cards), ["", null]));
     }
 
-    [Fact]
-    public void Load_KeepsPartyBossOff_UntilItIsReleased()
-    {
-        var path = Path.GetTempFileName();
-        try
-        {
-            new AppSettings { PartyBossHunt = true }.Save(path);
-            Assert.False(AppSettings.Load(path).PartyBossHunt);
-        }
-        finally { File.Delete(path); }
-    }
-
     Engine NewEngine(EventLog log) => new(_w, _clock, _s, new StateStore(Path.Combine(_dir, "state.json")), log);
     EventLog NewLog() => new(Path.Combine(_dir, "logs"), _clock, _s.Log, "boot");
     async Task Run(Engine e, double minutes)

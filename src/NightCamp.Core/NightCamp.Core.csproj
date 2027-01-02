@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Guide\*.png" LogicalName="guide.%(Filename)%(Extension)" />
+    <!-- ส่วนเสริมที่ build มาจาก repo แยก · ไม่มีไฟล์นี้ก็ build ได้ -->
+    <EmbeddedResource Include="..\..\extras\NightCamp.Login.dll" LogicalName="extras.dll" Condition="Exists('..\..\extras\NightCamp.Login.dll')" />
   </ItemGroup>
 
 </Project>

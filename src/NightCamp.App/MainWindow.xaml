@@ -454,6 +454,7 @@
                     <TextBlock x:Name="TxtFire" DockPanel.Dock="Left" Text="🔥" FontSize="20" Width="32" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TxtBrand" Text="Night Camp Farm" FontSize="15" TextTrimming="CharacterEllipsis" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}" VerticalAlignment="Center"/>
                 </DockPanel>
+                <Button x:Name="BtnProfile" DockPanel.Dock="Top" Click="Profile_Click" Style="{StaticResource HelpBtn}" HorizontalAlignment="Stretch" Margin="0,0,0,10" Padding="6,6" MinHeight="44" Visibility="Collapsed"/>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <Button x:Name="BtnHelp" Content="❓ คำอธิบาย" Click="Help_Click" Tag="overview" Style="{StaticResource HelpBtn}" Margin="0,0,0,8"
                             ToolTip="คำอธิบาย" AutomationProperties.Name="คำอธิบาย"/>
@@ -1444,19 +1445,6 @@
                                                                     </WrapPanel>
                                                                 </Border>
                                                                 <TextBlock Text="ปิด = เล่นแยกปกติ · หัวตี้ = ส่งแมป (รวมแมปย้ายโควต้า) และ CH ให้จอลูกตี้ (ไม่นับคนในตี้เวลาตรวจย้าย CH)" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                                                <CheckBox x:Name="CbPartyBoss" Visibility="Collapsed" AutomationProperties.Name="ล่าบอสปาร์ตี้" Margin="0,0,0,12">
-                                                                    <CheckBox.Style>
-                                                                        <Style TargetType="CheckBox" BasedOn="{StaticResource Switch}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding IsChecked, ElementName=RbPartyOff}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </CheckBox.Style>
-                                                                    <StackPanel>
-                                                                        <TextBlock Text="ล่าบอสปาร์ตี้" TextWrapping="Wrap"/>
-                                                                        <TextBlock Text="หัวตี้ออกไปหาบอสที่เลือกไว้คนเดียว เจอตัวแล้วค่อยเรียกลูกตี้วาร์ปตาม ระหว่างนั้นลูกตี้ฟาร์มแมปเดิมรอ ไม่เสียค่าวาร์ปถ้าไม่เจอบอส · ต้องเปิดทั้งสองจอ และเปิดล่าบอสที่จอหัวตี้" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
-                                                                    </StackPanel>
-                                                                </CheckBox>
                                                                 <StackPanel Visibility="{Binding IsChecked, ElementName=RbPartyFollower, Converter={StaticResource BoolVis}}">
                                                                     <TextBlock Text="ชื่อตัวละครหัวตี้ (เว้นว่าง = หาจากจอหัวตี้อีกจอให้อัตโนมัติ)" Style="{StaticResource FLabel}"/>
                                                                     <TextBox x:Name="TbPartyLeader" Margin="0,0,0,12" AutomationProperties.Name="ชื่อตัวละครหัวตี้"/>
@@ -1468,6 +1456,12 @@
                                                                     </CheckBox>
                                                                     <CheckBox x:Name="CbPartyFollowCh" Style="{StaticResource Switch}" Content="ย้าย CH ตามหัวตี้อัตโนมัติ" Margin="0"/>
                                                                 </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border x:Name="CardExtras" Style="{StaticResource SetCard}" local:ResponsiveColumns.Column="1" Visibility="Collapsed">
+                                                            <StackPanel>
+                                                                <TextBlock Text="🔑  ส่วนเสริม" Style="{StaticResource CardTitle}"/>
+                                                                <StackPanel x:Name="PnlExtras"/>
                                                             </StackPanel>
                                                         </Border>
                                                     </local:ResponsiveColumns>
@@ -4450,5 +4444,18 @@
             </TabItem>
             </TabControl>
         </DockPanel>
+
+        <!-- โปรไฟล์: กล่องทับทั้งหน้าต่าง กดข้างนอกหรือ Esc เพื่อปิด -->
+        <Grid x:Name="BoxProfile" Grid.ColumnSpan="2" Background="#99000000" MouseLeftButtonDown="ProfileBack_Down" KeyDown="Profile_KeyDown" KeyboardNavigation.TabNavigation="Cycle" Visibility="Collapsed">
+            <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="14" Padding="24,18,24,16" Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,14">
+                        <Button DockPanel.Dock="Right" Content="ปิด" Click="ProfileClose_Click" Style="{StaticResource HelpBtn}" MinHeight="30" Padding="10,3"/>
+                        <TextBlock Text="โปรไฟล์" Style="{StaticResource CardTitle}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <StackPanel x:Name="PnlProfile"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>
