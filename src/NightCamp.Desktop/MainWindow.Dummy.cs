@@ -17,8 +17,11 @@ public partial class MainWindow
     string? _dummyNow;
     DummyHit? _dummyLive;
     bool _dummyBusy;
+    /// <summary>ผลในชุด A-B-C ของทุกตัวละคร · null = ต้องอ่านไฟล์ใหม่</summary>
+    List<DummySet>? _dummySets;
 
     static string DummyPath => DummyStore.PathNextTo(StatePath!);
+    static string DummySetsPath => DummySets.PathNextTo(StatePath!);
 
     async void DummyAll_Click(object sender, RoutedEventArgs e) => await RunDummiesAsync(DummyKind.All);
     void DummyStop_Click(object sender, RoutedEventArgs e) { if (_dummyBusy) { _errand?.Cancel(); TxtDummyState.Text = "กำลังหยุด..."; } }
@@ -30,6 +33,7 @@ public partial class MainWindow
         if (_errand != null || _bagBusy) { TxtDummyState.Text = "แอปกำลังทำอย่างอื่นอยู่ · รอให้เสร็จแล้วกดอีกครั้ง"; return; }
         _dummyBusy = true;
         int secs = DummySecs;
+        var slot = DummySlot;
         TxtDummyState.Text = "กำลังพาตัวละครไปที่ลานฝึกในแคมป์...";
         RenderDummy();
         string? said = null;
@@ -40,6 +44,7 @@ public partial class MainWindow
                 var who = (await game.ObserveAsync(ct)).CharName ?? "";
                 if (await game.GoDummiesAsync(_settings.CampMap, ct) is { } fail) return fail;
                 var notes = new List<string>();
+                int kept = 0;
                 foreach (var kind in kinds)
                 {
                     (_dummyNow, _dummyLive) = (kind.Type, null);
@@ -56,10 +61,16 @@ public partial class MainWindow
                         var run = new DummyRun(kind.Type, who, DateTimeOffset.UtcNow, secs, hit.Full, stats);
                         _dummyRuns = [.. (_dummyRuns ?? []).Where(r => r.Type != run.Type && r.Character == who), run];
                         if (hit.Full && !DummyStore.Put(DummyPath, run)) notes.Add("เก็บผลลงไฟล์ไม่ได้");
+                        if (slot != null && hit.Full)
+                        {
+                            if (DummySets.Add(DummySetsPath, slot, run)) kept++; else notes.Add($"เก็บลงชุด {slot} ไม่ได้");
+                            _dummySets = null;
+                        }
                     }
                     if (hit.Note != null) notes.Add(hit.Note);
                     ct.ThrowIfCancellationRequested();
                 }
+                if (kept > 0) notes.Add($"เก็บลงชุด {slot} แล้ว {kept} ตัว");
                 return notes.Count > 0 ? string.Join(" · ", notes.Distinct()) : "ทดสอบเสร็จแล้ว · ตัวละครยืนอยู่ในแคมป์";
             });
         }
@@ -72,11 +83,12 @@ public partial class MainWindow
     }
 
     int DummySecs => DummyStore.Seconds.Contains(_settings.DummySeconds) ? _settings.DummySeconds : 30;
+    string? DummySlot => DummySets.Slots.Contains(_settings.DummySlot) ? _settings.DummySlot : null;
 
     void RenderDummy()
     {
         _dummyRuns ??= DummyStore.Latest(DummyStore.Load(DummyPath));
-        BtnDummyAll.IsEnabled = PnlDummySecs.IsEnabled = !_dummyBusy;
+        BtnDummyAll.IsEnabled = PnlDummySecs.IsEnabled = PnlDummySlots.IsEnabled = !_dummyBusy;
         BtnDummyStop.IsVisible = _dummyBusy;
         if (string.IsNullOrEmpty(TxtDummyState.Text))
             TxtDummyState.Text = "เปิดเกมและเข้าตัวละครไว้ แล้วกดทดสอบได้เลย ไม่ต้องเริ่มฟาร์ม · อยู่นอกแคมป์ แอปวาร์ปกลับให้ อาจเสียค่าวาร์ป";
@@ -89,6 +101,15 @@ public partial class MainWindow
             PnlDummySecs.Children.Add(chip);
         }
 
+        PnlDummySlots.Children.Clear();
+        foreach (var s in DummySets.Slots.Prepend(""))
+        {
+            var chip = new RadioButton { GroupName = "DummySlot", Content = s == "" ? "ไม่เก็บ" : $"ชุด {s}", Classes = { "chipbtn" }, IsChecked = s == (DummySlot ?? "") };
+            chip.Click += (_, _) => { _settings.DummySlot = s; _settings.Save(SettingsPath); };
+            PnlDummySlots.Children.Add(chip);
+        }
+        RenderDummySets();
+
         PnlDummy.Children.Clear();
         PnlDummy.ColumnDefinitions.Clear();
         for (int i = 0; i < DummyKind.All.Count; i++)
@@ -99,6 +120,84 @@ public partial class MainWindow
             Grid.SetColumn(card, i);
             PnlDummy.Children.Add(card);
         }
+    }
+
+    /// <summary>ตารางเทียบชุด A-B-C ของตัวละครที่ทดสอบล่าสุด · ยังไม่มีผลในชุดไหนเลย = ไม่โชว์</summary>
+    void RenderDummySets()
+    {
+        _dummySets ??= DummySets.Load(DummySetsPath);
+        PnlDummySets.Children.Clear();
+        var who = _dummyRuns!.FirstOrDefault()?.Character ?? _dummySets.MaxBy(s => s.At)?.Character;
+        var mine = _dummySets.Where(s => s.Character == who).ToList();
+        if (who == null || mine.Count == 0) return;
+
+        var grid = new Grid();
+        for (int i = 0; i <= DummySets.Slots.Length; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+        void Put(Control what, int col, int span = 1)
+        {
+            Grid.SetRow(what, grid.RowDefinitions.Count - 1);
+            Grid.SetColumn(what, col);
+            Grid.SetColumnSpan(what, span);
+            grid.Children.Add(what);
+        }
+        void NewRow() => grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        NewRow();
+        for (int i = 0; i < DummySets.Slots.Length; i++)
+        {
+            var slot = DummySets.Slots[i];
+            var head = new StackPanel { Orientation = Orientation.Horizontal };
+            var name = Text($"ชุด {slot}", "Ink", 17, weight: FontWeight.Bold);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(name);
+            if (mine.Any(s => s.Slot == slot))
+            {
+                var clear = new Button { Content = "ล้าง", Classes = { "btn2" }, FontSize = 13, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 0, 0), IsEnabled = !_dummyBusy };
+                clear.Click += (_, _) => ClearDummySet(slot, who);
+                head.Children.Add(clear);
+            }
+            Put(head, i + 1);
+        }
+        foreach (var kind in DummyKind.All)
+        {
+            var sets = mine.Where(s => s.Type == kind.Type).ToList();
+            if (sets.Count == 0) continue;
+            NewRow();
+            var title = new StackPanel { Margin = new Thickness(0, 14, 0, 6) };
+            title.Children.Add(Text(kind.Name, "Ink", 15, weight: FontWeight.Bold));
+            title.Children.Add(Text(DummySets.Verdict(sets), "Muted", 14));
+            Put(title, 0, DummySets.Slots.Length + 1);
+            var best = DummySets.Best(sets);
+            bool first = true;
+            foreach (var (label, values) in DummySets.Rows(sets))
+            {
+                NewRow();
+                var l = Text(label, "Ink", 14);
+                l.Margin = new Thickness(0, 0, 8, 5);
+                Put(l, 0);
+                for (int i = 0; i < values.Length; i++)
+                {
+                    var v = Text(values[i] ?? "–", values[i] == null ? "Muted" : first && DummySets.Slots[i] == best ? "Ember" : "Ink", first ? 17 : 14, data: true, weight: first ? FontWeight.Bold : FontWeight.Normal);
+                    v.Margin = new Thickness(0, 0, 8, 5);
+                    Put(v, i + 1);
+                }
+                first = false;
+            }
+        }
+        var box = new StackPanel();
+        box.Children.Add(Text($"เทียบชุด A-B-C · {who}", "Ink", 17, weight: FontWeight.Bold));
+        grid.Margin = new Thickness(0, 10, 0, 0);
+        box.Children.Add(grid);
+        PnlDummySets.Children.Add(new Border { Classes = { "card" }, Child = box, Margin = new Thickness(0, 0, 0, 12) });
+    }
+
+    void ClearDummySet(string slot, string who)
+    {
+        if (_dummyBusy || AppDialog.Show(this, $"ล้างผลในชุด {slot} ของ {who} ทุกหุ่นไหม? ล้างแล้วเอาคืนไม่ได้", "ล้างชุด " + slot,
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!DummySets.Clear(DummySetsPath, slot, who)) AppDialog.Show(this, "เขียนไฟล์ไม่ได้ ลองใหม่อีกครั้ง", "ล้างชุด " + slot);
+        _dummySets = null;
+        RenderDummy();
     }
 
     Border DummyCard(DummyKind kind)

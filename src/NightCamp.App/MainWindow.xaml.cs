@@ -141,7 +141,7 @@ public partial class MainWindow : Window
             var game = NewGame(_cdp);
             _log = new EventLog(LogDir, _clock, _settings.Log, "boot");
             _log.Written += line => Dispatcher.BeginInvoke(() => AddLogLine(line));
-            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath) };
+            _engine = new Engine(game, _clock, _settings, new StateStore(StatePath), _log) { SellList = _sellList, MarketQueue = _mkQueue, PartySync = new PartySyncStore(PartySyncStore.DefaultPath), Party = _extras?.StartParty(_settings, _clock) };
             _engine.StoreChecked += r => Dispatcher.BeginInvoke(() => StoreChecked(r));
             _engine.MailRead += m => Dispatcher.BeginInvoke(() => TakeMail(m));
             _engine.DailyRead += d => Dispatcher.BeginInvoke(() => TakeDaily(d));
@@ -192,6 +192,7 @@ public partial class MainWindow : Window
         if (_engine != null)
             try { using var rc = new CancellationTokenSource(TimeSpan.FromSeconds(4)); await _engine.ReleaseGameAsync(rc.Token); } catch { }
         _engine?.Shutdown(reason);
+        if (_engine?.Party is { } party) await party.DisposeAsync();
         _log?.Dispose();
         if (_cdp != null) await _cdp.DisposeAsync();
         _runner = null;
@@ -300,6 +301,7 @@ public partial class MainWindow : Window
         BoxBrand.Margin = new Thickness(side ? 0 : 4, 0, 0, side ? 6 : 14);
         BtnSide.Width = side ? 54 : 30;
         BtnHelp.Content = side ? "❓" : "❓ คำอธิบาย";
+        _navCompact = side; DrawProfileButton();
         BtnThemeLight.Content = side ? "☀" : "☀ สว่าง";
         BtnThemeDark.Content = side ? "🌙" : "🌙 มืด";
         BtnThemeCustom.Visibility = wide;
@@ -367,7 +369,7 @@ public partial class MainWindow : Window
     void ShowTick(TickReport r)
     {
         TxtSeen.Text = r.Seen;
-        TxtPlan.Text = r.Plan;
+        TxtPlan.Text = r.Plan; RefreshExtraNotes();
         _lastSeen = r.Observation; _lastPlanText = r.Plan; _lastTickAt = DateTimeOffset.UtcNow; _fault = null;
         FollowCharacter(_engine?.State.Character);
         ShowLive(r.Observation);
@@ -523,7 +525,7 @@ public partial class MainWindow : Window
         TbPartyLeader.Text = s.PartyLeaderName;
         CbPartyWarpFriend.IsChecked = s.PartyWarpViaFriend;
         CbPartyFollowCh.IsChecked = s.PartyFollowChannel;
-        CbPartyBoss.IsChecked = s.PartyBossHunt;
+        LoadExtras(s);
         LoadPartyExtras();
         TbHopMinOthers.Text = Math.Max(1, s.HopMinOthers).ToString();
         TbHopAfter.Text = s.HopAfterSeconds.ToString();
@@ -939,7 +941,7 @@ public partial class MainWindow : Window
             s.PartyLeaderName = TbPartyLeader.Text.Trim();
             s.PartyWarpViaFriend = CbPartyWarpFriend.IsChecked == true;
             s.PartyFollowChannel = CbPartyFollowCh.IsChecked == true;
-            s.PartyBossHunt = CbPartyBoss.IsChecked == true;
+            SaveExtras(s);
             s.HopMinOthers = I(TbHopMinOthers.Text, 1, 20);
             s.HopAfterSeconds = I(TbHopAfter.Text, 10, 600);
             s.HopWaitAtCampSeconds = I(TbHopWait.Text, 5, 300);

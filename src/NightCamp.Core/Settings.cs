@@ -182,8 +182,8 @@ public sealed class AppSettings
     public bool PartyWarpViaFriend { get; set; } = true;
     /// <summary>ลูกตี้ย้าย CH ตามหัวตี้อัตโนมัติเมื่ออยู่นอก CH หัวตี้</summary>
     public bool PartyFollowChannel { get; set; } = true;
-    /// <summary>ล่าบอสปาร์ตี้ (เปิดทั้งสองจอ): หัวตี้ไปหาบอสคนเดียว เจอแล้วค่อยเรียกลูกตี้วาร์ปตาม · ลูกตี้ฟาร์มแมปเดิมรอ</summary>
-    public bool PartyBossHunt { get; set; }
+    /// <summary>ค่าของส่วนเสริม (ชื่อช่อง → ค่า) แอปหลักเก็บให้อย่างเดียว</summary>
+    public Dictionary<string, string> Extras { get; set; } = [];
     /// <summary>เปิดใช้พรีเซ็ทปาร์ตี้ + ชวน/รับตี้กลับอัตโนมัติเมื่อปาร์ตี้หลุด</summary>
     public bool PartyAutoRejoin { get; set; }
     /// <summary>(ฝั่งหัวตี้) รายชื่อลูกตี้ที่จะชวนกลับอัตโนมัติ คั่นด้วยจุลภาค เช่น "Z3ez"</summary>
@@ -297,6 +297,8 @@ public sealed class AppSettings
     public bool MailAutoDelete { get; set; } = true;
     /// <summary>ทดสอบ DPS กับหุ่นไล่กา: ตีตัวละกี่วินาที</summary>
     public int DummySeconds { get; set; } = 30;
+    /// <summary>เก็บผลตีหุ่นลงชุด A, B หรือ C ไว้เทียบกัน · ว่าง = ไม่เก็บ</summary>
+    public string DummySlot { get; set; } = "";
     /// <summary>รับเองระหว่างฟาร์ม: เช็คอินประจำวัน · งานรายวันที่ทำครบแล้ว · รวมงานที่ต้องส่งของจากกระเป๋าหรือคลัง</summary>
     public bool DailyCheckIn { get; set; }
     public bool DailyQuests { get; set; }
@@ -541,7 +543,6 @@ public sealed class AppSettings
         if (!File.Exists(path)) return new AppSettings();
         var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
         s.ExpTestMinutes = Math.Max(s.ExpTestMinutes, MinExpTestMinutes); // ตั้งไว้ก่อนมีขั้นต่ำ
-        s.PartyBossHunt = false; // ล่าบอสปาร์ตี้ยังไม่เปิดให้ใช้: เอาบรรทัดนี้ออกพร้อมคืนสวิตช์ในการ์ดเชื่อม 2 จอ
         return s;
     }
 
